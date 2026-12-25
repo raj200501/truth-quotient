@@ -3,7 +3,7 @@ name: Tests
 on:
   push:
     branches: ['**']
-  pull_request:
+  pull_request:   # only for a fork's: a push has tested a branch of this repository already (see `if` below)
   workflow_dispatch:
 
 permissions:
@@ -17,6 +17,7 @@ concurrency:
 jobs:
   full:
     name: Full suite (Python ${{ matrix.python }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -69,6 +70,7 @@ jobs:
 
   self-check:
     name: Claim Check checks itself
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -87,6 +89,7 @@ jobs:
 
   mainprise-311:
     name: Mainprise on Python 3.11, installed demo
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
