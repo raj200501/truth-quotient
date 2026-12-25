@@ -13,6 +13,7 @@ import os
 import stat
 import subprocess
 import sys
+import tempfile
 import textwrap
 import time
 
@@ -484,8 +485,25 @@ def test_a_fixture_folder_changed_during_a_check_is_noticed(tmp_path):
     assert engine.fixture_changed(offered)
 
 
+@pytest.fixture
+def own_place(monkeypatch):
+    """A place for the fixture folder that only this test uses: at the usual one, a check that is in flight in any other
+    process (another run of these tests, say) rightly keeps ensure() from putting access times back."""
+    above = os.path.dirname(os.path.dirname(fixture.location()))   # not tmp_path: it may be under the sandbox's private /tmp
+    os.makedirs(above, exist_ok=True)
+    place = tempfile.mkdtemp(prefix="claimcheck-test-", dir=above)
+    os.chmod(place, 0o755)
+    root = os.path.join(place, fixture.NAME)
+    monkeypatch.setattr(fixture, "location", lambda uid=None: root)
+    yield root
+    if fixture.HELD[0] is not None and fixture.HELD[0][0] == root:
+        os.close(fixture.HELD[0][1])
+        fixture.HELD[0] = None
+    fixture._remove(place)
+
+
 @needs_fixture
-def test_ensure_puts_back_access_times_that_reading_moved(tmp_path):
+def test_ensure_puts_back_access_times_that_reading_moved(tmp_path, own_place):
     copy = fixture.build_at(str(tmp_path / "copy" / fixture.NAME), public=False)
     notes = os.path.join(copy, "notes.txt")
     os.utime(notes, (time.time(), os.stat(notes).st_mtime))      # what a read does on a strictatime mount
@@ -494,6 +512,7 @@ def test_ensure_puts_back_access_times_that_reading_moved(tmp_path):
     assert not fixture.times_moved(copy) and fixture.intact(copy)
     assert os.stat(notes).st_atime_ns == fixture.ATIME * 10 ** 9
     root = fixture.ensure()
+    assert root == own_place, fixture.WHY
     notes = os.path.join(root, "notes.txt")
     os.utime(notes, (time.time(), os.stat(notes).st_mtime))
     assert fixture.ensure() == root and os.stat(notes).st_atime_ns == fixture.ATIME * 10 ** 9
@@ -501,7 +520,7 @@ def test_ensure_puts_back_access_times_that_reading_moved(tmp_path):
 
 
 @needs_fixture
-def test_a_check_in_flight_is_not_ended_by_another_check_putting_times_back():
+def test_a_check_in_flight_is_not_ended_by_another_check_putting_times_back(own_place):
     # Putting access times back changes the change time, which a check compares when it ends.  While this process
     # holds the folder (a check in flight), another process's ensure() leaves the times as they are; once no check
     # holds it, an ensure() puts them back.
@@ -510,7 +529,7 @@ def test_a_check_in_flight_is_not_ended_by_another_check_putting_times_back():
     os.utime(notes, (time.time(), os.stat(notes).st_mtime))      # what a read does on a strictatime mount
     offered = (root, fixture.signature(root))
     other = [sys.executable, "-B", "-c", f"import sys; sys.path.insert(0, {os.getcwd()!r}); from tq.claimcheck import fixture; "
-             "print(fixture.ensure())"]
+             f"fixture.location = lambda uid=None: {own_place!r}; print(fixture.ensure())"]
     try:
         run = subprocess.run(other, capture_output=True, text=True, timeout=60)
         assert run.stdout.strip() == root, run.stdout + run.stderr
