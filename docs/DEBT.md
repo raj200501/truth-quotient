@@ -33,7 +33,8 @@ nothing instead of an empty iterator:
 ## On a demo
 
 On [`legacy_orders.py`](debt/legacy_orders.py), which we wrote for the demo, it cleans and proves 8 of 9 functions in about two
-minutes ([its whole output](debt/output.txt)). For example:
+minutes ([its whole output](debt/output.txt), from a copy
+outside this repository: in here the two flags stay, since the tests mention them). For example:
 
 ```diff
  def contains_code(codes, code):
