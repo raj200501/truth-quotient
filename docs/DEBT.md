@@ -1,0 +1,98 @@
+# tq debt: clean up old code, and change only what is proved
+
+Keeping the lights on includes code that nobody dares to touch: loops over indexes from a port, flags that were rolled out years
+ago, the same helper pasted twice. Each cleanup is small, and each could break something. `tq debt` makes the cleanup and
+writes it to the file only if [Rattle](https://github.com/anthropics/rattle) proves that the function still returns the same for every input it covers.
+
+It is a research prototype for a small subset of Python. **Most functions are outside it** ([below](#what-it-covers)): those are listed and left alone.
+
+```sh
+python -m tq debt orders.py                       # find old habits, rewrite, check, prove, print the diff
+python -m tq debt orders.py --write               # and change the file, for the functions that are proved
+python -m tq debt old.py --against new.py         # judge a rewrite that a person or an agent made
+```
+
+On [`legacy_orders.py`](debt/legacy_orders.py), which we wrote for the demo, it cleans and proves 8 of 9 functions in about two
+minutes ([its whole output](debt/output.txt)). For example:
+
+```diff
+ def contains_code(codes, code):
+     # copied from has_sku in 2019
+-    hit = False
+-    k = 0
+-    while k < len(codes):
+-        if codes[k] == code:
+-            hit = True
+-        k += 1
+-    return hit
++    return has_sku(codes, code)
+```
+
+A wrong rewrite gets an input on which it differs:
+
+```
+different    first_over: first_over([-1, 0], -1): before 0, after -1
+```
+
+## How it decides
+
+1. **Rewrite.** Fixed rules, no model: flags that are always the same, branches and statements that never run, unused variables, loops over
+   indexes, nested ifs, `== True`, loops that a comprehension says better, copies of another function in the file. No rule is trusted.
+2. **TLA+.** Both versions become one TLA+ module, and TLC runs them on every small input: lists of up to 3 or 4 items, and the ints
+   around every number in the code. It finds wrong results, missing `i += 1` and bad indexes within seconds, with the input.
+3. **Cross-check.** CPython runs both versions on the same inputs, and rustc's build of the Rattle translation does too. If either
+   disagrees with TLC, a translation is wrong and the tool stops.
+4. **Rattle.** The old version becomes a recursive spec, and both versions are proved to return what it says, for lists of any length.
+   The invariants are generated. Rattle checks them, so a mistake there can lose a proof but not make a wrong one pass.
+
+Neither prover would do alone. TLC can't see a bug that needs a list of 7 items; Rattle can't show the input when a proof fails.
+
+| Verdict | Meaning |
+|---|---|
+| `proved` | The two versions return the same for every input that meets the `assumes` lines printed with it |
+| `different` | They differ on the input shown |
+| `not proved` | TLC found no difference on its inputs, but there is no proof. The file isn't changed |
+| `not covered` | The function uses something outside the subset, or the old version doesn't finish |
+
+The exit status is 0 if every change is proved, 1 if one differs, 3 if one is not proved or not covered, and 2 if the tool couldn't run.
+
+## What it covers
+
+Functions at the top of a file that take and return ints, bools, strings, lists of ints and lists of strings, or `None` for "not found", with:
+assignments, `if`, `while`, `for` over a parameter or its `range(len(..))`, `return`, `append`, comparisons, `and`/`or`/`not`, `in` a
+literal tuple, list comprehensions, `any`, `all`, `sum(1 for ..)`, `len` and `list`. Strings may only be compared with `==` and `!=`.
+
+The proof also wants at most one loop, no `break`, and no arithmetic on ints other than counting. TLC still checks the rest.
+
+**This is little of real code.** Of the 2,856 top-level functions of Python 3.13's standard library (without its tests), the reader accepts 30,
+the proof could be attempted for 24, and none of those has a loop. Calls to other functions are the most common reason. Attributes, dicts,
+I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business rules over plain values should do better; we haven't measured that.
+
+## What a proof does not say
+
+- It holds for the types in the `assumes` lines. Without annotations those are guessed from the code, so read them: add `list[str]` and
+  so on where a guess is wrong. Another type, such as a NumPy array, may behave differently.
+- It holds for ints that fit in 64 bits and lists that fit in memory.
+- A flag is folded only if no other code file in the repository mentions it. Setting it by a computed name would go unseen.
+- It is about results. Speed, tracebacks, and what a debugger or a monkeypatch sees may change. A deduplicated function now
+  depends on the one it calls.
+- Trusted are the translation from Python, which the cross-check tests on small inputs but nothing proves, and Rattle itself.
+
+## Trying to fool it
+
+[`debt/check.py`](debt/check.py) runs the real tools on pairs written to mislead it, and on every one-step change to its own rewrites of the demo, with
+plain Python on longer lists as the judge ([log](debt/check.log)). All 29 pairs got the verdict that we expected, among them 4 wrong rewrites that
+differ only on inputs too long for TLC. Of 162 one-step changes, plain Python tells 57 apart from the old code: TLC found 47,
+Rattle refused the other 10, and none was proved. Another 103 fell outside the subset, so they say nothing about the provers.
+
+## Setting it up
+
+It needs Java, rustc, [`tla2tools.jar`](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4), Bazelisk and a built copy of Rattle
+([how we built it](../research/studies/rattle_port/README.md)). The first proof in a workspace takes about 25 minutes, since Bazel also proves
+Rattle's library; after that a function takes about 10 seconds.
+
+```sh
+export TQ_TLA_JAR=/path/to/tla2tools.jar TQ_RATTLE=/path/to/rattle/rattle TQ_BAZEL=bazelisk TQ_RATTLE_WORKSPACE=~/.cache/tq/rattle
+```
+
+Without Rattle the command still looks for differences, but it proves nothing, so `--write` changes nothing. `--evidence DIR` keeps the TLA+ modules and the Rattle crates.

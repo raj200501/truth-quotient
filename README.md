@@ -70,6 +70,9 @@ nothing is built.
 - **Latest evidence:** a 60-PR pilot on real agent pull requests failed its reach criterion, written in advance: 19
   reached a verdict and 24 were needed. The most common blocker was code that needs a package the sandbox had only a
   stand-in for ([result](research/studies/claim_check/README.md#pilot-result)).
+- **Old code (research):** [`tq debt`](docs/DEBT.md) cleans up old Python functions and writes only the changes that are proved: TLA+
+  looks for an input that differs, then Rattle proves there is none. It works on a small subset of Python, which few
+  real functions fit (24 of 2,856 in the standard library).
 - **Proof lane (research):** for changes in a proved class, a Lean-checked proof instead of a test. Measured reach is
   small: about 9.5% of the loops agents added in a 49,708-PR sample of AIDev match a proved shape (parse only, under stated assumptions; [below](#b-lean-checked-verification-of-narrow-code-changes-a-separate-research-track)).
 - **Checked against itself:** each tool's guarantees were attacked in rounds by separate AI agents in this program;

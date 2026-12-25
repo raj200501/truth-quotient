@@ -1,0 +1,32 @@
+ok   any: proved
+ok   not all: proved
+ok   a guard that changes nothing: proved
+ok   names that start with _: proved
+ok   a renamed variable: proved
+ok   len of a list of matches: proved
+ok   range(n): proved
+ok   a constant that both versions read: proved
+ok   strings: proved
+ok   a chain of strings: proved
+ok   a misspelt string: different: f(['open']): before ['open'], after []
+ok   all for any: different: f([], 0): before False, after True
+ok   >= for >: different: f([-1], -1): before [], after [-1]
+ok   the last match for the first: different: f([0, 1], -1): before 0, after 1
+ok   i += 1 forgotten: different: f([2], 1): before False, after still running after 150 loop steps
+ok   an index one too far: different: f([], 2): before False, after raises IndexError
+ok   another value of a constant: different: f(11): before True, after False
+ok   wrong for lists of more than 6: not proved: open goals: returns-then-len-gt6
+ok   wrong from the 7th match on: not proved: open goals: scan-preserved
+ok   wrong from the 9th match on: not proved: open goals: scan-preserved
+ok   the count stops at 8: not proved: open goals: returns-then-v_n-gt8
+ok   right, but by other means: not proved: the proof has no rule for hit, which only one version keeps in its loop
+ok   arithmetic on ints: not proved: the proof doesn't cover arithmetic on ints, which could overflow
+ok   the caller's list: not covered: the two versions use the parameters as different types; annotate them
+ok   a changed argument: not covered: line 2: changes xs, which the caller or the module can see
+ok   0 for False: not covered: returns bool and a number or a list
+ok   a len of its own: not covered: line 3: the file may rebind len
+ok   a new default: not covered: the signature changed
+ok   strings in order: not covered: < between int and str
+ok   162 one-step changes: plain Python tells 57 apart from the old version. Of those TLC finds 47, Rattle refuses 10 more, and 0 are proved
+ok   of the rest, 2 are proved, 0 are not, and 103 are outside the subset
+0 not as expected
