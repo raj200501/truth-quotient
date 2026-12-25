@@ -4,13 +4,33 @@ Keeping the lights on includes code that nobody dares to touch: loops over index
 ago, the same helper pasted twice. Each cleanup is small, and each could break something. `tq debt` makes the cleanup and
 writes it to the file only if [Rattle](https://github.com/anthropics/rattle) proves that the function still returns the same for every input it covers.
 
-It is a research prototype for a small subset of Python. **Most functions are outside it** ([below](#what-it-covers)): those are listed and left alone.
+It works in two ways. In **any function**, it tidies the control flow, by editing only the lines concerned. In **small functions of plain
+values**, it also rewrites loops, flags and copies. It is a research prototype: the second kind is rare in real code ([below](#what-it-covers)).
 
 ```sh
+python -m tq debt src/                            # files or folders
 python -m tq debt orders.py                       # find old habits, rewrite, check, prove, print the diff
 python -m tq debt orders.py --write               # and change the file, for the functions that are proved
 python -m tq debt old.py --against new.py         # judge a rewrite that a person or an agent made
 ```
+
+## On real code
+
+We ran it on 11 published Python packages, tests and examples in them included, and let it write ([the numbers](debt/real.md)). It
+changed 257 functions in 71 files, each proved. In the ten packages whose tests we could run, every one of about 12,500 tests had the same outcome
+before and after. Most changes are small: 185 needless `pass` statements, 169 of them in one package, and 69 nested ifs. All 257 are of
+control flow: none of these packages had a function that the second kind could rewrite.
+
+It also left alone what looks dead but isn't. Nine methods of `pycparser` end like this, where removing the last line would make them return
+nothing instead of an empty iterator:
+
+```python
+    def __iter__(self):
+        return
+        yield
+```
+
+## On a demo
 
 On [`legacy_orders.py`](debt/legacy_orders.py), which we wrote for the demo, it cleans and proves 8 of 9 functions in about two
 minutes ([its whole output](debt/output.txt)). For example:
@@ -34,7 +54,21 @@ A wrong rewrite gets an input on which it differs:
 different    first_over: first_over([-1, 0], -1): before 0, after -1
 ```
 
-## How it decides
+## How it decides about control flow
+
+The tool can't know what `item.owner.refresh()` does, and doesn't try. Each statement or test that both versions share is an **event**, and a
+test can turn out true or false. If the two versions give the same events in the same order for every way the tests can turn out, they
+behave the same, whatever the events do: each starts from the state that the same events left. If one raises, both versions are at the same point.
+
+Each part that differs becomes two small functions from the tests' answers to the list of events. TLC tries every combination of answers,
+Rattle proves the two equal, and Python runs the original lines with each event replaced by a note, which has to give the same lists. Around that
+part, everything is the same text, so it behaves the same.
+
+Fixed here are nested ifs, statements that never run, needless `pass`, `return` and `continue`, empty branches, two branches that do the same,
+and ifs that return True or False. The last only if the test is sure to give a bool: `a == b` may not, since `__eq__` can return anything.
+A version that does other things, or in another order, is `not proved`, never `different`, as the order may not matter.
+
+## How it decides about values
 
 1. **Rewrite.** Fixed rules, no model: flags that are always the same, branches and statements that never run, unused variables, loops over
    indexes, nested ifs, `== True`, loops that a comprehension says better, copies of another function in the file. No rule is trusted.
@@ -58,13 +92,16 @@ The exit status is 0 if every change is proved, 1 if one differs, 3 if one is no
 
 ## What it covers
 
-Functions at the top of a file that take and return ints, bools, strings, lists of ints and lists of strings, or `None` for "not found", with:
+**Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. Files indented with tabs are skipped.
+Of Python 3.13's standard library, it finds something to tidy in 120 functions.
+
+**Values:** functions at the top of a file that take and return ints, bools, strings, lists of ints and lists of strings, or `None` for "not found", with:
 assignments, `if`, `while`, `for` over a parameter or its `range(len(..))`, `return`, `append`, comparisons, `and`/`or`/`not`, `in` a
 literal tuple, list comprehensions, `any`, `all`, `sum(1 for ..)`, `len` and `list`. Strings may only be compared with `==` and `!=`.
 
 The proof also wants at most one loop, no `break`, and no arithmetic on ints other than counting. TLC still checks the rest.
 
-**This is little of real code.** Of the 2,856 top-level functions of Python 3.13's standard library (without its tests), the reader accepts 30,
+**The second is little of real code.** Of the 2,856 top-level functions of Python 3.13's standard library (without its tests), the reader accepts 30,
 the proof could be attempted for 24, and none of those has a loop. Calls to other functions are the most common reason. Attributes, dicts,
 I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business rules over plain values should do better; we haven't measured that.
 
@@ -74,6 +111,7 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
   so on where a guess is wrong. Another type, such as a NumPy array, may behave differently.
 - It holds for ints that fit in 64 bits and lists that fit in memory.
 - A flag is folded only if no other code file in the repository mentions it. Setting it by a computed name would go unseen.
+- For control flow, it is about what the function does and in which order. Code that looks at its own source, line numbers or bytecode can tell.
 - It is about results. Speed, tracebacks, and what a debugger or a monkeypatch sees may change. A deduplicated function now
   depends on the one it calls.
 - Trusted are the translation from Python, which the cross-check tests on small inputs but nothing proves, and Rattle itself.
@@ -84,6 +122,11 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
 plain Python on longer lists as the judge ([log](debt/check.log)). All 29 pairs got the verdict that we expected, among them 4 wrong rewrites that
 differ only on inputs too long for TLC. Of 162 one-step changes, plain Python tells 57 apart from the old code: TLC found 47,
 Rattle refused the other 10, and none was proved. Another 103 fell outside the subset, so they say nothing about the provers.
+
+[`debt/check_flow.py`](debt/check_flow.py) does the same for control flow, on the standard library ([log](debt/check_flow.log)). Its judge is an interpreter of
+its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 3,307 one-step
+changes it tells 2,340 apart from the original, and none of those passes. It also finds all 120 tidied functions the same. Rattle proves every piece that does pass: 914, of 230 forms, in about an hour. An earlier run
+of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
 
 ## Setting it up
 

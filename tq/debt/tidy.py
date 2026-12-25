@@ -1,0 +1,203 @@
+"""Clean up control flow in any function, by editing only the lines concerned.  As in rules.py, no edit has to be right:
+the result is parsed again and compared with the old version, and it stays only if that is proved."""
+import ast
+import functools
+import io
+import re
+import tokenize
+
+from .flow import JUMPS, gives_bool, scope
+
+
+class Source:
+    def __init__(self, text):
+        self.lines = text.splitlines(keepends=True)
+        self.comments = set()
+        for t in tokenize.generate_tokens(io.StringIO(text).readline):
+            if t.type == tokenize.COMMENT:
+                self.comments.add(t.start[0])
+
+    def segment(self, node):
+        """The source of an expression, on the lines that it is on.  Columns count bytes."""
+        first, last = node.lineno - 1, node.end_lineno - 1
+        if first == last:
+            return self.lines[first].encode()[node.col_offset:node.end_col_offset].decode()
+        parts = [self.lines[first].encode()[node.col_offset:].decode(), *self.lines[first + 1:last], self.lines[last].encode()[:node.end_col_offset].decode()]
+        return "".join(parts)
+
+    def alone(self, node):
+        """Whether a statement has its lines to itself."""
+        first, last = self.lines[node.lineno - 1], self.lines[node.end_lineno - 1]
+        rest = last.encode()[node.end_col_offset:].decode().strip()
+        return not first.encode()[:node.col_offset].strip() and (not rest or rest.startswith("#"))
+
+    def commented(self, first, last):
+        return any(n in self.comments for n in range(first, last + 1))
+
+
+def block_lists(function):
+    """Every block of a function, not those of functions and classes in it, with the statement it belongs to."""
+    todo = [(function, "body", function.body)]
+    while todo:
+        owner, part, block = todo.pop()
+        yield owner, part, block
+        for s in block:
+            if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            for name in ("body", "orelse", "finalbody"):
+                if getattr(s, name, None):
+                    todo.append((s, name, getattr(s, name)))
+            for h in [*getattr(s, "handlers", ()), *getattr(s, "cases", ())]:
+                todo.append((h, "body", h.body))
+
+
+def constant(s, kind):
+    return isinstance(s, ast.Return) and isinstance(s.value, ast.Constant) and type(s.value.value) is kind
+
+
+def is_elif(source, s):
+    return source.lines[s.lineno - 1].encode()[s.col_offset:].startswith(b"elif")
+
+
+def joined(source, tests, word):
+    """The tests with and/or between them, each in parentheses if it needs them; None if they don't fit on one line."""
+    loose = (ast.IfExp, ast.Lambda, ast.NamedExpr, *((ast.BoolOp,)))
+    out = []
+    for t in tests:
+        if t.lineno != t.end_lineno:
+            return None
+        same = isinstance(t, ast.BoolOp) and isinstance(t.op, ast.And if word == "and" else ast.Or)
+        out.append(f"({source.segment(t)})" if isinstance(t, loose) and not same else source.segment(t))
+    return f" {word} ".join(out)
+
+
+def negated(source, t):
+    if isinstance(t, ast.UnaryOp) and isinstance(t.op, ast.Not):
+        return source.segment(t.operand)
+    if isinstance(t, ast.Compare) and len(t.ops) == 1 and isinstance(t.ops[0], (ast.In, ast.Is)) and t.lineno == t.end_lineno:
+        sign = " not in " if isinstance(t.ops[0], ast.In) else " is not "
+        return source.segment(t.left) + sign + source.segment(t.comparators[0])
+    text = source.segment(t)
+    return f"not ({text})" if isinstance(t, (ast.BoolOp, ast.Compare, ast.IfExp, ast.NamedExpr, ast.Lambda)) else f"not {text}"
+
+
+def edits(source, function, rebound, width):
+    """(what, first line, last line, new lines), each of which could be done now"""
+    for owner, part, block in block_lists(function):
+        for i, s in enumerate(block):
+            pad = source.lines[s.lineno - 1][:len(source.lines[s.lineno - 1]) - len(source.lines[s.lineno - 1].lstrip())]
+            if not source.alone(s):
+                continue
+            rest = block[i + 1:]
+            if isinstance(s, JUMPS) and rest and all(source.alone(r) for r in rest):
+                if not source.commented(rest[0].lineno, rest[-1].end_lineno):
+                    yield "statements that never run", s.end_lineno + 1, rest[-1].end_lineno, []
+            if isinstance(s, ast.Pass) and (len(block) > 1):
+                yield "pass for nothing", s.lineno, s.lineno, []
+            if isinstance(s, ast.Return) and s.value is None and owner is function and not rest and len(block) > 1:
+                yield "a return at the end for nothing", s.lineno, s.lineno, []
+            if isinstance(s, ast.Continue) and isinstance(owner, (ast.For, ast.AsyncFor, ast.While)) and part == "body" and not rest and len(block) > 1:
+                yield "a continue at the end for nothing", s.lineno, s.lineno, []
+            if not isinstance(s, ast.If) or is_elif(source, s):
+                continue
+            head = s.body[0].lineno - 1
+            simple = s.body[0].lineno > s.test.end_lineno and s.test.lineno == s.test.end_lineno == s.lineno
+            inner = s.body[0]
+            if (simple and not s.orelse and len(s.body) == 1 and isinstance(inner, ast.If) and not inner.orelse and source.alone(inner)
+                    and inner.body[0].lineno > inner.test.end_lineno and inner.test.end_lineno == inner.lineno):
+                tests = joined(source, [s.test, inner.test], "and")
+                shift = inner.col_offset - s.col_offset
+                body = source.lines[inner.lineno:s.end_lineno]
+                text = any(isinstance(n, (ast.Constant, ast.JoinedStr)) and n.lineno != n.end_lineno for t in inner.body for n in ast.walk(t))
+                notes = [line[shift:] for n, line in enumerate(source.lines[s.lineno:inner.lineno - 1], s.lineno + 1) if line.strip()]
+                if (tests and not text and s.lineno not in source.comments and inner.lineno not in source.comments
+                        and len(pad) + len(tests) + 4 <= width and all(not line.strip() or not line[:shift].strip() for line in body + notes)):
+                    yield "nested ifs", s.lineno, s.end_lineno, notes_dedented(notes, pad) + [f"{pad}if {tests}:\n"] + [
+                        line[shift:] if line.strip() else line for line in body]
+            after = s.orelse if s.orelse else rest[:1]
+            if len(s.body) == len(after) == 1 and constant(inner, bool) and constant(after[0], bool) and inner.value.value != after[0].value.value:
+                value = source.segment(s.test) if inner.value.value else negated(source, s.test)
+                if not inner.value.value and isinstance(s.test, ast.UnaryOp) and not gives_bool(s.test.operand, rebound):
+                    continue    # `not f(x)` is True or False, but f(x) may be anything
+                last = after[0].end_lineno
+                if (gives_bool(s.test, rebound) and s.test.lineno == s.test.end_lineno and not source.commented(s.lineno, last)
+                        and len(pad) + len(value) + 7 <= width):
+                    yield "an if that returns True or False", s.lineno, last, [f"{pad}return {value}\n"]
+            if s.orelse and all(isinstance(t, ast.Pass) for t in s.orelse) and not is_else_if(source, s):
+                start = s.body[-1].end_lineno + 1
+                if not source.commented(start, s.end_lineno):
+                    yield "an empty else", start, s.end_lineno, []
+            if s.orelse and simple and len(s.body) == 1 and isinstance(inner, ast.Pass) and not is_else_if(source, s):
+                first = s.orelse[0].lineno
+                text = negated(source, s.test)
+                if not source.commented(s.lineno, first - 1) and len(pad) + len(text) + 4 <= width:
+                    yield "an empty if", s.lineno, first - 1, [f"{pad}if {text}:\n"]
+            if s.orelse and is_else_if(source, s) and simple:
+                other = s.orelse[0]
+                if [ast.dump(t) for t in s.body] == [ast.dump(t) for t in other.body] and other.test.end_lineno == other.lineno and other.body[0].lineno > other.lineno:
+                    tests = joined(source, [s.test, other.test], "or")
+                    if tests and not source.commented(s.lineno, other.lineno) and len(pad) + len(tests) + 4 <= width and head:
+                        yield "two branches that do the same", s.lineno, other.lineno, [f"{pad}if {tests}:\n"]
+
+
+def notes_dedented(notes, pad):
+    return [pad + n.lstrip() for n in notes]
+
+
+def is_else_if(source, s):
+    return len(s.orelse) == 1 and isinstance(s.orelse[0], ast.If) and is_elif(source, s.orelse[0])
+
+
+def functions(tree):
+    """{qualified name: node} of every function in a file.  A name that is defined twice is numbered."""
+    out = {}
+
+    def visit(node, prefix):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                name, n = prefix + child.name, 2
+                if not isinstance(child, ast.ClassDef):
+                    while name in out:
+                        name, n = f"{prefix}{child.name}#{n}", n + 1
+                    out[name] = child
+                visit(child, name + ".")
+            else:
+                visit(child, prefix)
+    visit(tree, "")
+    return out
+
+
+@functools.lru_cache(2)
+def parsed(text):
+    return Source(text), functions(ast.parse(text))
+
+
+def possible(text, name, rebound, width):
+    """Whether anything could be done, without reading the file again for each of its functions."""
+    source, found = parsed(text)
+    return any(True for _ in edits(source, found[name], rebound, width))
+
+
+def tidy(text, name, rebound, width):
+    """(the file with one function tidied, what was done)"""
+    did = []
+    if not possible(text, name, frozenset(rebound), width):
+        return text, did
+    if "\f" in text or "\r" in text or "\t" in re.sub(r"\S.*", "", text):
+        return text, did   # lines or columns that don't count as they look
+    for _ in range(60):
+        source, node = Source(text), functions(ast.parse(text))[name]
+        for what, first, last, new in edits(source, node, rebound, width):
+            lines = source.lines[:first - 1] + new + source.lines[last:]
+            changed = "".join(lines)
+            try:
+                found = functions(ast.parse(changed))
+            except SyntaxError:
+                continue
+            if name in found and scope(found[name]) == scope(node):    # a yield that never runs still makes a generator
+                text = changed
+                did.append(what)
+                break
+        else:
+            break
+    return text, did

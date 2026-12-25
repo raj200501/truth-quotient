@@ -1,12 +1,13 @@
 """tq debt: clean up old Python functions, and change only what is proved to behave the same.
 
-  tq debt FILE.py                      find old habits, rewrite them, check and prove each rewrite, print the diff
+  tq debt FILE.py or FOLDER ..         find old habits, rewrite them, check and prove each rewrite, print the diff
   tq debt FILE.py --write              and change the file, for the functions that are proved
   tq debt OLD.py --against NEW.py      check and prove a rewrite that a person or an agent made
 
 For each function: TLC, the TLA+ model checker, runs both versions on every small input and shows one on which they
 differ.  CPython and rustc run the same inputs, so a mistake in the translation shows.  Then Rattle proves that the two
-return the same for every input.  Covered is a small subset of Python (see docs/DEBT.md); the rest is listed, not changed.
+return the same for every input.  That covers small functions of plain values.  In any other function, only the control flow is
+cleaned, and the proof is that both versions do the same things in the same order, whatever those are (see docs/DEBT.md).
 
 Exit status: 0 every change is proved, 1 an input on which a change differs, 2 the tool could not run, 3 some change is
 not proved or not covered."""
@@ -21,7 +22,7 @@ import shutil
 import subprocess
 import sys
 
-from . import rattle, rules, tla
+from . import flow, rattle, rules, tidy, tla
 from .model import Module, Unsupported, constants_read, read, signature
 
 RUNNER = """
@@ -95,7 +96,7 @@ def run_python(old, new, name, function, free, results, codes):
 
 class Checker:
     def __init__(self, jar, prover, evidence=None):
-        self.jar, self.prover, self.evidence = jar, prover, evidence
+        self.jar, self.prover, self.evidence, self.known = jar, prover, evidence, {}
 
     def check(self, old, new, name):
         """{"verdict": "proved" | "different" | "not proved" | "not covered", "why", ..} for one function in two modules"""
@@ -150,6 +151,49 @@ class Checker:
         out["assumes"].append("ints fit in 64 bits")
         return {**out, "verdict": "proved" if proved else "not proved", "why": why}
 
+    def check_flow(self, old, new, name, rebound):
+        """The same record, for two versions (as ast nodes) of any function, by the order of what they do.  A difference in
+        that order need not matter, so this never says "different"."""
+        out = {"function": name, "assumes": []}
+        try:
+            pieces = flow.pieces(flow.own(old), flow.own(new), rebound)
+            for piece in pieces:
+                proved, why = self.piece(piece, name)
+                if not proved:
+                    return {**out, "verdict": "not proved", "why": why}
+        except Unsupported as error:
+            return {**out, "verdict": "not covered", "why": str(error)}
+        ways = " + ".join(str(2 ** len(p.answers)) for p in pieces)
+        return {**out, "verdict": "proved", "why": "", "bounded": f"the same events in the same order, for every way its tests can turn out ({ways})"}
+
+    def piece(self, piece, name):
+        """(whether it is proved, why not).  Pieces of one form are proved once."""
+        before, after = piece.functions
+        files, plain = rattle.crate(before, after, "tq_debt_flow")
+        key = tuple(sorted(files.items()))
+        mine = [piece.traces(0), piece.traces(1)]
+        if key not in self.known:
+            found = tla.check(self.jar, before, after)
+            self.keep(name, {("Debt.tla",): found["module"], ("Debt.cfg",): found["config"]})
+            if not found["holds"]:
+                self.known[key] = found["input"], found["old"][1], found["new"][1]
+            else:
+                self.keep(name, files)
+                difference = rattle.run_rust(plain, before, found["results"])
+                if difference:
+                    raise RuntimeError(f"{name}: the translation to Rattle is wrong: {difference}")
+                model = [{tuple(r[0]): r[side][1] for r in found["results"]} for side in (1, 2)]
+                proved, why = self.prover.prove(files, "tq_debt_flow") if self.prover else (False, "no Rattle given (--rattle)")
+                self.known[key] = proved, why, model
+        a, b, c = self.known[key]
+        if isinstance(a, bool):
+            if c != mine:
+                raise RuntimeError(f"{name}: the translation to TLA+ is wrong: CPython gives other events")
+            return a, b
+        if mine[0][tuple(a)] != b or mine[1][tuple(a)] != c:
+            raise RuntimeError(f"{name}: the translation to TLA+ is wrong: CPython gives other events")
+        return False, f"it does other things, or in another order. Before: {piece.spelled(b)}. After: {piece.spelled(c)}"
+
     def keep(self, name, files):
         for parts, text in files.items() if self.evidence else ():
             path = os.path.join(self.evidence, name, *parts)
@@ -177,7 +221,49 @@ def mentioned_elsewhere(path, names):
     return found
 
 
-def clean(path, text, only, checker, say):
+def tidied(text, only, done, checker, say, width):
+    """(the new text, a record for each function whose control flow could be tidied): the functions that clean() can't read."""
+    records = []
+    module = Module(text)
+    rebound = set(module.bound) | (flow.ALWAYS_BOOL if "*" in module.top else set())
+    for name in tidy.functions(module.tree):
+        if name in done or (only and name not in only):
+            continue
+        changed, did = tidy.tidy(text, name, rebound, width)
+        if not did:
+            continue
+        old, new = tidy.functions(ast.parse(text)), tidy.functions(ast.parse(changed))
+        if list(old) != list(new) or outside(text, [name]) != outside(changed, [name]):
+            record = {"function": name, "verdict": "not covered", "why": "the edit reached beyond the function"}
+        else:
+            record = checker.check_flow(old[name], new[name], name, rebound)
+        records.append({**record, "debt": [f"{w} ({did.count(w)})" if did.count(w) > 1 else w for w in dict.fromkeys(did)]})
+        say(records[-1])
+        if record["verdict"] == "proved":
+            text = changed
+    return text, records
+
+
+def outside(text, names):
+    """The file without the bodies of some functions."""
+    tree = ast.parse(text)
+    for name, node in tidy.functions(tree).items():
+        if name in names:
+            node.body = []
+    return ast.dump(tree)
+
+
+def python_files(paths):
+    for path in paths:
+        if os.path.isdir(path):
+            for folder, folders, files in os.walk(path):
+                folders[:] = sorted(f for f in folders if f not in (".git", "node_modules", "__pycache__", ".venv", "venv"))
+                yield from (os.path.join(folder, f) for f in sorted(files) if f.endswith(".py"))
+        else:
+            yield path
+
+
+def clean(path, text, only, checker, say, width=100):
     """(the new text, a record for each function)"""
     old = Module(text)
     flags = {n: v for n, v in old.constants.items() if type(v) is bool and n.isupper()}
@@ -217,6 +303,9 @@ def clean(path, text, only, checker, say):
         say(record)
         if record["verdict"] == "proved":
             now = rules.rewritten(now, Module(now).functions[name], body)
+    now, more = tidied(now, only, {r["function"] for r in records if r["verdict"] not in ("clean", "not covered")}, checker, say, width)
+    done = {r["function"] for r in more}
+    records = [r for r in records if r["function"] not in done] + more
     # A flag that nothing mentions any more.
     for flag in flags:
         module = Module(now)
@@ -229,13 +318,42 @@ def clean(path, text, only, checker, say):
     return now, records
 
 
+def against(old_path, new_path, only, checker, say):
+    """A record for each function that differs between two files, and one if anything else does."""
+    texts = []
+    for path in (old_path, new_path):
+        with open(path, encoding="utf-8", newline="") as handle:
+            texts.append(handle.read())
+    old, new = map(Module, texts)
+    a, b = tidy.functions(old.tree), tidy.functions(new.tree)
+    both, records = [n for n in a if n in b], []
+    rebound = set(old.bound) | set(new.bound) | (flow.ALWAYS_BOOL if "*" in old.top | new.top else set())
+    for name in only or both:
+        if name not in a or name not in b:
+            raise RuntimeError(f"no function {name} in both files")
+        if not only and ast.dump(flow.own(a[name])) == ast.dump(flow.own(b[name])):
+            continue
+        record = checker.check(old, new, name) if name in old.functions and name in new.functions else {"verdict": "not covered", "why": ""}
+        if record["verdict"] in ("not covered", "not proved"):
+            second = checker.check_flow(a[name], b[name], name, rebound)
+            if second["verdict"] == "proved" or record["verdict"] == "not covered":
+                record = second
+        records.append(record)
+        say(record)
+    if not only and outside(texts[0], both) != outside(texts[1], both):
+        records.append({"function": "(the rest of the file)", "verdict": "not covered", "why": "something outside the functions that both files have changed"})
+        say(records[-1])
+    return records
+
+
 def main(argv=None):
     env = os.environ.get
     parser = argparse.ArgumentParser(prog="tq debt", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("file")
+    parser.add_argument("file", nargs="+", help="Python files, or folders of them")
     parser.add_argument("--against", metavar="NEW.py", help="check this version of the file, instead of a rewrite of tq's own")
     parser.add_argument("--function", action="append", help="only this function (may be repeated)")
     parser.add_argument("--write", action="store_true", help="change the file, for the functions that are proved")
+    parser.add_argument("--width", type=int, default=100, help="the longest line to write (100)")
     parser.add_argument("--json", metavar="FILE", help="write the record of each function here")
     parser.add_argument("--evidence", metavar="DIR", help="keep the TLA+ modules and the Rattle crates here")
     parser.add_argument("--tla", default=env("TQ_TLA_JAR"), metavar="JAR", help="tla2tools.jar ($TQ_TLA_JAR)")
@@ -245,6 +363,8 @@ def main(argv=None):
                         help="where Bazel builds; keep it, as the first build takes about 25 minutes ($TQ_RATTLE_WORKSPACE)")
     parser.add_argument("--root", default=env("TQ_BAZEL_ROOT"), metavar="DIR", help="Bazel's output root ($TQ_BAZEL_ROOT)")
     args = parser.parse_args(argv)
+    if args.against and len(args.file) != 1:
+        parser.error("--against goes with one file")
     if args.against and args.write:
         parser.error("--write goes with tq's own rewrites; NEW.py is already written")
     missing = [what for what, ok in (("Java", shutil.which("java")), ("rustc", shutil.which("rustc")),
@@ -260,35 +380,37 @@ def main(argv=None):
             print(f"{'':<13}{line}")
         sys.stdout.flush()
 
+    many = len(args.file) > 1 or os.path.isdir(args.file[0])
+    quiet = lambda r: None if many and r["verdict"] in ("clean", "not covered") and not r.get("debt") else say(r)   # noqa: E731
+    records, failed = [], 0
     try:
-        with open(args.file, encoding="utf-8", newline="") as handle:
-            text = handle.read()
         prover = rattle.Prover(args.rattle, args.bazel, args.workspace, args.root) if args.rattle else None
         checker = Checker(args.tla, prover, args.evidence)
         if args.against:
-            with open(args.against, encoding="utf-8", newline="") as handle:
-                old, new = Module(text), Module(handle.read())
-            records = []
-            for name in args.function or [n for n in old.functions if n in new.functions]:
-                if not args.function and ast.dump(old.functions[name]) == ast.dump(new.functions[name]):
+            records = against(args.file[0], args.against, args.function, checker, say)
+        for path in () if args.against else python_files(args.file):
+            with open(path, encoding="utf-8", newline="") as handle:
+                try:
+                    text = handle.read()
+                    Module(text)
+                except (SyntaxError, UnicodeDecodeError, ValueError) as error:
+                    print(f"{path}: not read: {error}", file=sys.stderr)
+                    failed += 1
                     continue
-                records.append(checker.check(old, new, name))
-                say(records[-1])
-            rest = lambda m: [ast.dump(s) for s in m.tree.body if not (isinstance(s, ast.FunctionDef) and s.name in old.functions and s.name in new.functions)]   # noqa: E731
-            if not args.function and rest(old) != rest(new):
-                records.append({"function": "(the rest of the file)", "verdict": "not covered", "why": "something outside the functions that both files have changed"})
-                say(records[-1])
-        else:
-            now, records = clean(args.file, text, args.function, checker, say)
+            if many:
+                print(f"-- {path}", flush=True)
+            now, found = clean(path, text, args.function, checker, quiet, args.width)
+            records += [{"file": path, **r} for r in found]
             if now != text:
-                print("\n" + "".join(difflib.unified_diff(text.splitlines(True), now.splitlines(True), args.file, args.file)), end="")
+                if not (many and args.write):
+                    print("\n" + "".join(difflib.unified_diff(text.splitlines(True), now.splitlines(True), path, path)), end="")
                 if args.write:
-                    with open(args.file, encoding="utf-8", newline="") as handle:
+                    with open(path, encoding="utf-8", newline="") as handle:
                         if handle.read() != text:
-                            raise RuntimeError(f"{args.file} changed in the meantime; nothing is written")
-                    with open(args.file, "w", encoding="utf-8", newline="") as handle:
+                            raise RuntimeError(f"{path} changed in the meantime; nothing is written")
+                    with open(path, "w", encoding="utf-8", newline="") as handle:
                         handle.write(now)
-                    print(f"\nwritten to {args.file}")
+                    print(f"\nwritten to {path}")
     except (RuntimeError, OSError, SyntaxError, UnicodeDecodeError, ValueError, subprocess.SubprocessError) as error:
         print(f"tq debt: {error}", file=sys.stderr)
         return 2
@@ -299,4 +421,4 @@ def main(argv=None):
     verdicts = {r["verdict"] for r in records}
     counts = ", ".join(f"{sum(r['verdict'] == v for r in records)} {v}" for v in ("proved", "different", "not proved", "not covered", "clean") if v in verdicts)
     print(f"\n{counts or 'no function changed'}")
-    return 1 if "different" in verdicts else 3 if verdicts & {"not proved", "not covered"} else 0
+    return 1 if "different" in verdicts else 2 if failed else 3 if verdicts & {"not proved", "not covered"} else 0

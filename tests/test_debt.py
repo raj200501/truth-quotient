@@ -1,11 +1,12 @@
 """`tq debt` without its provers: what it reads, how it rewrites, and what it hands to TLC and Rattle.  The runs with the
 real TLC and Rattle are in docs/debt/check.log, from docs/debt/check.py."""
+import ast
 import itertools
 import os
 
 import pytest
 
-from tq.debt import cli, rattle, rules, tla
+from tq.debt import cli, flow, rattle, rules, tidy, tla
 from tq.debt.model import Module, Unsupported, read
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -21,6 +22,9 @@ class Trusting:
 
     def check(self, old, new, name):
         self.seen.append((old, new, name))
+        return {"function": name, "verdict": self.verdict, "why": ""}
+
+    def check_flow(self, old, new, name, rebound):
         return {"function": name, "verdict": self.verdict, "why": ""}
 
 
@@ -180,3 +184,117 @@ def test_the_recorded_attack_let_nothing_through():
         lines = handle.read().splitlines()
     assert lines[-1] == "0 not as expected" and not any(line.startswith("BAD") for line in lines)
     assert any("and 0 are proved" in line for line in lines)
+
+
+# ---- Any function, by its control flow
+
+def one(text, name="f"):
+    return tidy.functions(ast.parse(text))[name]
+
+
+def passes(old, new, rebound=frozenset()):
+    """Whether two versions give the same events, by running the source: what TLC and Rattle are then asked to confirm."""
+    return all(p.traces(0) == p.traces(1) for p in flow.pieces(flow.own(one(old)), flow.own(one(new)), rebound))
+
+
+HEAD = "def f(a, b):\n"
+
+
+@pytest.mark.parametrize("old, new, same", [
+    ("    if a():\n        if b.c:\n            d()\n", "    if a() and b.c:\n        d()\n", True),
+    ("    if a():\n        if b.c:\n            d()\n", "    if b.c and a():\n        d()\n", False),
+    ("    if a():\n        if b.c:\n            d()\n        e()\n", "    if a() and b.c:\n        d()\n    e()\n", False),
+    ("    if a:\n        x()\n    elif b:\n        x()\n    else:\n        y()\n", "    if a or b:\n        x()\n    else:\n        y()\n", True),
+    ("    if a is b:\n        return True\n    return False\n", "    return a is b\n", True),
+    ("    if a == b:\n        return True\n    return False\n", "    return a == b\n", False),   # __eq__ may return anything
+    ("    if not a(b):\n        return False\n    return True\n", "    return a(b)\n", False),
+    ("    if isinstance(a, b):\n        return False\n    return True\n", "    return not isinstance(a, b)\n", True),
+    ("    if a in b:\n        pass\n    else:\n        c()\n", "    if a not in b:\n        c()\n", True),
+    ("    if a > b:\n        pass\n    else:\n        c()\n", "    if a <= b:\n        c()\n", False),    # not so for nan
+    ("    a()\n    return\n", "    a()\n", True),
+    ("    for x in a:\n        b(x)\n        continue\n", "    for x in a:\n        b(x)\n", True),
+    ("    for x in a:\n        b(x)\n        break\n", "    for x in a:\n        b(x)\n", False),
+    ("    for x in a:\n        if x:\n            continue\n        b(x)\n", "    for x in a:\n        if not x:\n            b(x)\n", True),
+    ("    try:\n        a()\n    except E:\n        if a:\n            if b:\n                raise\n", "    try:\n        a()\n    except E:\n        if a and b:\n            raise\n", True),
+    ("    a()\n    b()\n", "    b()\n    a()\n", False),
+    ("    if a():\n        b()\n    if a():\n        b()\n", "    if a():\n        b()\n        b()\n", False),   # a() may change its mind
+])
+def test_two_versions_are_the_same_if_they_do_the_same_in_the_same_order(old, new, same):
+    assert passes(HEAD + old, HEAD + new) is same
+
+
+@pytest.mark.parametrize("old, new, why", [
+    (HEAD + "    return\n    yield\n", HEAD + "    return\n", "generator"),
+    (HEAD + "    return x\n    x = 1\n", HEAD + "    return x\n", "variables"),
+    (HEAD + "    a()\n", "def f(a, b=1):\n    a()\n", "header"),
+    (HEAD + "    '''Doc.'''\n    a()\n", HEAD + "    a()\n", "docstring"),
+])
+def test_what_the_events_would_not_show_is_refused(old, new, why):
+    with pytest.raises(Unsupported, match=why):
+        passes(old, new)
+
+
+def test_isinstance_counts_as_a_test_only_if_the_file_leaves_it_alone():
+    old, new = HEAD + "    if isinstance(a, b):\n        return True\n    return False\n", HEAD + "    return isinstance(a, b)\n"
+    assert passes(old, new) and not passes(old, new, {"isinstance"})
+
+
+def test_a_piece_is_a_function_that_rattle_and_tlc_can_check():
+    old, new = HEAD + "    if a():\n        if b.c:\n            d()\n", HEAD + "    if a() and b.c:\n        d()\n"
+    piece, = flow.pieces(one(old), one(new))
+    files, plain = rattle.crate(*piece.functions, "x")
+    assert files["src", "lib.rt"].count("ensures { result ≡ specs.answer v_o0 v_o1 }") == 2
+    module = tla.module(*piece.functions, *tla.domain(*piece.functions))
+    assert "p_o0 \\in BOOLEAN" in module and "Same == " in module
+
+
+REAL = '''class A:
+    def go(self, x, y):
+        """Doc."""
+        for item in self.things(x):  # all of them
+            if item.ready:
+                # only the ones we own
+                if item.owner is self or y:
+                    self.log(item,
+                             1)
+        if isinstance(x, str) and x in y:
+            return True
+        return False
+
+    def keep(self):
+        return iter(())
+        yield
+'''
+
+
+def test_an_edit_touches_only_its_lines():
+    text, did = tidy.tidy(REAL, "A.go", set(), 100)
+    assert sorted(did) == ["an if that returns True or False", "nested ifs"]
+    assert text == '''class A:
+    def go(self, x, y):
+        """Doc."""
+        for item in self.things(x):  # all of them
+            # only the ones we own
+            if item.ready and (item.owner is self or y):
+                self.log(item,
+                         1)
+        return isinstance(x, str) and x in y
+
+    def keep(self):
+        return iter(())
+        yield
+'''
+    assert tidy.tidy(REAL, "A.keep", set(), 100) == (REAL, [])
+
+
+def test_long_lines_multiline_strings_and_tabs_are_left_alone():
+    nested = HEAD + "    if a:\n        if b:\n            c('''x\n  y''')\n"
+    assert tidy.tidy(nested, "f", set(), 100)[1] == []
+    assert tidy.tidy(HEAD + "    if a:\n        if b:\n            c()\n", "f", set(), 12)[1] == []
+    assert tidy.tidy(HEAD + "\tif a:\n\t\tif b:\n\t\t\tc()\n", "f", set(), 100)[1] == []
+
+
+def test_the_recorded_attack_on_control_flow_let_nothing_through():
+    with open(os.path.join(ROOT, "docs", "debt", "check_flow.log"), encoding="utf-8") as handle:
+        lines = handle.read().splitlines()
+    assert "0 told apart yet passed" in lines and lines[-1] == "0 not as expected" and "and not 0" in lines[-2]
