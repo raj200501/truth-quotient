@@ -17,7 +17,7 @@ python -m tq debt old.py --against new.py         # judge a rewrite that a perso
 ## On real code
 
 We ran it on 11 published Python packages, tests and examples in them included, and let it write ([the numbers](debt/real.md)). It
-changed 602 functions in 160 files, each proved, in 10 minutes. In the ten packages whose tests we could run, every one of about 12,500 tests had the same outcome
+changed 602 functions in 160 files, each proved, in 5½ minutes. In the ten packages whose tests we could run, every one of about 12,500 tests had the same outcome
 before and after. The changes are small. Most, 512, drop an `else` or `elif` after a branch that has already returned, raised or left the loop:
 
 ```diff
@@ -137,8 +137,8 @@ Rattle refused the other 10, and none was proved. Another 103 fell outside the s
 
 [`debt/check_flow.py`](debt/check_flow.py) does the same for control flow, on the standard library ([log](debt/check_flow.log)). Its judge is an interpreter of
 its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 13,785 one-step
-changes it tells 8,986 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. In an earlier, smaller run (3,307
-changes, before the rule about `else`), Rattle proved all 914 pieces that passed. The log is of that run, until the provers are through with the larger one. An earlier run
+changes it tells 8,986 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Rattle proves every piece
+that does pass: 5,152, of 929 forms. The whole run takes about half an hour on 4 cores. An earlier run
 of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
 
 ## Setting it up
@@ -146,7 +146,7 @@ of it found a bug in our editor, `return f(x)` for `if not f(x): return False; r
 It needs Java, rustc, [`tla2tools.jar`](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4), Bazelisk and a built copy of Rattle
 ([how we built it](../research/studies/rattle_port/README.md)). The first proof in a workspace takes about 25 minutes, since Bazel also proves
 Rattle's library; after that a function takes about 10 seconds. Given a folder, it proves what
-all the files need together, on all processors, and changes of the same form only once.
+all the files need together, many in one crate, and changes of the same form only once. If Rattle refuses such a crate, each change in it gets one of its own.
 
 ```sh
 export TQ_TLA_JAR=/path/to/tla2tools.jar TQ_RATTLE=/path/to/rattle/rattle TQ_BAZEL=bazelisk TQ_RATTLE_WORKSPACE=~/.cache/tq/rattle

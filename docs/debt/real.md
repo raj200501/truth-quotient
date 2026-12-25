@@ -6,7 +6,7 @@
 python -m tq debt --write bs4 docutils markdown networkx ply example pycparser pyparsing dateutil simplejson tabulate
 ```
 
-on each package's own folder (for ply its examples too), tests included where they are inside. It took 10 minutes on 4 cores. Then we ran the packages' tests in both
+on each package's own folder (for ply its examples too), tests included where they are inside. It took 5½ minutes on 4 cores. Then we ran the packages' tests in both
 copies, with Python 3.12 (ply: 3.11), and compared the outcome of each test by name (docutils: the failures and the totals).
 
 | Package | Functions changed, all proved | Tests | Outcomes that changed |
