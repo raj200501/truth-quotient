@@ -21,24 +21,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 POSTS = os.path.join(HERE, "..", "posts")
-# In the form of ../tla/check.py: (what, function, where, old text, new text, something: it is a bug)
-POSTS_CHANGES = [
-    ("posts: a lower score ranks higher", "before", "code", "a.0 > b.0 ||", "a.0 < b.0 ||", "Ensures"),
-    ("posts: a tie in score goes to the higher ID", "before", "code", "a.1 <= b.1", "a.1 >= b.1", "Ensures"),
-    ("posts: ties are not broken", "before", "code", "(a.0 == b.0 && a.1 <= b.1)", "a.0 == b.0", "Ensures"),
-    ("posts: ties are not broken, in code and spec", "before", "both", None, None, "Ensures"),
-    ("posts: the sort's comparison is backwards", "top_k", "code", "if !before(b, a) {", "if !before(a, b) {", "Ensures"),
-    ("posts: the copy is not sorted", "top_k", "code", "copy.sort_unstable_by(", "let _ = (", "Ensures"),
-    ("posts: the guard skips the first later post", "meets_b", "code", "let mut j = m;", "let mut j = m + 1;", "Ensures"),
-    ("posts: the shortcut is always taken", "top_k", "code", "if meets_b(posts, k) {", "if true {", "NoFault"),
-    ("posts: contract: as many items as asked for, even past the end", "top_k_prefix", "specs", "length out ≡ min k (length xs)",
-     "length out ≡ k", "Ensures"),
-    ("posts: contract: what is left out ranks before the result", "top_k_prefix", "specs", "Separated out rest", "Separated rest out",
-     "Ensures"),
-    ("posts: contract: the guard may do nothing, but allocates", "meets_b", "code", "let n = posts.len();", "let n = posts.len();\n    "
-     "let mut kept: Vec<u64> = Vec::new();\n    kept.push(1);", "Allows"),
-]
-# What a function may do is in specs/Allows.antt, which the TLA+ model doesn't have.
+# In the form of ../tla/check.py, which has the rest.  What a function may do is in specs/Allows.antt, which the TLA+
+# model doesn't have.
 TOPK_CHANGES = [
     ("contract: the guard may do nothing, but allocates", "meets_b", "code", "let n = keys.len();", "let n = keys.len();\n    "
      "let mut kept: Vec<u64> = Vec::new();\n    kept.push(1);", "Allows"),
@@ -46,11 +30,17 @@ TOPK_CHANGES = [
 ]
 
 
-def tla_changes():
+POSTS_CHANGES = [
+    ("posts: contract: the guard may do nothing, but allocates", "meets_b", "code", "let n = posts.len();", "let n = posts.len();\n    "
+     "let mut kept: Vec<u64> = Vec::new();\n    kept.push(1);", "Allows"),
+]
+
+
+def tla_check():
     spec = importlib.util.spec_from_file_location("tla_check", os.path.join(HERE, "..", "tla", "check.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.CHANGES
+    return module
 
 
 def main():
@@ -62,7 +52,7 @@ def main():
     parser.add_argument("--jobs", default="4")
     parser.add_argument("--log")
     args = parser.parse_args()
-    lines, bad = [], 0
+    lines, bad, tla = [], 0, tla_check()
 
     def say(ok, text):
         nonlocal bad
@@ -101,7 +91,7 @@ def main():
             run = subprocess.run(command, cwd=folder, capture_output=True, text=True)
             return run.returncode == 0, run.stdout + run.stderr
 
-        for source, name, program, changes in ((HERE, "topk", "program", tla_changes() + TOPK_CHANGES), (POSTS, "posts", "posts_program", POSTS_CHANGES)):
+        for source, name, program, changes in ((HERE, "topk", "program", tla.CHANGES + TOPK_CHANGES), (POSTS, "posts", "posts_program", tla.POSTS_CHANGES + POSTS_CHANGES)):
             copy(source, name)
             copy(os.path.join(source, "program"), program)
             accepted, out = build(name)
@@ -117,9 +107,9 @@ def main():
                 say(status == promised, f"{name}: the executable from that verdict exits with {status}; its contract says {promised}")
             for what, _, where, old, new, bug in changes:
                 crate = copy(source, name)
-                if where == "both":
-                    replace(crate, "code", "(a.0 == b.0 && a.1 <= b.1)", "a.0 == b.0")
-                    replace(crate, "specs", "((a.0 ≡ b.0) × (a.1 ≤ b.1))", "(a.0 ≡ b.0)")
+                if where == "codespecs":
+                    replace(crate, "code", old[0], new[0])
+                    replace(crate, "specs", old[1], new[1])
                 else:
                     replace(crate, where, old, new)
                 accepted, out = build(name)

@@ -30,7 +30,7 @@ ok   posts: a tie in score goes to the higher ID: refused: open goals returns (l
 ok   posts: ties are not broken: refused: open goals returns (line 17)
 ok   posts: ties are not broken, in code and spec: refused: open goals returns (line 75)
 ok   posts: the sort's comparison is backwards: refused: open goals returns (line 75)
-ok   posts: the copy is not sorted: refused: record `Rattle.posts.crate.needs.top_k-known-9` has no field `deref_mut`; `record {if-meets_b : record {is : Equal {𝓁} Bool known.meets_b.result false}; new-copy : record {result : List (ℤ × ℕ); ensures : record {value : result ≡ []};
+ok   posts: the copy is not sorted: refused: list a lemma about the terms that it did not look into, or the instance that you need, `grind (h a)`; it opens a truncated hypothesis `h` only if `hlevel` prove; expected type `Perm known.args.posts.now known.loop-x.copy`, but this has type `Perm known.args.posts.now known.borrow-deref_mut.new`
 ok   posts: the guard skips the first later post: refused: open goals overflow_add-j (line 51)
 ok   posts: the shortcut is always taken: refused: open goals top_k_prefix-requires (line 69)
 ok   posts: contract: as many items as asked for, even past the end: refused: computed as far as they go, the two types differ only where one has `known.args.k` (expected) and the other has `(min known.args.k (length known.args.posts.now); computed as far as they go, the two types differ only where one has `known.args.k` (expected) and the other has `(min known.args.k (length known.args.posts.now)

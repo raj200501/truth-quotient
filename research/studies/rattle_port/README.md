@@ -1,6 +1,6 @@
 # Rattle port of the top-k exact boundary
 
-*22-24 Dec 2026. Exploratory; not cited in RESULTS.md or the thesis.*
+*22-25 Dec 2026. Exploratory; not cited in RESULTS.md or the thesis.*
 
 This folder tries the `tq certify` exact-boundary result (`docs/LEAN_VERIFICATION.md`,
 "Exact conditions") in [Rattle](https://github.com/anthropics/rattle), Anthropic's Rust-like
@@ -16,7 +16,7 @@ production, that Rattle is not security audited, and that neither is maintained.
 | `antt/src/PostOrder.antt` | **Checked by AnTT**: 10 declarations admitted; `exact-posts` rechecked by the slow kernel (`passed`, axioms: none); 162 of its 1,688 items answered by the `nat` extension |
 | `rattle/` | **Proved by Rattle** (23 Dec): the crate builds with every proof accepted, and a program that uses it gets a verdict with no axioms. The compiler was bootstrapped here to stage 2 only, see [below](#how-rattle-was-built) |
 | `posts/` | **Proved by Rattle** (24 Dec), in the same way: the same three functions over real posts, a score and an ID, in `tq`'s order |
-| `tla/` | **Model-checked by TLC, on small inputs only** (23 Dec): the crate compiled to TLA+ meets its contracts on every list of up to 5 items from 0..3 with `k` up to 6, and the loop invariants in its proof hold on small states ([`tla/README.md`](tla/README.md)) |
+| `tla/` | **Model-checked by TLC, on small inputs only** (23 Dec): the crate compiled to TLA+ meets its contracts on every list of up to 5 items from 0..3 with `k` up to 6, and the loop invariants in its proof hold on small states; since 25 Dec the same holds for `posts/`, on lists of up to 4 posts ([`tla/README.md`](tla/README.md)) |
 
 Answers from the native extension are trusted code outside AnTT's kernel. The Lean track's own acceptance rule
 rejects trusted native decision procedures ([`docs/LEAN_VERIFICATION.md`](../../../docs/LEAN_VERIFICATION.md)), so by
@@ -167,8 +167,8 @@ sources has any of these.** Six of the bugs were also tried on the compiler buil
 None of the six gives a program another meaning silently. Rattle's threat model does list
 [front-end bugs that do](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL_DETAILS.md#known-bugs-in-the-front-end), mostly in
 method lookup and coercion, and says to expect more. Three things here would show a misread crate: `rattle2tla.py` reads the source
-and contracts of `topk` with a parser of its own, rustc's build of `topk` gives the same results, and the programs prove concrete answers
-from the contracts. For `posts` only the last of those exists.
+and contracts with a parser of its own, rustc's build gives the same results as that model, and the programs prove concrete answers
+from the contracts.
 
 ## The same crate for posts
 
@@ -184,7 +184,8 @@ goes through one function, `before`, and `top_k` sorts with a comparison closure
 - `rattle/check.py` plants 11 more bugs here, each refused, 8 of them with an open goal. Three drop or reverse the tie-break,
   one of those in the spec too.
 
-There is no TLA+ model or comparison with rustc for this crate, since `rattle2tla.py` doesn't read pairs or closures.
+Since 25 Dec `rattle2tla.py` reads pairs and the sort's closure, so this crate is also model-checked and compared with rustc, like
+the other ([`tla/README.md`](tla/README.md)). TLC reports a counterexample for each of the 10 planted changes that it can state.
 
 ## How Rattle was built
 
@@ -222,5 +223,4 @@ scores and IDs where `posts/` has 64-bit ones.
 ## Next steps
 
 1. Run stages 3 to 5 of the bootstrap, on a machine with 32 GiB, and build the crate again with that compiler.
-2. Teach `rattle2tla.py` pairs and closures, so that `posts/` is model-checked and compared with rustc too.
-3. Look at `anthropics/rattle` again for merged parser fixes, and rebuild and re-prove with them.
+2. Look at `anthropics/rattle` again for merged parser fixes, and rebuild and re-prove with them.

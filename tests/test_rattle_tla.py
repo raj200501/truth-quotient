@@ -18,6 +18,7 @@ def read(*parts):
 
 CODE, SPECS = read("rattle", "src", "lib.rt"), read("rattle", "specs", "Lib.antt")
 INVARIANTS = read("rattle", "proofs", "Invariants.antt")
+POSTS, POSTS_SPECS = read("posts", "src", "lib.rt"), read("posts", "specs", "Lib.antt")
 
 
 def compile_body(body, result="usize", clauses="", params="keys: &[u64], k: usize"):
@@ -25,15 +26,17 @@ def compile_body(body, result="usize", clauses="", params="keys: &[u64], k: usiz
     return rattle2tla.compile_source(source, SPECS)["f"][0]
 
 
-def test_the_committed_modules_are_the_compilers_output():
-    modules = rattle2tla.compile_source(CODE, SPECS)
+@pytest.mark.parametrize("crate, generated", [("rattle", "generated"), ("posts", "generated_posts")])
+def test_the_committed_modules_are_the_compilers_output(crate, generated):
+    texts = [read(crate, *parts) for parts in (("src", "lib.rt"), ("specs", "Lib.antt"), ("proofs", "Invariants.antt"))]
+    modules = rattle2tla.compile_source(*texts[:2])
     assert all(total for _, total in modules.values())
     wanted = {f"{name}.tla": text for name, (text, _) in modules.items()}
     wanted.update({f"{name}_inductive.tla": text for name, text in
-                   rattle2tla.compile_inductive(CODE, SPECS, INVARIANTS).items()})
-    assert sorted(os.listdir(os.path.join(PORT, "tla", "generated"))) == sorted(wanted)
+                   rattle2tla.compile_inductive(*texts).items()})
+    assert sorted(os.listdir(os.path.join(PORT, "tla", generated))) == sorted(wanted)
     for name, text in wanted.items():
-        assert text == read("tla", "generated", name), f"{name}: run rattle2tla.py again"
+        assert text == read("tla", generated, name), f"{name}: run rattle2tla.py again"
 
 
 def test_the_right_side_of_a_short_circuit_is_an_obligation_only_when_it_runs():
@@ -92,3 +95,42 @@ def test_invariants_that_do_not_fit_the_code_are_refused(old, new, why):
     assert INVARIANTS.count(old) == 1
     with pytest.raises(rattle2tla.Unsupported, match=why):
         rattle2tla.compile_inductive(CODE, SPECS, INVARIANTS.replace(old, new))
+
+
+@pytest.mark.parametrize("old, new, why", [
+    ("pub type Post = (i64, u64);", "pub type Post = (u64, u64);", "expected 'fn'"),
+    ("pub type Post = (i64, u64);", "", "expected"),
+    ("a.0 > b.0 ||", "a.0 > b.1 ||", "expected score, found int"),
+    ("a.0 > b.0 ||", "a.0 + 1 > 0 ||", "expected int, found score"),
+    ("a.1 <= b.1", "a.2 <= b.2", "expected a name"),
+    ("a.1 <= b.1", "a == b", "== on post and post"),
+    ("copy.push(x);", "copy.push(k);", "expected post, found int"),
+    ("copy.sort_unstable_by(|a", "copy.sort_by(|a", "sort_by"),
+    ("            ensures { result ≡ specs.order a.now b.now }\n", "", "one closure's one ensures"),
+    ("            if !before(b, a) {", "            let c = 1;\n            if !before(b, a) {", "where one value is needed"),
+    ("Ordering::Less", "Ordering::Lower", "Ordering::Lower"),
+    ("!before(b, a)", "!meets_b(b, a)", "inside an expression"),
+    ("    a.0 > b.0 ||", "    before(b, a) ||", "call of before"),
+])
+def test_posts_outside_the_subset_are_refused(old, new, why):
+    assert POSTS.count(old) == 1
+    with pytest.raises(rattle2tla.Unsupported, match=why):
+        rattle2tla.compile_source(POSTS.replace(old, new), POSTS_SPECS)
+
+
+@pytest.mark.parametrize("old, new, why", [
+    ("ltb_ℤ b.0 a.0 || (eqb_ℤ a.0 b.0 && ltb a.1 b.1)", "ltb_ℤ b.0 a.0 || eqb_ℤ a.0 b.0 && ltb a.1 b.1", "needs parentheses"),
+    ("Post = ℤ × ℕ", "Post = ℕ × ℕ", "spec definition"),
+    ("Pairwise Before l", "Pairwise Behind l", "expected"),
+])
+def test_specs_of_posts_outside_the_subset_are_refused(old, new, why):
+    assert POSTS_SPECS.count(old) == 1
+    with pytest.raises(rattle2tla.Unsupported, match=why):
+        rattle2tla.compile_source(POSTS, POSTS_SPECS.replace(old, new))
+
+
+def test_a_proof_knows_the_comparison_by_its_contract_and_the_model_by_its_body():
+    direct = rattle2tla.compile_source(POSTS, POSTS_SPECS)["top_k"][0]
+    by_contract = rattle2tla.compile_inductive(POSTS, POSTS_SPECS, read("posts", "proofs", "Invariants.antt"))["top_k"]
+    assert "PermsBy(LAMBDA a_, b_ : (IF " in direct and "CHOOSE" not in direct
+    assert 'PermsBy(LAMBDA a_, b_ : (CHOOSE o_ \\in {"Less", "Equal", "Greater"} : (o_ = Spec_order(a_, b_))), copy)' in by_contract

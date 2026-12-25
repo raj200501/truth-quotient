@@ -18,7 +18,9 @@ invariant says), and a call is replaced by the callee's contract (a caller never
   Measure_x    loop x's measure is smaller at the end of every pass than at its start
 
 Subset: `&[u64]`, `Vec<u64>`, `u64`, `usize`, `bool`; let, assignment, `+=`, `-=`, while, `for &x in`, if/else, return,
-indexing, len, Vec::new, push, sort_unstable; + - comparisons ! && ||.
+indexing, len, Vec::new, push, sort_unstable; + - comparisons ! && ||.  A file may instead be about posts, by
+`pub type Post = (i64, u64);`: then lists hold those, .0 and .1 read them, and `sort_unstable_by` takes a closure whose
+body is one value.  A call inside a larger expression has to be of a function whose body is one value.
 
 Usage: python rattle2tla.py SRC.rt SPECS.antt INVARIANTS.antt OUT_DIR
 """
@@ -34,7 +36,7 @@ class Unsupported(Exception):
 # -- tokens ------------------------------------------------------------------------------------------------------------
 
 TOKEN = re.compile(r"//[^\n]*|\s+|(?P<num>\d+)\b|(?P<name>[A-Za-z_][A-Za-z_0-9]*)"
-                   r"|(?P<op>->|::|\+=|-=|==|!=|<=|>=|&&|\|\||[-+<>=!&(){}\[\],;:.#])")
+                   r"|(?P<op>->|::|\+=|-=|==|!=|<=|>=|&&|\|\||[-+<>=!&|(){}\[\],;:.#])")
 
 
 class Tokens:
@@ -49,6 +51,8 @@ class Tokens:
             line += match.group().count("\n")
             at = match.end()
         self.at = 0
+        self.posts = False    # whether the file has declared `Post`
+        self.closures = []    # in the function being read
 
     def peek(self, ahead=0):
         return self.items[self.at + ahead][1] if self.at + ahead < len(self.items) else None
@@ -86,7 +90,11 @@ class Tokens:
 # -- Rattle: parser ----------------------------------------------------------------------------------------------------
 # Expressions: (kind, line, ...).  Clauses are cut out of the text first, since they are AnTT.
 
+# Types: int (u64 or usize), bool, list (of u64), and, in a file that declares `Post`: post, score (its .0), posts.  A
+# reference has its target's type, since nothing in the subset changes what one points to.
 TYPES = {"u64": "int", "usize": "int", "bool": "bool"}
+ITEM = {"list": "int", "posts": "post"}
+SEEN = ("list", "posts", "post")   # what a clause sees as `x.now`, since the subset only takes these by reference
 KEYWORDS = {"let", "mut", "while", "for", "in", "if", "else", "return", "fn", "pub", "loop", "match", "break", "continue",
             "unsafe", "as", "struct", "enum", "impl", "trait", "mod", "use", "static", "const", "ref", "move", "where"}
 
@@ -116,6 +124,10 @@ def cut_clauses(source):
 def parse_type(t):
     if t.take("&", "[", "u64", "]") or t.take("Vec", "<", "u64", ">"):
         return "list"
+    if t.posts and (t.take("&", "[", "Post", "]") or t.take("Vec", "<", "Post", ">")):
+        return "posts"
+    if t.posts and t.take("&", "Post"):
+        return "post"
     name = t.name()
     if name not in TYPES:
         raise Unsupported(f"line {t.line}: type {name}")
@@ -130,6 +142,12 @@ def parse_file(source):
     starts = [m.start() for m in re.finditer(r"\bfn\b", code)]
     t, functions = Tokens(code), {}
     while t.peek() is not None:
+        if not functions and t.take("use", "std", "::", "cmp", "::", "Ordering", ";"):
+            continue
+        if not functions and t.take("pub", "type", "Post", "=", "(", "i64", ",", "u64", ")", ";"):
+            t.posts = True
+            continue
+        t.closures = []
         total = t.take("#", "[", "total", "]")
         t.need("pub", "fn")
         line, name = t.line, t.name()
@@ -146,10 +164,15 @@ def parse_file(source):
         body = parse_block(t)
         here = starts[len(functions)]
         after = starts[len(functions) + 1] if len(functions) + 1 < len(starts) else len(code)
-        mine = [(kind, text) for kind, text, at in clauses if here < at < after]
+        inside = code.index("{", here)
+        mine = [(kind, text) for kind, text, at in clauses if here < at < inside]
+        within = [(kind, text) for kind, text, at in clauses if inside < at < after]
+        if [kind for kind, _ in within] != ["ensures"] * len(t.closures) or len(within) > 1:
+            raise Unsupported(f"line {line}: {name}: clauses in a body, other than one closure's one ensures")
         if name in functions or any(kind == "ghost" for kind, _ in mine):
             raise Unsupported(f"line {line}: {name}: a second definition or a ghost block between functions")
         functions[name] = {"name": name, "line": line, "total": total, "params": params, "result": result, "body": body,
+                           "within": [text for _, text in within],
                            "requires": [text for kind, text in mine if kind == "requires"],
                            "ensures": [text for kind, text in mine if kind == "ensures"]}
     return functions
@@ -230,13 +253,18 @@ def parse_unary(t):
     if t.take("("):
         out = parse_expr(t)
         t.need(")")
+    elif t.take("Ordering", "::"):
+        name = t.name()
+        if name not in ("Less", "Equal", "Greater"):
+            raise Unsupported(f"line {line}: Ordering::{name}")
+        return ("ordering", line, name)
     elif t.peek() == "if":
         _, _, condition, then, other = parse_if(t)
         if [s[0] for s in then] != ["tail"] or [s[0] for s in other] != ["tail"]:
             raise Unsupported(f"line {line}: an `if` used as a value needs one expression in each arm")
         return ("cond", line, condition, then[0][2], other[0][2])
     elif t.take("Vec", "::", "new", "(", ")"):
-        return ("empty", line)
+        return ("empty", line, "posts" if t.posts else "list")
     else:
         kind, text, line = t.next()
         if kind == "num":
@@ -255,16 +283,43 @@ def parse_unary(t):
             t.need("]")
         else:
             t.need(".")
+            if t.peek() in ("0", "1"):
+                out = ("field", line, out, int(t.next()[1]))
+                continue
             method = t.name()
             t.need("(")
             out = ("method", line, method, out, parse_args(t))
     return out
 
 
+def parse_closure(t):
+    """`|a: &Post, b: &Post| -> Ordering { .. }`, whose body has to be one value.  Its clause is cut out before."""
+    line = t.line
+    t.need("|")
+    first = t.name()
+    t.need(":", "&", "Post", ",")
+    second = t.name()
+    t.need(":", "&", "Post", "|", "->", "Ordering")
+    out = ("closure", line, first, second, as_value(parse_block(t), line))
+    t.closures.append(out)
+    return out
+
+
+def as_value(block, line):
+    """The expression that a block without steps stands for."""
+    if len(block) == 1 and block[0][0] == "tail":
+        return block[0][2]
+    if len(block) == 1 and block[0][0] == "if":
+        _, at, condition, then, other = block[0]
+        return ("cond", at, condition, as_value(then, at), as_value(other, at))
+    raise Unsupported(f"line {line}: a body with steps, where one value is needed")
+
+
 def parse_args(t):
     args = []
     while not t.take(")"):
-        args.append(parse_expr(t))
+        t.take("&")
+        args.append(parse_closure(t) if t.peek() == "|" else parse_expr(t))
         if t.peek() != ")":
             t.need(",")
     return args
@@ -272,9 +327,11 @@ def parse_args(t):
 
 # -- AnTT: clauses and specs -------------------------------------------------------------------------------------------
 
-ANTT = re.compile(r"\s+|(?P<num>\d+)(?![\w.])|(?P<name>[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*)|(?P<op>\+\+|[-+():ℕ→↔×⊎≡≢≤≥<>λ.])")
-RELATIONS = {"≡": "=", "≢": "#", "≤": "<=", "≥": ">=", "<": "<", ">": ">"}
-KNOWN = {"take": ("Take", 2), "drop": ("Drop", 2), "length": ("Len", 1), "min": ("Min", 2), "Mem": ("Mem", 2), "Perm": ("Perm", 2)}
+ANTT = re.compile(r"\s+|(?P<num>\d+)(?![\w.])|(?P<name>[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*)|(?P<op>\+\+|<ℤ|&&|\|\||[-+():ℕ→↔×⊎≡≢≤≥<>λ.])")
+RELATIONS = {"≡": "=", "≢": "#", "≤": "<=", "≥": ">=", "<": "<", ">": ">", "<ℤ": "<"}
+KNOWN = {"take": ("Take", 2), "drop": ("Drop", 2), "length": ("Len", 1), "min": ("Min", 2), "Mem": ("Mem", 2), "Perm": ("Perm", 2),
+         "ltb": ("Less", 2), "eqb": ("Same", 2), "ltb_ℤ": ("Less", 2), "eqb_ℤ": ("Same", 2), "by_tests": ("ByTests", 2)}
+BOUND = {"ℕ": "Nats", "List ℕ": "Lists", "Post": "Posts", "List Post": "PostLists"}
 
 
 class Clause:
@@ -324,7 +381,7 @@ class Clause:
             sign = self.next()
             if sign not in ("→", "×"):
                 raise Unsupported(f"clause {self.text!r}: expected '→' or '×'")
-            domain = {"ℕ": "Nats", "List ℕ": "Lists"}.get(" ".join(kind))
+            domain = BOUND.get(" ".join(kind).replace("specs.", ""))
             if domain is None:
                 raise Unsupported(f"clause {self.text!r}: a bound {' '.join(kind)}")
             before, self.names[name] = self.names.get(name), f"{name}_"
@@ -358,8 +415,21 @@ class Clause:
             return "(" + (" /\\ " if sign == "×" else " \\/ ").join(parts) + ")"
         return left
 
+    def tests(self):
+        """A && B && .. or A || B || .., on values of type Bool."""
+        left, sign = self.sum(), self.peek()
+        if sign not in ("&&", "||"):
+            return left
+        parts = [left]
+        while self.peek() == sign:
+            self.next()
+            parts.append(self.sum())
+        if self.peek() in ("&&", "||", *RELATIONS):
+            raise Unsupported(f"clause {self.text!r}: {sign} mixed with {self.peek()} needs parentheses")
+        return "(" + (" /\\ " if sign == "&&" else " \\/ ").join(parts) + ")"
+
     def relation(self):
-        left = self.sum()
+        left = self.tests()
         if self.peek() in RELATIONS:
             sign = RELATIONS[self.next()]
             left = f"({left} {sign} {self.sum()})"
@@ -389,6 +459,9 @@ class Clause:
         name = self.peek()
         if name == "Pairwise":
             self.next()
+            order = self.peek()
+            if order in self.specs and order not in self.names and self.specs[order] == 2:
+                return f"Pairwise(Spec_{self.next()}, {self.atom()})"
             return f"Pairwise({self.function()}, {self.atom()})"
         plain = name[len("specs."):] if name and name.startswith("specs.") else name
         if name in KNOWN and name not in self.names:
@@ -415,6 +488,13 @@ class Clause:
         return f"LAMBDA {', '.join(n + '_' for n in names)} : {body}"
 
     def atom(self):
+        out = self.plain_atom()
+        while self.peek() == "." and self.peek(1) in ("0", "1"):   # a part of a pair
+            self.next()
+            out = f"{out}[{int(self.next()) + 1}]"
+        return out
+
+    def plain_atom(self):
         text = self.next()
         if text == "(":
             out = self.arrow()
@@ -437,7 +517,9 @@ def compile_specs(text):
     for block in blocks:
         if all(line.startswith(("from ", "pub mod ")) for line in block.splitlines()):
             continue
-        match = re.fullmatch(r"abbrev pub (\w+) :([^\n]*)→ Type 0\n\1((?: \w+)*) =\s+(.*)", block, re.S)
+        if block == "abbrev pub Post : Type 0\nPost = ℤ × ℕ":   # as RattlePrelude's Posts
+            continue
+        match = re.fullmatch(r"abbrev pub (\w+) :([^\n]*)→ (?:Type 0|Bool|Ordering)\n\1((?: \w+)*) =\s+(.*)", block, re.S)
         if match is None:
             raise Unsupported(f"spec definition: {block[:80]!r}")
         name, params = match.group(1), match.group(3).split()
@@ -465,7 +547,8 @@ def parse_invariants(text):
 
 # -- code generation ---------------------------------------------------------------------------------------------------
 
-DOMAINS = {"int": "Nats", "list": "Lists", "bool": "BOOLEAN"}
+DOMAINS = {"int": "Nats", "list": "Lists", "bool": "BOOLEAN", "post": "Posts", "posts": "PostLists"}
+ORDERINGS = '{"Less", "Equal", "Greater"}'
 
 
 def first_variable(e):
@@ -478,6 +561,11 @@ def first_variable(e):
             if found:
                 return found
     return None
+
+
+def seen(env):
+    """{what a clause calls a parameter: its TLA+ text}"""
+    return {p + (".now" if t in SEEN else ""): text for p, (text, t) in env.items()}
 
 
 class Function:
@@ -496,9 +584,9 @@ class Function:
             return None
         if name in [known["name"] for known in self.loops]:
             raise Unsupported(f"line {line}: two loops named {name}")
-        names = {f"now.{n}" + (".now" if n in dict(self.root["params"]) and t == "list" else ""): v for n, (v, t) in env.items()}
+        names = {f"now.{n}" + (".now" if n in dict(self.root["params"]) and t in SEEN else ""): v for n, (v, t) in env.items()}
         # `now.args` has the arguments, which nothing in the subset can change, so they are the parameters' variables.
-        names.update({f"now.args.{n}" + (".now" if t == "list" else ""): v for n, (v, t) in self.arguments.items()})
+        names.update({f"now.args.{n}" + (".now" if t in SEEN else ""): v for n, (v, t) in self.arguments.items()})
         if f"loop-{name}" not in self.invariants:
             raise Unsupported(f"line {line}: no invariant for loop-{name}")
         loop = {"name": name, "scope": list(env.values()), "head": None, "measure": None,
@@ -534,7 +622,7 @@ class Function:
         if kind == "bool":
             return "bool", e[2].upper(), []
         if kind == "empty":
-            return "list", "<<>>", []
+            return e[2], "<<>>", []
         if kind == "var":
             if e[2] not in env:
                 raise Unsupported(f"line {line}: {e[2]} is not a local")
@@ -543,13 +631,20 @@ class Function:
         if kind == "not":
             return "bool", f"~({self.typed(e[2], env, 'bool')[0]})", self.typed(e[2], env, "bool")[1]
         if kind == "index":
-            items, obligations = self.typed(e[2], env, "list")
+            type_, items, obligations = self.items(e[2], env)
             index, more = self.typed(e[3], env, "int")
-            return "int", f"{items}[{index} + 1]", obligations + more + [(f"{index} < Len({items})", f"index out of bounds, line {line}")]
+            return ITEM[type_], f"{items}[{index} + 1]", obligations + more + [(f"{index} < Len({items})", f"index out of bounds, line {line}")]
+        if kind == "field":
+            pair, obligations = self.typed(e[2], env, "post")
+            return ("score", "int")[e[3]], f"{pair}[{e[3] + 1}]", obligations
+        if kind == "ordering":
+            return "ordering", f'"{e[2]}"', []
+        if kind == "call":
+            return self.inline(e, env)
         if kind == "method":
             if e[2] != "len" or e[4]:
                 raise Unsupported(f"line {line}: .{e[2]}() inside an expression")
-            items, obligations = self.typed(e[3], env, "list")
+            _, items, obligations = self.items(e[3], env)
             return "int", f"Len({items})", obligations
         if kind == "cond":
             test, obligations = self.typed(e[2], env, "bool")
@@ -568,9 +663,12 @@ class Function:
                     (f"({guard} => ({o}))", w) for o, w in o2]
             if op in ("==", "!="):
                 (t1, a, o1), (t2, b, o2) = self.expr(e[3], env), self.expr(e[4], env)
-                if t1 != t2 or t1 == "list":
+                if t1 != t2 or t1 not in ("int", "score", "bool"):
                     raise Unsupported(f"line {line}: {op} on {t1} and {t2}")
                 return "bool", f"({a} {'=' if op == '==' else '#'} {b})", o1 + o2
+            if op not in ("+", "-") and self.expr(e[3], env)[0] == "score":   # an i64, only compared
+                (a, o1), (b, o2) = self.typed(e[3], env, "score"), self.typed(e[4], env, "score")
+                return "bool", f"({a} {op} {b})", o1 + o2
             a, o1 = self.typed(e[3], env, "int")
             b, o2 = self.typed(e[4], env, "int")
             if op == "+":
@@ -579,6 +677,52 @@ class Function:
                 return "int", f"({a} - {b})", o1 + o2 + [(f"{a} >= {b}", f"subtraction below zero, line {line}")]
             return "bool", f"({a} {op} {b})", o1 + o2
         raise Unsupported(f"line {line}: {kind} inside an expression")
+
+    def inline(self, e, env):
+        """A call inside an expression, of a function whose body is one value and which has no `requires`."""
+        callee = self.functions.get(e[2])
+        if callee is None or len(callee["params"]) != len(e[3]) or e[2] == self.root["name"]:
+            raise Unsupported(f"line {e[1]}: call of {e[2]}")
+        if callee["requires"] or [s[0] for s in callee["body"]] != ["tail"]:
+            raise Unsupported(f"line {e[1]}: call of {e[2]} inside an expression")
+        inner, obligations = {}, []
+        for (param, wanted), arg in zip(callee["params"], e[3]):
+            text, more = self.typed(arg, env, wanted)
+            inner[param] = (text, wanted)
+            obligations += more
+        if self.modular:   # known by its contract alone, which has to leave one result
+            wanted, names = callee["result"], seen(inner)
+            promised = f" {AND} ".join(Clause(text, {**names, "result": "r_"}, self.specs).tla() for text in callee["ensures"]) or "TRUE"
+            return wanted, f"(CHOOSE r_ \\in {DOMAINS[wanted]} : {promised})", obligations + [
+                (f"Cardinality({{r_ \\in {DOMAINS[wanted]} : {promised}}}) = 1", f"{e[2]}'s contract does not fix its result, line {e[1]}")]
+        text, more = self.typed(callee["body"][0][2], inner, callee["result"])
+        return callee["result"], text, obligations + more
+
+    def sort_by(self, line, name, closure):
+        """`sort_unstable_by`: its contract promises a permutation, sorted by the comparison if that is a total order.
+        The comparison has a contract too: that its body meets it is checked before the step."""
+        _, at, first, second, body = closure
+        if first == second:
+            raise Unsupported(f"line {at}: two parameters of one name")
+        env = {first: ("a_", "post"), second: ("b_", "post")}
+        text, more = self.typed(body, env, "ordering")
+        promise = Clause(self.root["within"][0], {**seen(env), "result": text if not self.modular else "o_"}, self.specs).tla()
+        pairs = "\\A a_, b_ \\in Posts : "
+        checks = [(f"({pairs}({o}))", w) for o, w in more]
+        wrong = f"the comparison breaks its ensures, line {at}"
+        if self.modular:
+            checks.append((f"({pairs}\\E o_ \\in {{{text}}} : {promise})", wrong))
+            checks.append((f"({pairs}Cardinality({{o_ \\in {ORDERINGS} : {promise}}}) = 1)", f"the comparison's contract does not fix it, line {at}"))
+            text = f"(CHOOSE o_ \\in {ORDERINGS} : {promise})"
+        else:
+            checks.append((f"({pairs}{promise})", wrong))
+        return lambda after: self.node(line, checks, {name: ("\\in", f"PermsBy(LAMBDA a_, b_ : {text}, {name})")}, after)
+
+    def items(self, e, env):
+        type_, text, obligations = self.expr(e, env)
+        if type_ not in ITEM:
+            raise Unsupported(f"line {e[1]}: expected list, found {type_}")
+        return type_, text, obligations
 
     def typed(self, e, env, wanted):
         type_, text, obligations = self.expr(e, env)
@@ -624,13 +768,15 @@ class Function:
             return lambda after: emit(returns[0], returns[1]())
         if kind == "do":
             e = s[2]
-            if e[0] != "method" or e[3][0] != "var" or e[3][2] not in env or env[e[3][2]][1] != "list":
+            if e[0] != "method" or e[3][0] != "var" or e[3][2] not in env or env[e[3][2]][1] not in ITEM:
                 raise Unsupported(f"line {line}: this expression statement")
-            name = env[e[3][2]][0]
+            name, type_ = env[e[3][2]]
             if e[2] == "push" and len(e[4]) == 1:
-                item, obligations = self.typed(e[4][0], env, "int")
+                item, obligations = self.typed(e[4][0], env, ITEM[type_])
                 return lambda after: self.node(line, obligations, {name: ("=", f"Append({name}, {item})")}, after)
-            if e[2] == "sort_unstable" and not e[4]:
+            if e[2] == "sort_unstable_by" and type_ == "posts" and [a[0] for a in e[4]] == ["closure"]:
+                return self.sort_by(line, name, e[4][0])
+            if e[2] == "sort_unstable" and not e[4] and type_ == "list":
                 return lambda after: self.node(line, [], {name: ("\\in", f"SortedPerms({name})")}, after)
             raise Unsupported(f"line {line}: .{e[2]}()")
         if kind == "if":
@@ -665,12 +811,12 @@ class Function:
                 return head
             return emit_while
         if kind == "for":
-            items, obligations = self.typed(s[3], env, "list")
+            type_, items, obligations = self.items(s[3], env)
             rest, item = self.variable(f"{s[2]}_iterator"), self.variable(s[2])
-            loop = self.loop(s[2], {**env, f"{s[2]}-iterator": (rest, "list")}, line)
+            loop = self.loop(s[2], {**env, f"{s[2]}-iterator": (rest, type_)}, line)
             if loop and loop["measure"]:
                 raise Unsupported(f"line {line}: a `for` takes no measure here")
-            body = self.scope(s[4], {**env, s[2]: (item, "int")}, returns, False)
+            body = self.scope(s[4], {**env, s[2]: (item, ITEM[type_])}, returns, False)
 
             def emit_for(after):
                 head = self.node(line, [], {}, None)
@@ -700,7 +846,7 @@ class Function:
             inner[param] = (name, wanted)
             copies[name] = ("=", text)
             obligations += more
-        names = {f"{p}.now": n for p, (n, t) in inner.items() if t == "list"} | {p: n for p, (n, t) in inner.items() if t != "list"}
+        names = seen(inner)
         required = [(Clause(text, names, self.specs).tla(), f"{e[2]} called without its requires, line {e[1]}")
                     for text in callee["requires"]]
         if self.modular:
@@ -730,8 +876,7 @@ class Function:
         start = body(None)
         if any(n["target"] is None or None in n["target"] for n in self.nodes if not isinstance(n["target"], str)):
             raise Unsupported(f"{root['name']}: a path does not return a value")
-        names = ({f"{p}.now": v for p, (v, t) in env.items() if t == "list"}
-                 | {p: v for p, (v, t) in env.items() if t != "list"})
+        names = seen(env)
         requires = [Clause(text, names, self.specs).tla() for text in root["requires"]]
         ensures = [Clause(text, {**names, "result": result}, self.specs).tla() for text in root["ensures"]]
         everything = ["pc", "fault", *self.variables]
@@ -759,7 +904,7 @@ class Function:
         """Conditions that give each variable of `scope` ([(variable, type)]) any value of its type that `parts` allow.
         Lists come first and each part is tested as soon as its variables have values, which only saves time."""
         out, given, left = [], set(), list(parts)
-        for name, type_ in sorted(scope, key=lambda v: v[1] != "list"):
+        for name, type_ in sorted(scope, key=lambda v: v[1] not in ITEM):
             out.append(f"{name} \\in {DOMAINS[type_]}")
             given.add(name)
             ready = [p for p in left if not (set(re.findall(r"\w+", p)) & set(self.variables)) - given]

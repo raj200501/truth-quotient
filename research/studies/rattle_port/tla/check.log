@@ -1,4 +1,4 @@
-lists of up to 5 items 0..3; k and every integer 0..6
+rattle/: lists of up to 5 items 0..3; k and every integer 0..6
 ok   top_k_prefix: NoFault, Ensures, Terminates: hold in all 21,590 states, 2,620 inputs
 ok   top_k_prefix: rustc's program gives the same result on the same 2,620 inputs
 ok   meets_b: NoFault, Ensures, Terminates: hold in all 105,044 states, 9,555 inputs
@@ -46,4 +46,46 @@ ok   top_k, loop-i, without Perm now.keys.now now.copy: Ensures fails: keys = <<
 ok   top_k, loop-i, without Sorted now.copy: Ensures fails: keys = <<0, 1>>, k = 1: result <<1>>
 ok   top_k, loop-i, without (now.i ≤ now.k): Ensures fails: keys = <<0>>, k = 0: result <<0>>
 ok   top_k, loop-i, without (now.out ≡ take now.i now.copy): Ensures fails: keys = << >>, k = 0: result <<0>>
+posts/: lists of up to 4 posts with a score -1..1 and an ID 0..1; k and every integer 0..5
+ok   before: NoFault, Ensures, Terminates: hold in all 72 states, 36 inputs
+ok   before: rustc's program gives the same result on the same 36 inputs
+ok   top_k_prefix: NoFault, Ensures, Terminates: hold in all 24,560 states, 3,025 inputs
+ok   top_k_prefix: rustc's program gives the same result on the same 3,025 inputs
+ok   meets_b: NoFault, Ensures, Terminates: hold in all 96,950 states, 9,330 inputs
+ok   meets_b: rustc's program gives the same result on the same 9,330 inputs
+ok   top_k: NoFault, Ensures, Terminates: hold in all 329,715 states, 9,330 inputs
+ok   top_k: rustc's program gives the same result on the same 9,330 inputs
+ok   posts: a lower score ranks higher: Ensures fails: a = <<-1, 0>>, b = <<0, 0>>: result TRUE
+ok   posts: a tie in score goes to the higher ID: Ensures fails: a = <<-1, 0>>, b = <<-1, 1>>: result FALSE
+ok   posts: ties are not broken: Ensures fails: a = <<-1, 1>>, b = <<-1, 0>>: result TRUE
+ok   posts: ties are not broken, in code and spec: NoFault fails: posts = <<<<-1, 0>>, <<0, 0>>>>, k = 2: the comparison breaks its ensures, line 75
+ok   posts: the sort's comparison is backwards: NoFault fails: posts = <<<<-1, 0>>, <<0, 0>>>>, k = 2: the comparison breaks its ensures, line 75
+ok   posts: the copy is not sorted: Ensures fails: posts = <<<<-1, 0>>, <<0, 0>>>>, k = 1: result <<<<-1, 0>>>>
+ok   posts: the guard skips the first later post: Ensures fails: posts = <<<<-1, 0>>, <<0, 0>>>>, k = 1: result TRUE
+ok   posts: the shortcut is always taken: NoFault fails: posts = <<<<-1, 0>>, <<0, 0>>>>, k = 1: top_k_prefix called without its requires, line 69
+ok   posts: contract: as many items as asked for, even past the end: Ensures fails: posts = << >>, k = 1: result <<>>
+ok   posts: contract: what is left out ranks before the result: Ensures fails: posts = <<<<-1, 0>>, <<-1, 1>>>>, k = 1: result <<<<-1, 0>>>>
+ok   before, by its invariants: NoFault, Ensures: hold in all 72 states
+ok   top_k_prefix, by its invariants: NoFault, Ensures, Invariant_i, Measure_i: hold in all 6,485 states
+ok   meets_b, by its invariants: NoFault, Ensures, Invariant_i, Measure_i, Invariant_j, Measure_j: hold in all 44,700 states
+ok   top_k, by its invariants: NoFault, Ensures, Invariant_x, Invariant_i, Measure_i: hold in all 82,955 states
+ok   top_k_prefix, loop-i, without B now.posts.now now.k: Ensures fails: posts = <<<<-1, 0>>, <<0, 0>>>>, k = 1: result <<<<-1, 0>>>>
+ok   top_k_prefix, loop-i, without (now.i ≤ now.k): Ensures fails: posts = <<<<-1, 0>>>>, k = 0: result <<<<-1, 0>>>>
+ok   top_k_prefix, loop-i, without (now.out ≡ take now.i now.posts.now): Ensures fails: posts = << >>, k = 0: result <<<<-1, 0>>>>
+ok   meets_b, loop-i, without (now.n ≡ length now.posts.now): NoFault fails: posts = << >>, k = 0: index out of bounds, line 45
+ok   meets_b, loop-i, without (take now.m now.posts.now ≡ take now.args.k now.posts.now): Invariant_j fails: posts = <<<<-1, 0>>>>, k = 0: at the loop's head
+ok   meets_b, loop-i, without (now.m ≤ now.n): NoFault fails: posts = << >>, k = 0: index out of bounds, line 45
+ok   meets_b, loop-i, without (1 ≤ now.i): NoFault fails: posts = <<<<-1, 0>>>>, k = 1: subtraction below zero, line 45
+ok   meets_b, loop-i, without Sorted (take now.i now.posts.now): Invariant_j fails: posts = <<<<-1, 0>>, <<0, 0>>>>, k = 2: at the loop's head
+ok   meets_b, loop-j, without (now.n ≡ length now.posts.now): NoFault fails: posts = << >>, k = 0: index out of bounds, line 53
+ok   meets_b, loop-j, without (take now.m now.posts.now ≡ take now.args.k now.posts.now): Ensures fails: posts = <<<<-1, 0>>, <<-1, 1>>, <<-1, 0>>>>, k = 2: result TRUE
+ok   meets_b, loop-j, without (0 < now.m): NoFault fails: posts = <<<<-1, 0>>>>, k = 0: subtraction below zero, line 53
+ok   meets_b, loop-j, without (now.m ≤ now.j): NoFault fails: posts = <<<<-1, 0>>>>, k = 1: index out of bounds, line 53
+ok   meets_b, loop-j, without Sorted (take now.m now.posts.now): Ensures fails: posts = <<<<-1, 0>>, <<0, 0>>>>, k = 2: result TRUE
+ok   meets_b, loop-j, without Separated (take now.m now.posts.now) (drop now.m (take now.j now.posts.now)): Ensures fails: posts = <<<<-1, 0>>, <<0, 0>>>>, k = 1: result TRUE
+ok   top_k, loop-x, without now.copy ++ now.x-iterator ≡ now.posts.now: Invariant_i fails: posts = << >>, k = 0: at the loop's head
+ok   top_k, loop-i, without Perm now.posts.now now.copy: Ensures fails: posts = << >>, k = 1: result <<<<-1, 0>>>>
+ok   top_k, loop-i, without Sorted now.copy: Ensures fails: posts = <<<<-1, 0>>, <<-1, 1>>>>, k = 1: result <<<<-1, 1>>>>
+ok   top_k, loop-i, without (now.i ≤ now.k): Ensures fails: posts = <<<<-1, 0>>>>, k = 0: result <<<<-1, 0>>>>
+ok   top_k, loop-i, without (now.out ≡ take now.i now.copy): Ensures fails: posts = << >>, k = 0: result <<<<-1, 0>>>>
 0 not as expected
