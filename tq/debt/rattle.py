@@ -427,9 +427,28 @@ def crate(old, new, name):
     return files, rust(a, "before", False) + "\n" + rust(b, "after", False)
 
 
+def together(pairs, name):
+    """One crate for many pairs of versions without loops, each with its own two contracts: Rattle takes longer to start than to
+    prove one."""
+    code, specs = ['#![targets("x86_64-linux")]\n'], [NAMES]
+    for i, (old, new) in enumerate(pairs):
+        a, b = Shape(old), Shape(new)
+        if a.loop or b.loop:
+            raise ValueError("a loop needs a crate of its own")
+        spec = Spec(a)
+        for shape, which in ((a, "before"), (b, "after")):
+            text = rust(shape, f"{which}_{i}", True)
+            if text.count("specs.answer ") != 1:
+                raise RuntimeError("a function without its contract")
+            code.append(text.replace("specs.answer ", f"specs.answer_{i} "))
+        specs += [f"abbrev pub answer_{i} : {' → '.join([*(ANTT[t] for _, t in old.params), spec.result])}", f"answer_{i} {spec.args} = {spec.answer}", ""]
+    files, _ = crate(*pairs[0], name)
+    return {**files, ("src", "lib.rt"): "\n".join(code), ("specs", "Lib.antt"): "\n".join(specs)}
+
+
 def run_rust(code, function, results, rustc="rustc"):
     """Whether rustc's build of the plain Rust gives the results that TLC found.  None, or the first difference."""
-    lists, cases, expected = [], [], []
+    cases, expected = [], []
 
     def literal(v, t):
         if t == "list":
@@ -485,7 +504,22 @@ class Prover:
             fcntl.flock(lock, fcntl.LOCK_EX)   # one run at a time in a workspace
             return self.build(files, name)
 
-    def build(self, files, name):
+    def prove_all(self, crates):
+        """prove() for each of [(files, name)], with different names: in one build, so that Bazel uses all processors.  Only if
+        that build fails does each crate get one of its own, to see which it was."""
+        with open(os.path.join(self.workspace, ".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for files, name in crates:
+                self.write(files, name)
+            run = subprocess.run([*self.command, "build", "--noshow_progress", "--keep_going", *(f"//{name}:{name}" for _, name in crates)],
+                                 cwd=self.workspace, capture_output=True, text=True, timeout=3600)
+            if re.search("axiom", run.stdout + run.stderr, re.I):
+                return [(False, "Rattle reports an axiom, in this crate or one built with it")] * len(crates)
+            if run.returncode == 0:
+                return [(True, "")] * len(crates)
+            return [self.build(files, name) for files, name in crates]
+
+    def write(self, files, name):
         folder = os.path.join(self.workspace, name)
         for parts_, text in files.items():
             path = os.path.join(folder, *parts_)
@@ -495,6 +529,9 @@ class Prover:
         invariants = os.path.join(folder, "proofs", "Invariants.antt")
         if ("proofs", "Invariants.antt") not in files and os.path.exists(invariants):
             os.remove(invariants)
+
+    def build(self, files, name):
+        self.write(files, name)
         run = subprocess.run([*self.command, "build", "--noshow_progress", f"//{name}:{name}"], cwd=self.workspace, capture_output=True,
                              text=True, timeout=3600)
         out = run.stdout + run.stderr

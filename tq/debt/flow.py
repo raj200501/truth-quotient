@@ -50,6 +50,16 @@ def plain(e):
     return e
 
 
+class Plain(ast.NodeTransformer):
+    def visit_Compare(self, e):
+        return plain(self.generic_visit(e))
+
+
+def leaves(block):
+    """Whether nothing gets past the end of a block."""
+    return bool(block) and (isinstance(block[-1], JUMPS) or (isinstance(block[-1], ast.If) and leaves(block[-1].body) and leaves(block[-1].orelse)))
+
+
 def scope(function):
     """What makes a function what it is, apart from the order of its statements."""
     names, kinds = set(), set()
@@ -233,6 +243,7 @@ def pieces(old, new, rebound=frozenset(), flags=None):
     if scope(old) != scope(new):
         raise Unsupported("the function's variables, or whether it is a generator, changed")
     out = []
+    old, new = (Plain().visit(copy.deepcopy(f)) for f in (old, new))
     compare(old.body, new.body, "return None", rebound, flags or {}, out)
     return out
 
@@ -281,6 +292,15 @@ def narrow(old, new, end, rebound, flags):
     old, new, following = list(old), list(new), "what follows"
     while old and new and dump(old[0]) == dump(new[0]):
         old, new = old[1:], new[1:]
+    # `if t: ..return.. else: E` and then R is `if t: ..return..` and then E and R, whatever they are.  That is one small piece.
+    x, y = (old or [None])[0], (new or [None])[0]
+    if (isinstance(x, ast.If) and isinstance(y, ast.If) and dump(x.test) == dump(y.test) and x.orelse and not y.orelse
+            and leaves(x.body) and leaves(y.body)):
+        test, leave, rest = ast.Name("the_test", ast.Load()), ast.Raise(ast.Name("the_branch", ast.Load())), ast.Expr(ast.Name("the_rest", ast.Load()))
+        parts = [matching([ast.If(test, [leave], [rest])], [ast.If(test, [leave], []), rest], following, rebound, {}),
+                 narrow(x.body, y.body, following, rebound, flags), narrow(x.orelse + old[1:], new[1:], end, rebound, flags)]
+        if None not in parts:
+            return parts[0] + parts[1] + parts[2]
     while old and new and dump(old[-1]) == dump(new[-1]):
         old, new, end = old[:-1], new[:-1], following
     if not old and not new:

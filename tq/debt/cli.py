@@ -13,6 +13,7 @@ Exit status: 0 every change is proved, 1 an input on which a change differs, 2 t
 not proved or not covered."""
 import argparse
 import ast
+import concurrent.futures
 import difflib
 import hashlib
 import json
@@ -163,28 +164,68 @@ class Checker:
                     return {**out, "verdict": "not proved", "why": why}
         except Unsupported as error:
             return {**out, "verdict": "not covered", "why": str(error)}
+        if not pieces:
+            return {**out, "verdict": "proved", "why": "", "bounded": "not needed: the same code, as Python defines `x not in y` and `x is not y`"}
         ways = " + ".join(str(2 ** len(p.answers)) for p in pieces)
         return {**out, "verdict": "proved", "why": "", "bounded": f"the same events in the same order, for every way its tests can turn out ({ways})"}
 
+    def model_checked(self, form):
+        """What TLC finds for one form of piece, once rustc's build of it agrees."""
+        name, before, after, files, plain = form
+        found = tla.check(self.jar, before, after)
+        self.keep(name, {("Debt.tla",): found["module"], ("Debt.cfg",): found["config"]})
+        if found["holds"]:
+            self.keep(name, files)
+            difference = rattle.run_rust(plain, before, found["results"])
+            if difference:
+                raise RuntimeError(f"{name}: the translation to Rattle is wrong: {difference}")
+        return found
+
+    def prepare(self, pieces, at_once=24):
+        """Decide each form that is new among [(piece, name)], several at a time, for piece() to find."""
+        forms = {}
+        for piece, name in pieces:
+            before, after = piece.functions
+            files, plain = rattle.crate(before, after, "tq_debt_flow")
+            key = tuple(sorted(files.items()))
+            if key not in self.known:
+                forms.setdefault(key, (name, before, after, files, plain))
+        holds = []
+        with concurrent.futures.ThreadPoolExecutor(max(1, min(4, (os.cpu_count() or 1) - 1))) as pool:
+            for (key, form), found in zip(forms.items(), pool.map(self.model_checked, forms.values())):
+                if found["holds"]:
+                    holds.append((key, form, [{tuple(r[0]): r[side][1] for r in found["results"]} for side in (1, 2)]))
+                else:
+                    self.known[key] = found["input"], found["old"][1], found["new"][1]
+        verdicts = self.proved([form for _, form, _ in holds], at_once)
+        for (key, _, model), (proved, why) in zip(holds, verdicts):
+            self.known[key] = proved, why, model
+
+    def proved(self, forms, at_once):
+        """[(whether it is proved, why not)].  First many forms in a crate, and a few crates in a build.  The forms of a crate
+        that Rattle refuses get one each, to see which it was."""
+        if not self.prover:
+            return [(False, "no Rattle given (--rattle)")] * len(forms)
+        if len(forms) < 2:
+            return [self.prover.prove(form[3], "tq_debt_flow") for form in forms]
+        groups, out = [forms[i:i + at_once] for i in range(0, len(forms), at_once)], []
+        for i in range(0, len(groups), 4):
+            some = groups[i:i + 4]
+            names = [f"tq_debt_flows_{n}" for n in range(len(some))]
+            crates = [(rattle.together([form[1:3] for form in group], name), name) for group, name in zip(some, names)]
+            for group, (proved, _) in zip(some, self.prover.prove_all(crates)):
+                if proved:
+                    out += [(True, "")] * len(group)
+                else:
+                    names = [f"tq_debt_flow_{n}" for n in range(len(group))]
+                    out += self.prover.prove_all([(rattle.crate(form[1], form[2], name)[0], name) for form, name in zip(group, names)])
+        return out
+
     def piece(self, piece, name):
         """(whether it is proved, why not).  Pieces of one form are proved once."""
-        before, after = piece.functions
-        files, plain = rattle.crate(before, after, "tq_debt_flow")
-        key = tuple(sorted(files.items()))
+        self.prepare([(piece, name)])
+        key = tuple(sorted(rattle.crate(*piece.functions, "tq_debt_flow")[0].items()))
         mine = [piece.traces(0), piece.traces(1)]
-        if key not in self.known:
-            found = tla.check(self.jar, before, after)
-            self.keep(name, {("Debt.tla",): found["module"], ("Debt.cfg",): found["config"]})
-            if not found["holds"]:
-                self.known[key] = found["input"], found["old"][1], found["new"][1]
-            else:
-                self.keep(name, files)
-                difference = rattle.run_rust(plain, before, found["results"])
-                if difference:
-                    raise RuntimeError(f"{name}: the translation to Rattle is wrong: {difference}")
-                model = [{tuple(r[0]): r[side][1] for r in found["results"]} for side in (1, 2)]
-                proved, why = self.prover.prove(files, "tq_debt_flow") if self.prover else (False, "no Rattle given (--rattle)")
-                self.known[key] = proved, why, model
         a, b, c = self.known[key]
         if isinstance(a, bool):
             if c != mine:
@@ -221,7 +262,7 @@ def mentioned_elsewhere(path, names):
     return found
 
 
-def tidied(text, only, done, checker, say, width):
+def tidied(text, only, done, checker, say, width, skip=()):
     """(the new text, a record for each function whose control flow could be tidied): the functions that clean() can't read."""
     records = []
     module = Module(text)
@@ -229,7 +270,7 @@ def tidied(text, only, done, checker, say, width):
     for name in tidy.functions(module.tree):
         if name in done or (only and name not in only):
             continue
-        changed, did = tidy.tidy(text, name, rebound, width)
+        changed, did = tidy.tidy(text, name, rebound, width, skip)
         if not did:
             continue
         old, new = tidy.functions(ast.parse(text)), tidy.functions(ast.parse(changed))
@@ -242,6 +283,21 @@ def tidied(text, only, done, checker, say, width):
         if record["verdict"] == "proved":
             text = changed
     return text, records
+
+
+def foreseen(text, only, width, skip=()):
+    """[(piece, function)] that tidied() will probably ask about."""
+    module, out = Module(text), []
+    rebound = set(module.bound) | (flow.ALWAYS_BOOL if "*" in module.top else set())
+    for name, node in tidy.functions(module.tree).items():
+        changed, did = tidy.tidy(text, name, rebound, width, skip) if not only or name in only else (text, [])
+        if did:
+            new = tidy.functions(ast.parse(changed)).get(name)
+            try:
+                out += [(p, name) for p in flow.pieces(flow.own(node), flow.own(new), rebound)] if new else []
+            except Unsupported:
+                pass
+    return out
 
 
 def outside(text, names):
@@ -263,7 +319,7 @@ def python_files(paths):
             yield path
 
 
-def clean(path, text, only, checker, say, width=100):
+def clean(path, text, only, checker, say, width=100, skip=()):
     """(the new text, a record for each function)"""
     old = Module(text)
     flags = {n: v for n, v in old.constants.items() if type(v) is bool and n.isupper()}
@@ -303,7 +359,7 @@ def clean(path, text, only, checker, say, width=100):
         say(record)
         if record["verdict"] == "proved":
             now = rules.rewritten(now, Module(now).functions[name], body)
-    now, more = tidied(now, only, {r["function"] for r in records if r["verdict"] not in ("clean", "not covered")}, checker, say, width)
+    now, more = tidied(now, only, {r["function"] for r in records if r["verdict"] not in ("clean", "not covered")}, checker, say, width, skip)
     done = {r["function"] for r in more}
     records = [r for r in records if r["function"] not in done] + more
     # A flag that nothing mentions any more.
@@ -354,6 +410,8 @@ def main(argv=None):
     parser.add_argument("--function", action="append", help="only this function (may be repeated)")
     parser.add_argument("--write", action="store_true", help="change the file, for the functions that are proved")
     parser.add_argument("--width", type=int, default=100, help="the longest line to write (100)")
+    parser.add_argument("--skip", action="append", metavar="WORDS",
+                        help="leave the control-flow debt alone whose name has these words, such as 'else after' (may be repeated)")
     parser.add_argument("--json", metavar="FILE", help="write the record of each function here")
     parser.add_argument("--evidence", metavar="DIR", help="keep the TLA+ modules and the Rattle crates here")
     parser.add_argument("--tla", default=env("TQ_TLA_JAR"), metavar="JAR", help="tla2tools.jar ($TQ_TLA_JAR)")
@@ -388,6 +446,15 @@ def main(argv=None):
         checker = Checker(args.tla, prover, args.evidence)
         if args.against:
             records = against(args.file[0], args.against, args.function, checker, say)
+        if many:   # the proofs that all files need, together
+            ahead = []
+            for path in python_files(args.file):
+                try:
+                    with open(path, encoding="utf-8", newline="") as handle:
+                        ahead += foreseen(handle.read(), args.function, args.width, args.skip or ())
+                except (SyntaxError, UnicodeDecodeError, ValueError):
+                    pass   # said below
+            checker.prepare(ahead)
         for path in () if args.against else python_files(args.file):
             with open(path, encoding="utf-8", newline="") as handle:
                 try:
@@ -399,7 +466,7 @@ def main(argv=None):
                     continue
             if many:
                 print(f"-- {path}", flush=True)
-            now, found = clean(path, text, args.function, checker, quiet, args.width)
+            now, found = clean(path, text, args.function, checker, quiet, args.width, args.skip or ())
             records += [{"file": path, **r} for r in found]
             if now != text:
                 if not (many and args.write):

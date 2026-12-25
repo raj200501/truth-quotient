@@ -216,6 +216,11 @@ HEAD = "def f(a, b):\n"
     ("    for x in a:\n        b(x)\n        break\n", "    for x in a:\n        b(x)\n", False),
     ("    for x in a:\n        if x:\n            continue\n        b(x)\n", "    for x in a:\n        if not x:\n            b(x)\n", True),
     ("    try:\n        a()\n    except E:\n        if a:\n            if b:\n                raise\n", "    try:\n        a()\n    except E:\n        if a and b:\n            raise\n", True),
+    ("    if a:\n        return 1\n    elif b():\n        raise E\n    else:\n        c()\n    d()\n", "    if a:\n        return 1\n    if b():\n        raise E\n    c()\n    d()\n", True),
+    ("    if a:\n        c()\n    else:\n        d()\n", "    if a:\n        c()\n    d()\n", False),
+    ("    if a:\n        if b:\n            return 1\n    else:\n        d()\n", "    if a:\n        if b:\n            return 1\n    d()\n", False),
+    ("    x = not a in b\n", "    x = a not in b\n", True),
+    ("    x = not a in b\n", "    x = a in b\n", False),
     ("    a()\n    b()\n", "    b()\n    a()\n", False),
     ("    if a():\n        b()\n    if a():\n        b()\n", "    if a():\n        b()\n        b()\n", False),   # a() may change its mind
 ])
@@ -298,3 +303,114 @@ def test_the_recorded_attack_on_control_flow_let_nothing_through():
     with open(os.path.join(ROOT, "docs", "debt", "check_flow.log"), encoding="utf-8") as handle:
         lines = handle.read().splitlines()
     assert "0 told apart yet passed" in lines and lines[-1] == "0 not as expected" and "and not 0" in lines[-2]
+
+
+def test_an_else_after_a_return_goes_and_its_comments_stay():
+    old = HEAD + """    if a:
+        return 1
+    elif not a in (b or c):  # odd
+        raise E
+    else:
+        # last
+        d(1,
+          2)
+        # end
+    e()
+"""
+    text, did = tidy.tidy(old, "f", set(), 100)
+    assert text == HEAD + """    if a:
+        return 1
+    if a not in (b or c):  # odd
+        raise E
+    # last
+    d(1,
+      2)
+    # end
+    e()
+"""
+    assert passes(old, text)
+    assert "else after" not in " ".join(tidy.tidy(old, "f", set(), 100, ("else after",))[1])
+
+
+def test_a_long_chain_is_proved_in_small_pieces():
+    old = HEAD + "    if a(0):\n        return 0\n" + "".join(f"    elif a({i}):\n        return {i}\n" for i in range(1, 30))
+    text, did = tidy.tidy(old, "f", set(), 100)
+    assert len(did) == 29 and "elif" not in text
+    found = flow.pieces(one(old), one(text))
+    assert {len(p.answers) for p in found} == {1} and len({str(p.functions) for p in found}) == 1
+
+
+class Lights:
+    """A prover that proves what it is told to, and remembers how it was asked."""
+
+    def __init__(self, wrong=()):
+        self.asked, self.wrong = [], wrong
+
+    def prove(self, files, name):
+        return self.prove_all([(files, name)])[0]
+
+    def prove_all(self, crates):
+        self.asked.append([name for _, name in crates])
+        return [(i not in self.wrong, "" if i not in self.wrong else "open goals") for i in range(len(crates))]
+
+
+@pytest.fixture
+def no_tools(monkeypatch):
+    """TLC and rustc, by running the pieces in Python instead."""
+    def check(jar, before, after):
+        text = lambda pair: tla.module(*pair, *tla.domain(*pair))   # noqa: E731
+        piece = next(p for p in PIECES if text(p.functions) == text((before, after)))
+        old, new = piece.traces(0), piece.traces(1)
+        return {"module": "", "config": "", "holds": old == new, "input": next((list(k) for k in old if old[k] != new[k]), None),
+                "old": ("value", None), "new": ("value", None), "results": [(list(k), ("value", old[k]), ("value", new[k])) for k in old]}
+    monkeypatch.setattr(tla, "check", check)
+    monkeypatch.setattr(rattle, "run_rust", lambda *a: None)
+
+
+PIECES = []
+
+
+def test_forms_are_proved_together_once_each_and_a_refusal_stays_with_its_own(no_tools):
+    changes = [("    if a():\n        if b():\n            c()\n", "    if a() and b():\n        c()\n"),
+               ("    if x():\n        if y():\n            z()\n", "    if x() and y():\n        z()\n"),   # the same form
+               ("    if a:\n        x()\n    elif b:\n        x()\n", "    if a or b:\n        x()\n")]
+    PIECES[:] = [flow.pieces(one(HEAD + o), one(HEAD + n))[0] for o, n in changes]
+    prover = Lights()
+    checker = cli.Checker("jar", prover)
+    checker.prepare([(p, "f") for p in PIECES])
+    assert [checker.piece(p, "f") for p in PIECES] == [(True, "")] * 3
+    assert prover.asked == [["tq_debt_flows_0"]]
+
+    class OneBad(Lights):
+        def prove_all(self, crates):
+            self.asked.append([name for _, name in crates])
+            return [(False, "open goals") if name in ("tq_debt_flows_0", "tq_debt_flow_1") else (True, "") for _, name in crates]
+    prover = OneBad()
+    checker = cli.Checker("jar", prover)
+    checker.prepare([(p, "f") for p in PIECES])
+    assert [checker.piece(p, "f") for p in PIECES] == [(True, ""), (True, ""), (False, "open goals")]
+    assert prover.asked == [["tq_debt_flows_0"], ["tq_debt_flow_0", "tq_debt_flow_1"]]
+
+
+def test_a_shared_crate_has_each_pair_with_its_own_two_contracts():
+    pairs = [flow.pieces(one(HEAD + o), one(HEAD + n))[0].functions for o, n in [
+        ("    if a():\n        if b():\n            c()\n", "    if a() and b():\n        c()\n"),
+        ("    if a:\n        x()\n    elif b:\n        x()\n", "    if a or b:\n        x()\n")]]
+    files = rattle.together(pairs, "x")
+    code, specs = files["src", "lib.rt"], files["specs", "Lib.antt"]
+    for i in (0, 1):
+        assert code.count(f"ensures {{ result ≡ specs.answer_{i} v_o0 v_o1 }}") == 2 and specs.count(f"\nanswer_{i} ") == 1
+        assert all(code.count(f"pub fn {which}_{i}(") == 1 for which in ("before", "after"))
+    assert code.count("#[total]") == code.count("ensures") == 4
+
+
+def test_one_failed_build_is_looked_at_crate_by_crate(tmp_path):
+    bazel = tmp_path / "bazel"
+    bazel.write_text('#!/bin/sh\necho "$@" >> log\ncase "$*" in *axioms*) echo "warning: axiom";; *bad*) echo "    goal returns, line 3"; exit 1;; esac\n')
+    bazel.chmod(0o755)
+    prover = rattle.Prover(str(tmp_path), str(bazel), str(tmp_path / "ws"))
+    crate = {("src", "lib.rt"): "x"}
+    assert prover.prove_all([(crate, "good"), (crate, "fine")]) == [(True, "")] * 2
+    assert len((tmp_path / "ws" / "log").read_text().splitlines()) == 1
+    assert prover.prove_all([(crate, "good"), (crate, "bad")]) == [(True, ""), (False, "open goals: returns")]
+    assert [ok for ok, _ in prover.prove_all([(crate, "good"), (crate, "axioms")])] == [False, False]
