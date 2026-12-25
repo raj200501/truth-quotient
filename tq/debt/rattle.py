@@ -427,6 +427,25 @@ def crate(old, new, name):
     return files, rust(a, "before", False) + "\n" + rust(b, "after", False)
 
 
+def together(pairs, name):
+    """One crate for many pairs of versions without loops, each with its own two contracts: Rattle takes longer to start than to
+    prove one."""
+    code, specs = ['#![targets("x86_64-linux")]\n'], [NAMES]
+    for i, (old, new) in enumerate(pairs):
+        a, b = Shape(old), Shape(new)
+        if a.loop or b.loop:
+            raise ValueError("a loop needs a crate of its own")
+        spec = Spec(a)
+        for shape, which in ((a, "before"), (b, "after")):
+            text = rust(shape, f"{which}_{i}", True)
+            if text.count("specs.answer ") != 1:
+                raise RuntimeError("a function without its contract")
+            code.append(text.replace("specs.answer ", f"specs.answer_{i} "))
+        specs += [f"abbrev pub answer_{i} : {' → '.join([*(ANTT[t] for _, t in old.params), spec.result])}", f"answer_{i} {spec.args} = {spec.answer}", ""]
+    files, _ = crate(*pairs[0], name)
+    return {**files, ("src", "lib.rt"): "\n".join(code), ("specs", "Lib.antt"): "\n".join(specs)}
+
+
 def run_rust(code, function, results, rustc="rustc"):
     """Whether rustc's build of the plain Rust gives the results that TLC found.  None, or the first difference."""
     cases, expected = [], []

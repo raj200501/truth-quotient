@@ -375,12 +375,33 @@ def test_forms_are_proved_together_once_each_and_a_refusal_stays_with_its_own(no
                ("    if x():\n        if y():\n            z()\n", "    if x() and y():\n        z()\n"),   # the same form
                ("    if a:\n        x()\n    elif b:\n        x()\n", "    if a or b:\n        x()\n")]
     PIECES[:] = [flow.pieces(one(HEAD + o), one(HEAD + n))[0] for o, n in changes]
-    prover = Lights(wrong=(1,))
+    prover = Lights()
     checker = cli.Checker("jar", prover)
     checker.prepare([(p, "f") for p in PIECES])
-    assert prover.asked == [["tq_debt_flow_0", "tq_debt_flow_1"]]
+    assert [checker.piece(p, "f") for p in PIECES] == [(True, "")] * 3
+    assert prover.asked == [["tq_debt_flows_0"]]
+
+    class OneBad(Lights):
+        def prove_all(self, crates):
+            self.asked.append([name for _, name in crates])
+            return [(False, "open goals") if name in ("tq_debt_flows_0", "tq_debt_flow_1") else (True, "") for _, name in crates]
+    prover = OneBad()
+    checker = cli.Checker("jar", prover)
+    checker.prepare([(p, "f") for p in PIECES])
     assert [checker.piece(p, "f") for p in PIECES] == [(True, ""), (True, ""), (False, "open goals")]
-    assert len(prover.asked) == 1
+    assert prover.asked == [["tq_debt_flows_0"], ["tq_debt_flow_0", "tq_debt_flow_1"]]
+
+
+def test_a_shared_crate_has_each_pair_with_its_own_two_contracts():
+    pairs = [flow.pieces(one(HEAD + o), one(HEAD + n))[0].functions for o, n in [
+        ("    if a():\n        if b():\n            c()\n", "    if a() and b():\n        c()\n"),
+        ("    if a:\n        x()\n    elif b:\n        x()\n", "    if a or b:\n        x()\n")]]
+    files = rattle.together(pairs, "x")
+    code, specs = files["src", "lib.rt"], files["specs", "Lib.antt"]
+    for i in (0, 1):
+        assert code.count(f"ensures {{ result ≡ specs.answer_{i} v_o0 v_o1 }}") == 2 and specs.count(f"\nanswer_{i} ") == 1
+        assert all(code.count(f"pub fn {which}_{i}(") == 1 for which in ("before", "after"))
+    assert code.count("#[total]") == code.count("ensures") == 4
 
 
 def test_one_failed_build_is_looked_at_crate_by_crate(tmp_path):

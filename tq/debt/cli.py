@@ -197,17 +197,29 @@ class Checker:
                     holds.append((key, form, [{tuple(r[0]): r[side][1] for r in found["results"]} for side in (1, 2)]))
                 else:
                     self.known[key] = found["input"], found["old"][1], found["new"][1]
-        for i in range(0, len(holds), at_once):
-            some = holds[i:i + at_once]
-            if not self.prover:
-                verdicts = [(False, "no Rattle given (--rattle)")] * len(some)
-            elif len(some) == 1:
-                verdicts = [self.prover.prove(some[0][1][3], "tq_debt_flow")]
-            else:
-                names = [f"tq_debt_flow_{n}" for n in range(len(some))]
-                verdicts = self.prover.prove_all([(rattle.crate(form[1], form[2], name)[0], name) for (_, form, _), name in zip(some, names)])
-            for (key, _, model), (proved, why) in zip(some, verdicts):
-                self.known[key] = proved, why, model
+        verdicts = self.proved([form for _, form, _ in holds], at_once)
+        for (key, _, model), (proved, why) in zip(holds, verdicts):
+            self.known[key] = proved, why, model
+
+    def proved(self, forms, at_once):
+        """[(whether it is proved, why not)].  First many forms in a crate, and a few crates in a build.  The forms of a crate
+        that Rattle refuses get one each, to see which it was."""
+        if not self.prover:
+            return [(False, "no Rattle given (--rattle)")] * len(forms)
+        if len(forms) < 2:
+            return [self.prover.prove(form[3], "tq_debt_flow") for form in forms]
+        groups, out = [forms[i:i + at_once] for i in range(0, len(forms), at_once)], []
+        for i in range(0, len(groups), 4):
+            some = groups[i:i + 4]
+            names = [f"tq_debt_flows_{n}" for n in range(len(some))]
+            crates = [(rattle.together([form[1:3] for form in group], name), name) for group, name in zip(some, names)]
+            for group, (proved, _) in zip(some, self.prover.prove_all(crates)):
+                if proved:
+                    out += [(True, "")] * len(group)
+                else:
+                    names = [f"tq_debt_flow_{n}" for n in range(len(group))]
+                    out += self.prover.prove_all([(rattle.crate(form[1], form[2], name)[0], name) for form, name in zip(group, names)])
+        return out
 
     def piece(self, piece, name):
         """(whether it is proved, why not).  Pieces of one form are proved once."""
