@@ -300,6 +300,19 @@ def foreseen(text, only, width, skip=()):
     return out
 
 
+def too_long(text, only, width, skip=()):
+    """The functions with an edit that is left out only because its line would be longer than `width`."""
+    module = Module(text)
+    rebound = frozenset(module.bound) | (flow.ALWAYS_BOOL if "*" in module.top else frozenset())
+    source, out = tidy.Source(text), []
+    for name, node in tidy.functions(module.tree).items():
+        if not only or name in only:
+            short, any_length = ([e[:3] for e in tidy.edits(source, node, rebound, w) if not tidy.skipped(e[0], skip)] for w in (width, 10 ** 6))
+            if len(any_length) > len(short):
+                out.append(name)
+    return out
+
+
 def outside(text, names):
     """The file without the bodies of some functions."""
     tree = ast.parse(text)
@@ -440,7 +453,7 @@ def main(argv=None):
 
     many = len(args.file) > 1 or os.path.isdir(args.file[0])
     quiet = lambda r: None if many and r["verdict"] in ("clean", "not covered") and not r.get("debt") else say(r)   # noqa: E731
-    records, failed = [], 0
+    records, failed, long = [], 0, []
     try:
         prover = rattle.Prover(args.rattle, args.bazel, args.workspace, args.root) if args.rattle else None
         checker = Checker(args.tla, prover, args.evidence)
@@ -468,6 +481,7 @@ def main(argv=None):
                 print(f"-- {path}", flush=True)
             now, found = clean(path, text, args.function, checker, quiet, args.width, args.skip or ())
             records += [{"file": path, **r} for r in found]
+            long += [f"{path}: {name}" if many else name for name in too_long(now, args.function, args.width, args.skip or ())]
             if now != text:
                 if not (many and args.write):
                     print("\n" + "".join(difflib.unified_diff(text.splitlines(True), now.splitlines(True), path, path)), end="")
@@ -488,4 +502,6 @@ def main(argv=None):
     verdicts = {r["verdict"] for r in records}
     counts = ", ".join(f"{sum(r['verdict'] == v for r in records)} {v}" for v in ("proved", "different", "not proved", "not covered", "clean") if v in verdicts)
     print(f"\n{counts or 'no function changed'}")
+    if long:
+        print(f"left alone, as a line would be longer than {args.width} (see --width): " + ", ".join(long))
     return 1 if "different" in verdicts else 2 if failed else 3 if verdicts & {"not proved", "not covered"} else 0

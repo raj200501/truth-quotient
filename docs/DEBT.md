@@ -104,7 +104,8 @@ The exit status is 0 if every change is proved, 1 if one differs, 3 if one is no
 
 ## What it covers
 
-**Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. Files indented with tabs are skipped.
+**Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. Files indented with tabs are skipped. So are edits that
+need a line longer than `--width` (100), and the tool names those functions at the end.
 Of Python 3.13's standard library, it finds something to tidy in 807 functions.
 
 **Values:** functions at the top of a file that take and return ints, bools, strings, lists of ints and lists of strings, or `None` for "not found", with:

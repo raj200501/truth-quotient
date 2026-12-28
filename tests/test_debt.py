@@ -414,3 +414,9 @@ def test_one_failed_build_is_looked_at_crate_by_crate(tmp_path):
     assert len((tmp_path / "ws" / "log").read_text().splitlines()) == 1
     assert prover.prove_all([(crate, "good"), (crate, "bad")]) == [(True, ""), (False, "open goals: returns")]
     assert [ok for ok, _ in prover.prove_all([(crate, "good"), (crate, "axioms")])] == [False, False]
+
+
+def test_what_is_left_out_for_its_length_is_said():
+    text = HEAD + "    if a.is_ready_to_go():\n        if b.is_ready_to_go():\n            c()\n"
+    assert cli.too_long(text, None, 40) == ["f"] and cli.too_long(text, None, 100) == []
+    assert cli.too_long(text, None, 40, ("nested",)) == [] and cli.too_long(text, ["g"], 40) == []
