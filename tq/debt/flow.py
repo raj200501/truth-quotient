@@ -264,13 +264,20 @@ def header(node):
     return node
 
 
+def after_the_same(old, new):
+    """Two blocks without the statements that both start with, but for one that leaves the block: that has to be seen, since
+    nothing after it runs."""
+    while old and new and dump(old[0]) == dump(new[0]) and not leaves(old[:1]):
+        old, new = old[1:], new[1:]
+    return old, new
+
+
 def compare(old, new, end, rebound, flags, out):
     """Add to `out` what has to be proved for two blocks to behave the same.  `end` is what happens after the last statement."""
     if dump(old) == dump(new):
         return
     old, new = list(old), list(new)
-    while old and new and dump(old[0]) == dump(new[0]):
-        old, new = old[1:], new[1:]
+    old, new = after_the_same(old, new)
     # Loops, `with` and `try` with the same header, in the same order: one event each, once their blocks are proved.
     a, b = compounds(old), compounds(new)
     if len(a) == len(b) and all(type(x) is type(y) and dump(header(x)) == dump(header(y)) for x, y in zip(a, b)):
@@ -290,8 +297,7 @@ def compare(old, new, end, rebound, flags, out):
 def narrow(old, new, end, rebound, flags):
     """The smallest pieces that show two blocks to be the same, or None if small ones don't."""
     old, new, following = list(old), list(new), "what follows"
-    while old and new and dump(old[0]) == dump(new[0]):
-        old, new = old[1:], new[1:]
+    old, new = after_the_same(old, new)
     # `if t: ..return.. else: E` and then R is `if t: ..return..` and then E and R, whatever they are.  That is one small piece.
     x, y = (old or [None])[0], (new or [None])[0]
     if (isinstance(x, ast.If) and isinstance(y, ast.If) and dump(x.test) == dump(y.test) and x.orelse and not y.orelse

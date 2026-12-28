@@ -222,6 +222,10 @@ HEAD = "def f(a, b):\n"
     ("    x = not a in b\n", "    x = a not in b\n", True),
     ("    x = not a in b\n", "    x = a in b\n", False),
     ("    a()\n    b()\n", "    b()\n    a()\n", False),
+    ("    b()\n    return a\n    return []\n", "    b()\n    return a\n", True),    # the last line never runs
+    ("    for x in a:\n        b()\n        continue\n        c()\n", "    for x in a:\n        b()\n        continue\n", True),
+    ("    if a:\n        return 1\n    else:\n        raise b\n    c()\n", "    if a:\n        return 1\n    else:\n        raise b\n", True),
+    ("    if a:\n        return 1\n    return []\n", "    if a:\n        return 1\n", False),    # but this one does
     ("    if a():\n        b()\n    if a():\n        b()\n", "    if a():\n        b()\n        b()\n", False),   # a() may change its mind
 ])
 def test_two_versions_are_the_same_if_they_do_the_same_in_the_same_order(old, new, same):

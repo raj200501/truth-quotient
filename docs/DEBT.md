@@ -139,7 +139,7 @@ Rattle refused the other 10, and none was proved. Another 103 fell outside the s
 [`debt/check_flow.py`](debt/check_flow.py) does the same for control flow, on the standard library ([log](debt/check_flow.log)). Its judge is an interpreter of
 its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 13,785 one-step
 changes it tells 8,986 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Rattle proves every piece
-that does pass: 5,152, of 929 forms. The whole run takes about half an hour on 4 cores. An earlier run
+that does pass: 5,699, of 941 forms. The whole run takes about 20 minutes on 4 cores. An earlier run
 of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
 
 ## Setting it up
