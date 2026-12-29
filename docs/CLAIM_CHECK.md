@@ -309,7 +309,8 @@ flowchart LR
    each version that has one; the report gives how many ran. A counterexample whose input names the fixture
    folder is run once more on a second copy of the folder, its paths moved there, as a repro script run by
    another user or on another machine moves them: a copy in a new folder named as a script names its own,
-   with the permissions a script gives its copy (owner-writable), at a place whose path shares no folder name
+   with the fixture's modes, owned by the user who runs the code (the sandbox's user as root), as a
+   script's own copy is owned by whoever runs it, at a place whose path shares no folder name
    with the fixture's (`/srv`, `/opt` or `/var/lib` as root; without root, `$XDG_RUNTIME_DIR`, or else the
    home folder, which the fixture's path under it shares; failing those, the folder that holds the fixture;
    it cannot be the temporary folder a script would use, which the sandbox may not see). If the difference does not come back (it hangs on the folder's
@@ -622,7 +623,9 @@ takes its word. CI runs it on every push, as a job of its own. It fails on any o
   checker keeps it for the user running the script, else in a new temporary folder that the input's paths
   are moved to, and which it removes when it ends; the call it prints names the paths it used. It finds
   both places with the variables it removes for the code under test (`TMPDIR`, `XDG_CACHE_HOME`) put back
-  while it does, so the copy goes where that user keeps temporary files. The
+  while it does, so the copy goes where that user keeps temporary files (or `/tmp` or `/var/tmp` when
+  that folder's path holds a character a copy's path may not). The copy has the modes the checker's
+  folder had: read-only when the check ran as root. The
   checker's second copy of the folder (see Confirm and report) cannot be in that temporary folder, which
   the sandbox may not see, so a difference that hangs on the temporary folder's own name (a path that
   starts with `/tmp/`) keeps tier A while a script run elsewhere shows none. State built up by calls is
