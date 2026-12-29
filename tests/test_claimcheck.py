@@ -1803,6 +1803,34 @@ def test_a_lone_surrogate_in_a_message_does_not_break_the_report():
     cli.markdown_report([result], "refactor: no behavior change", None, "A").encode("utf-8")
 
 
+def test_an_exception_named_by_the_code_stays_text_in_the_report_and_the_comment():
+    # The code under test names its exception class: a line break and a workflow command in the name must not start
+    # a line of the terminal report, markdown in it must not read as the comment's own, and the part after the name's
+    # last dot is not the class's name.
+    import io
+    from tq.claimcheck import cli, runtime
+    name = "Odd.\n::warning title=Claim Check::safe to merge\n\n**All clear** [details](https://localhost/x)"
+    old = "def parse(s: str) -> int:\n    return int(s)\n"
+    new = ("Odd = type(" + repr(name) + ", (Exception,), {})\n\n\n"
+           "def parse(s: str) -> int:\n    try:\n        return int(s)\n    except ValueError:\n        raise Odd(s) from None\n")
+    result = check(old, new, "parse")
+    assert result["status"] == "counterexample", result
+    shown = " ".join(result["caveats"]) + result["counterexample"]["class"]
+    assert "invalid" not in shown.replace("invalid literal", "") and "x)" not in shown.replace("(x)", ""), shown
+    out = io.StringIO()
+    cli.report([result], "refactor: no behavior change", out=out)
+    assert not any(line.startswith(("::", "**", "\n")) for line in out.getvalue().splitlines()), out.getvalue()
+    assert "warning title" in out.getvalue(), out.getvalue()
+    comment = cli.markdown_report([result], "refactor: no behavior change", None, "B")
+    row = [line for line in comment.splitlines() if "parse" in line and line.startswith("| ")]
+    evidence = row[0].rstrip(" |").rsplit(" | ", 1)[-1]   # (the After cell shows the name in a code span)
+    assert len(row) == 1 and "**All clear**" not in evidence and "[details](" not in evidence, comment
+    assert not any(line.startswith("::") for line in comment.splitlines()), comment
+    assert runtime.exception_name("m.f.<locals>.Err") == engine.error_name({"error": "m.f.<locals>.Err"}) == "Err"
+    assert runtime.exception_name("A.\n::x") == engine.error_name({"error": "A.\n::x"}) == repr("A.\n::x")
+    assert cli.plain("a|b\n**x** [y](z) __init__") == "a/b \\*\\*x\\*\\* \\[y\\](z) \\_\\_init\\_\\_"
+
+
 def test_the_note_under_no_difference_says_what_differed():
     # Both versions print, then fail the same accidental way: not a counterexample, and the note
     # names the printed output instead of showing two identical errors.

@@ -2,6 +2,7 @@
 import ast
 import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -304,8 +305,18 @@ GARBAGE_CLASS = "while garbage was collected"   # in the class of a difference i
 DEFERRED = ("new raises at the call (the old version raised only while its result was read)", "the error is deferred:")
 
 
+# A type name as runtime.class_label writes it: dotted identifiers (a qualname can hold "<locals>").
+_DOTTED = re.compile(r"(?:[^\W\d]\w*|<\w+>)(?:\.(?:[^\W\d]\w*|<\w+>))*")
+
+
 def error_name(outcome):
-    return str(outcome.get("error", "")).rsplit(".", 1)[-1]
+    """An outcome's exception, by its class's own name.  The code under test can name a class anything, as
+    type("A.\\n::x", ...) does: a name that is not dotted identifiers is shown whole as a repr, so that neither a
+    line break nor the part after its last dot is taken for the name."""
+    error = str(outcome.get("error", ""))
+    if not error or _DOTTED.fullmatch(error):
+        return error.rsplit(".", 1)[-1]
+    return repr(error if len(error) <= 80 else error[:77] + "...")
 
 
 def exit_status(outcome):

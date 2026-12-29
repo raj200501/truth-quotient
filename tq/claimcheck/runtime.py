@@ -1828,6 +1828,21 @@ def short(name):
     return name.rsplit(".", 1)[-1]
 
 
+# A class name as class_label writes it: dotted identifiers (a qualname can hold "<locals>").
+_DOTTED = re.compile(r"(?:[^\W\d]\w*|<\w+>)(?:\.(?:[^\W\d]\w*|<\w+>))*")
+
+
+def exception_name(name):
+    """An exception class's own name, for the text of a difference (engine.error_name reads names the same way).
+    The code under test can name a class anything, as type("A.\\n::x", ...) does: a name that is not dotted
+    identifiers is shown whole as a repr, so that neither a line break nor the part after its last dot is taken
+    for the name."""
+    name = str(name)
+    if not name or _DOTTED.fullmatch(name):
+        return short(name)
+    return repr(name if len(name) <= 80 else name[:77] + "...")
+
+
 def mapping_traits(value):
     """What, beyond its items, a mapping's type changes for callers: an order that == checks
     (OrderedDict), what a missing key does (Counter, defaultdict), and read-only views."""

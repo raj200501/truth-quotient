@@ -25,6 +25,7 @@ import types
 import unicodedata
 
 from . import runtime
+from .runtime import exception_name
 from .runtime import (ALL_PRIVATE, PROBE, Construct, EnumPick, OMIT, OneShot, Outcome, World, call, canon, canon_call, close, deref,
                       mask_slow,
                       describe, missing_change, object_state, path_text, private_names, py_equal, same_items, short, strip_private,
@@ -819,7 +820,7 @@ def compare_outcomes(old, new):
         if raised_while_reading(new.value) == old.error and deliberate(old):
             return "strong", "the error is deferred: the old version raised at the call, the new one only while its result is read"
         if deliberate(old):
-            return "strong", f"new accepts an input the old version rejected with {short(old.error)}"
+            return "strong", f"new accepts an input the old version rejected with {exception_name(old.error)}"
         return "weak", "old raised, new returns"
     if old.error == new.error:
         if old.exit_status != new.exit_status:
@@ -831,8 +832,8 @@ def compare_outcomes(old, new):
             # catches it, so losing one of those is reported with a caveat.
             known = [c for c in lost if c not in (old.own_classes or ())]
             return ("strong" if known else "subtle"), (
-                f"{short(old.error)} is no longer a {short((known or lost)[0])} "
-                f"(except {short((known or lost)[0])} {'no longer catches it' if known else 'may no longer catch it'})")
+                f"{exception_name(old.error)} is no longer a {exception_name((known or lost)[0])} "
+                f"(except {exception_name((known or lost)[0])} {'no longer catches it' if known else 'may no longer catch it'})")
         code_differs = None
         if old.exit_code != new.exit_code:
             code_differs = ("subtle", f"the exit status is the same ({old.exit_status}), but SystemExit.code differs: "
@@ -844,20 +845,20 @@ def compare_outcomes(old, new):
             # Both versions crashed the same way on an input the code did not expect (an
             # AttributeError on a missing setting, say); what each printed on the way is not
             # something the old version promised.
-            return "weak", f"{printed[1]} before the same {short(old.error)} in both versions"
+            return "weak", f"{printed[1]} before the same {exception_name(old.error)} in both versions"
         if code_differs:
             return code_differs
         collected = garbage_grade(old, new)
         if collected and not deliberate(old):
-            return "weak", f"{collected[1]}, with the same {short(old.error)} in both versions"
+            return "weak", f"{collected[1]}, with the same {exception_name(old.error)} in both versions"
         return collected or ("same", None)
     if old.error in (new.mro or ()):
         if old.exit_status is not None and new.exit_status is not None and old.exit_status != new.exit_status:
             return "strong", f"exit status differs: {old.exit_status} -> {new.exit_status}"
-        return "minor", f"new raises a subclass of the old exception ({short(old.error)} -> {short(new.error)})"
+        return "minor", f"new raises a subclass of the old exception ({exception_name(old.error)} -> {exception_name(new.error)})"
     if deliberate(old):
-        return "strong", (f"different exception: {short(old.error)} -> {short(new.error)} "
-                          f"(except {short(old.error)} no longer catches it)")
+        return "strong", (f"different exception: {exception_name(old.error)} -> {exception_name(new.error)} "
+                          f"(except {exception_name(old.error)} no longer catches it)")
     return "weak", "different exception"
 
 
@@ -1171,8 +1172,8 @@ def consequence(fresh, targets, make, seconds):
             if error_old != error_new:
                 if error_new and not error_old:
                     found = after(old_world, old, seconds)
-                    return {"class": f"value: {text} raises {short(error_new)} in the new version", "steps": steps,
-                            "old_after": found, "old_after_text": "no error", "new_after_text": f"raises {short(error_new)}"}
+                    return {"class": f"value: {text} raises {exception_name(error_new)} in the new version", "steps": steps,
+                            "old_after": found, "old_after_text": "no error", "new_after_text": f"raises {exception_name(error_new)}"}
                 return None
             if op == "hash":
                 continue

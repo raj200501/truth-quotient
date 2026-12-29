@@ -126,7 +126,7 @@ def report(results, claim, out=None):
         status = r.get("status")
         if status == "counterexample":
             ce = r["counterexample"]
-            print(f"\nDIFFERS   {name}  ({ce['class']}; evidence tier {r.get('tier', '?')})", file=out)
+            print(f"\nDIFFERS   {name}  ({one_line(ce['class'])}; evidence tier {r.get('tier', '?')})", file=out)
             if ce.get("minimal_input"):   # (see engine.show_ordinary)
                 print(f"  call:  {one_line(ce['call'])}  (the most ordinary input found that shows this difference)", file=out)
                 print(f"  smallest input found: {one_line(ce['minimal_input']['call'])}", file=out)
@@ -135,9 +135,9 @@ def report(results, claim, out=None):
             print(f"  old:   {fmt_outcome(ce['old'])}", file=out)
             print(f"  new:   {fmt_outcome(ce['new'])}", file=out)
             for caveat in r.get("caveats") or []:
-                print(f"  caveat: {caveat}", file=out)
+                print(f"  caveat: {one_line(caveat)}", file=out)
             if ce.get("slow"):
-                print(f"  note: {ce['slow']}", file=out)
+                print(f"  note: {one_line(ce['slow'])}", file=out)
             if r.get("repro_path"):
                 print(f"  repro: {r['repro_path']}  (reproduced in a fresh process: {r['repro']['reproduced']})", file=out)
         elif status == "no_difference":
@@ -150,10 +150,10 @@ def report(results, claim, out=None):
             print(f"  inputs typed from: {', '.join(r.get('inputs_from') or []) or '-'}. Not a proof.", file=out)
             if r.get("weak"):
                 w = r["weak"][0]
-                print(f"  note: on an input the old version rejected, they differ ({w.get('class')}): {one_line(w['call'])} "
+                print(f"  note: on an input the old version rejected, they differ ({one_line(w.get('class'))}): {one_line(w['call'])} "
                       f"(old {fmt_outcome(w['old'])}; new {fmt_outcome(w['new'])})", file=out)
             if r.get("guessed_note"):
-                print(f"  note: {r['guessed_note']}", file=out)
+                print(f"  note: {one_line(r['guessed_note'])}", file=out)
         elif status == "unknown":
             print(f"\nUNKNOWN   {name}", file=out)
             print(f"  {one_line(r.get('reason'))}", file=out)
@@ -207,6 +207,16 @@ def code(text):
     return f"{fence} {text} {fence}"
 
 
+_MARKDOWN = re.compile(r"[\\`*_\[\]<>!#~&]")
+
+
+def plain(text):
+    """Text for a markdown table cell, read as text: on one line, with no "|" to end the cell, and markdown's
+    characters escaped.  A caveat quotes names from the code under test (an exception class can be named
+    "**x** [y](z)"), and none of it may read as the comment's own markup."""
+    return _MARKDOWN.sub(lambda m: "\\" + m.group(), " ".join(str(text).split()).replace("|", "/"))
+
+
 # Errors whose message names what is missing: the message is the explanation.
 NAMING_ERRORS = {"builtins.NameError", "builtins.UnboundLocalError", "builtins.AttributeError", "builtins.ImportError",
                  "builtins.ModuleNotFoundError"}
@@ -242,7 +252,7 @@ def difference_rows(rows):
         if ce.get("minimal_input"):   # (see engine.show_ordinary, and ORDINARY_NOTE)
             call += f"<br>smallest: {code(ce['minimal_input']['call'])}"
         lines.append(f"| {code(r['path'] + '::' + r['qualname'])} | {call} | {outcome_cell(ce['old'])} | "
-                     f"{outcome_cell(ce['new'])} | {evidence.replace('|', '/')} |")
+                     f"{outcome_cell(ce['new'])} | {plain(evidence)} |")
     return lines
 
 
