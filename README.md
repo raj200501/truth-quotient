@@ -18,8 +18,8 @@ It finds a difference in five of the six rewrites, four outright and one only on
 
 | The rewrite | Input | Old version | New version |
 |---|---|---|---|
-| `datetime.utcfromtimestamp` → `fromtimestamp` | `to_utc_iso(0.0)` | `'1970-01-01T00:00:00'` | `'1969-12-31T20:30:00'` (local time, not UTC) |
-| list slicing → `itertools.batched` | `chunk([-1], 1)` | `[[-1]]` | `[(-1,)]` |
+| `datetime.utcfromtimestamp` → `fromtimestamp` | `to_utc_iso(1.5)` (smallest: `to_utc_iso(0.0)`) | `'1970-01-01T00:00:01.500000'` | `'1969-12-31T20:30:01.500000'` (local time, not UTC) |
+| list slicing → `itertools.batched` | `chunk([1], 1)` (smallest: `chunk([-1], 1)`) | `[[1]]` | `[(1,)]` |
 | `@functools.lru_cache` added | call `default_headers()`, change the dict it returned, call again | a fresh dict | the dict with the first caller's change |
 | `re.sub(r"[^a-z0-9]+", ...)` → `re.split(r"\W+", ...)` | `slugify('ß')` | `''` | `'ß'` |
 | `sum(xs) / len(xs)` → `statistics.fmean` | `mean([inf, -inf])` | `nan` | raises `ValueError` (tier B: edge-case input) |
@@ -35,7 +35,7 @@ differ):
 python3 docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py
 ```
 
-**How far to trust it** (trusted code only; all three re-run at engine commit `901d8c8`, the first again at `7c64735` with the same verdicts; [details](docs/CLAIM_CHECK.md#validation)):
+**How far to trust it** (trusted code only; all three re-run at engine commit `901d8c8`, the first again at `7c64735` with the same verdicts, and the first two again under the present tier-A rule at `2f5df1a` on 29 Dec 2026; [details](docs/CLAIM_CHECK.md#validation)):
 - **Planted changes in 80 standard-library functions** (drawn at random, then screened to functions it can run): it caught 242 of 318 (76.1%), 48 of them at tier A (the grade that fails the check by default; it now also needs an input the old version accepted, or rejected by a check of the changed function's own, and every argument of a kind the code declares; 178 were tier A before), and 86.1% of those whose changed line ran in an input it compared. **No false positive** on 289 behavior-preserving rewrites (8 it could not check) or on 160 functions compared with themselves (33 it could not check).
 - **340 old/new pairs written to fool it** (11 labels corrected after reading the code: 9 pairs written as behavior-preserving do differ, and 2 written as different do not; earlier misses on them became fixes to the engine, so this is not a held-out test): it found 162 of 164 real differences, 132 of them at tier A (140 before the present tier-A rule). It gave **no tier-A counterexample** on any of the 176 behavior-preserving rewrites; 56 of those got a tier-B flag with its caveat, which the comment folds away.
 - **A pre-registered trial with agents' own refactors** ([trial](research/studies/claim_check/refactor_trial/README.md)): one current frontier model refactored 60 standard-library functions 120 times, told to keep behavior and able to run its code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted **1** (0.9%; 95% CI 0.2–5.1%), on an input outside what the docstring documents (an object built from how the code uses its parameter, which the present rule grades tier B), and found no difference in the other 107 (in 2 of them only once a checker defect the trial exposed was fixed). Three reading-only AI reviewers of the same model, between them, approved all 108, that one included; their one request for changes, on a refactor that disclosed its change, found a difference Claim Check missed. On careful refactors of small functions, Claim Check almost always found no difference: evidence that the claims held, not proof.
