@@ -131,6 +131,16 @@ so `path_similarity` of *good* and *bad* went from `None` to 0.33. The release n
 
 The one that is different is a help page of nltk with new links. Not proved is mostly new wording or new features: the tool shows for each where the two versions part.
 
+Three more, later, with all the spellings below. They are among the biggest files that we have, and took 20 seconds, 45 seconds and 3½ minutes:
+
+| Release | Lines in the report | Proved |
+|---|---|---|
+| mypy 1.12.0 → 1.13.0 | 74 | 3 |
+| SQLAlchemy 2.0.30 → 2.0.36 | 316 | 49 |
+| Python's library 3.12 → 3.13 | 1,710 | 288 |
+
+We read about 150 of the shortest refusals for Python's library. Nearly all are changes in what it does, such as a new check or parameter. A few are not, such as `self.f` for `lambda: self.f()`.
+
 ### Modern spellings
 
 Many of the refusals were edits like `super(C, self)` to `super()`, `"{}".format(x)` to an f-string, `dict(a=1)` to `{"a": 1}` or `IOError` to `OSError`. `--against` now reads those as the same:

@@ -169,6 +169,11 @@ def far(f, g):
     return sum(d[0] in "+-" for d in difflib.ndiff(one, two))
 
 
+def own_test(good, bad):
+    """The test that a mistake has left out"""
+    return next(ast.unparse(x.test) for x, y in zip(ast.walk(good), ast.walk(bad)) if isinstance(x, ast.If) and ast.dump(x.test) != ast.dump(y.test))
+
+
 def attack(pair, most=12, statements=True):
     warnings.simplefilter("ignore")
     count, passed = collections.Counter(), []
@@ -195,7 +200,8 @@ def attack(pair, most=12, statements=True):
                 if judge(*((one, bad) if side else (bad, two)), taken, methods, rebound):
                     if what == "statements" and check_flow.apart(runs, bad) is None:
                         count["changes of statements that make no difference"] += 1
-                    elif not fine and far(bad, one if side else two) < far(one, two):
+                    elif not fine and (far(bad, one if side else two) < far(one, two) or (
+                            what == "its test left out" and own_test(good, bad) not in ast.unparse(one if side else two))):
                         count["mistakes that take back what was refused"] += 1
                     else:
                         count["passed", what] += 1
