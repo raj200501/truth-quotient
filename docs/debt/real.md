@@ -60,7 +60,7 @@ At first Rattle left one right rewrite unproved, `modified` in web.py, as it got
 ## Changes that people made
 
 *29 Dec 2026.* 23 pairs of releases that follow each other, of ten packages (nltk 3.5 to 3.8.1, Jinja2 2.11.3 to 3.1.4, Werkzeug 0.16.1 to 2.3.8, and so on). Which of the changes
-between them kept what a function does? Of 5,154 functions that changed, most did so on purpose. We read them with `--against`:
+between them kept what a function does? 5,154 functions changed. We sorted them with the comparison that `--against` uses, and ran `--against` itself, with its proofs, on the 34 below:
 
 | | Functions |
 |---|---|
