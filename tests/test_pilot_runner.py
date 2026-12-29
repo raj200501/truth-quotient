@@ -392,6 +392,49 @@ def test_the_summary_counts_reach_and_counterexamples_without_verdicts_that_impo
 # three others failed for lack of space.
 
 
+def test_two_pilot_runs_are_compared_by_file_and_name_on_status_tier_and_verdict(tmp_path):
+    compare = load_runner(os.path.join(os.path.dirname(RUNNER), "compare_pilots.py"))
+
+    def function(path, qualname, status, tier=None, examples=300):
+        return {"path": path, "qualname": qualname, "status": status, "tier": tier, "counts": {"examples": examples},
+                "excluded": {}, "monitored": True,
+                "coverage": {"<cc:old>/m.py": {"reached": 1, "changed": 1}, "<cc:new>/m.py": {"reached": 1, "changed": 1}}}
+
+    a = {1: {"id": 1, "functions": [function("a/x.py", "main", "counterexample", "A"), function("b/y.py", "main", "unknown")]},
+         2: {"id": 2, "functions": [function("m.py", "f", "counterexample", "A")]},
+         3: {"id": 3, "functions": [function("m.py", "g", "no_difference", examples=250)]}}
+    b = {1: {"id": 1, "functions": [function("a/x.py", "main", "counterexample", "A"),
+                                    function("b/y.py", "main", "counterexample", "B")]},
+         2: {"id": 2, "functions": [function("m.py", "f", "counterexample", "B")]},
+         3: {"id": 3, "functions": [function("m.py", "g", "no_difference", examples=150)]}}
+    result = compare.compare(a, b)
+    # Same name in two files: each matched by its own file, so the unknown that became a counterexample shows.
+    # A tier that changed shows; so does a "no difference" that kept its status but fell below KC1's inputs.
+    transitions = {(tuple(t["a"]), tuple(t["b"])): t["functions"] for t in result["function_transitions"]}
+    assert transitions == {(("unknown", None, None), ("counterexample", "B", "counterexample")): 1,
+                           (("counterexample", "A", "counterexample"), ("counterexample", "B", "counterexample")): 1,
+                           (("no_difference", None, "no_difference"), ("no_difference", None, None)): 1}, transitions
+    assert result["reach"] == {"verdict in both": 2, "lost": 1} and result["lost"] == [3] and result["gained"] == [], result
+    assert all("qualname" not in entry for entry in result["functions_changed"])   # no names unless asked
+    assert {entry["qualname"] for entry in compare.compare(a, b, names=True)["functions_changed"]} == {"main", "f", "g"}
+    # A name twice in one file is matched by its order there, not overwritten.
+    twice = {9: {"id": 9, "functions": [function("m.py", "h", "unknown"), function("m.py", "h", "unknown")]}}
+    again = {9: {"id": 9, "functions": [function("m.py", "h", "unknown"), function("m.py", "h", "counterexample", "A")]}}
+    assert len(compare.compare(twice, again)["functions_changed"]) == 1
+    # Runs over different pull requests are refused unless only the common ones are asked for.
+    with pytest.raises(ValueError, match="different pull requests"):
+        compare.compare(a, {1: b[1]})
+    common = compare.compare(a, {1: b[1]}, only_common=True)
+    assert common["pull_requests"] == 1 and common["left_out"] == {"only_in_a": 2, "only_in_b": 0}, common
+    # The command reads JSON lines, a resumed run's later record winning.
+    for name, run in (("a.jsonl", a), ("b.jsonl", b)):
+        with open(tmp_path / name, "w") as handle:
+            handle.write("".join(json.dumps(r) + "\n" for r in [{"id": 2, "functions": []}, *run.values()]))
+    out = tmp_path / "comparison.json"
+    assert compare.main([str(tmp_path / "a.jsonl"), str(tmp_path / "b.jsonl"), "--out", str(out)]) == json.loads(out.read_text())
+    assert json.loads(out.read_text())["lost"] == [3]
+
+
 def hand_wheel(folder, name, version, requires=(), body=None):
     """A pure-Python wheel built by hand, with its Requires-Dist lines (no network, no build backend)."""
     dist = name.replace("-", "_")
