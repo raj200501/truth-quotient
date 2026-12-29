@@ -142,6 +142,8 @@ def main():
                             wrong.append((path, "mistake not seen", ast.unparse(e), ast.unparse(bad)))
     for k, n in sorted(count.items(), key=str):
         print(f"{n:,} {k if isinstance(k, str) else ': '.join(k)}")
+    if not count:
+        sys.exit("nothing checked: no such expressions in " + (", ".join(sys.argv[1:]) or "no folder at all"))
     print(f"{len(wrong)} wrong")
     for w in wrong[:10]:
         print(*w, sep="\n   ")

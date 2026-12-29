@@ -147,6 +147,45 @@ class Modern(ast.NodeTransformer):
         return self.visit(function)
 
 
+class Unhinted(ast.NodeTransformer):
+    """`x: T = v` as `x = v`.  Python doesn't work out the hints of a function's own variables; in a class it does."""
+
+    def visit_ClassDef(self, node):
+        return node
+
+    def visit_AnnAssign(self, node):
+        return ast.Assign([node.target], node.value) if node.value else ast.AnnAssign(node.target, ast.Constant(None), None, node.simple)
+
+
+def returned_directly(f):
+    """`x = v; return x` as `return v`, where nothing else can see x between the two: no function inside, no `finally` that has it,
+    and nothing that lists the variables.  And x must be as local as before to the rest: either nothing else reads it, or it is
+    still set elsewhere."""
+    inside = [n for n in ast.walk(f) if n is not f]
+    if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+           or (isinstance(n, ast.Name) and n.id in ("locals", "vars", "eval", "exec", "dir")) for n in inside):
+        return f
+    kept = {n for x in inside if isinstance(x, (ast.Global, ast.Nonlocal)) for n in x.names}
+    for x in inside:
+        if isinstance(x, (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            kept |= {n.id for n in ast.walk(x) if isinstance(n, ast.Name)}
+        if isinstance(x, (ast.Try, ast.TryStar)):
+            kept |= {n.id for s in x.finalbody for n in ast.walk(s) if isinstance(n, ast.Name)}
+    for part in [f, *inside]:
+        for field in ("body", "orelse", "finalbody"):
+            block = getattr(part, field, None)
+            if not isinstance(block, list) or len(block) < 2:
+                continue
+            first, last = block[-2:]
+            if not (isinstance(first, ast.Assign) and len(first.targets) == 1 and isinstance(first.targets[0], ast.Name)
+                    and isinstance(last, ast.Return) and isinstance(last.value, ast.Name) and last.value.id == first.targets[0].id not in kept):
+                continue
+            others = [n for n in ast.walk(f) if isinstance(n, ast.Name) and n.id == last.value.id and n not in (first.targets[0], last.value)]
+            if not others or any(isinstance(n.ctx, ast.Store) for n in others) or last.value.id in {a.arg for a in ast.walk(f) if isinstance(a, ast.arg)}:
+                block[-2:] = [ast.Return(first.value)]
+    return f
+
+
 def method_of(tree, node):
     """(class, first parameter) if a function is a method, right in a class at the top of the file, that keeps its first parameter."""
     first = [*node.args.posonlyargs, *node.args.args][:1]
@@ -168,6 +207,7 @@ def alike(old, new, rebound, methods):
         for n in ast.walk(f):
             if isinstance(n, ast.Constant):
                 n.kind = None   # u"x" is "x"
+    old, new = (returned_directly(Unhinted().visit(f)) for f in (old, new))
     has = [{ast.dump(n) for n in ast.walk(f) if isinstance(n, ast.expr)} for f in (old, new)]
     out, assumed = [], []
     for f, other, method in zip((old, new), reversed(has), methods):

@@ -140,3 +140,17 @@ Ruff calls these unsafe, and rightly so. We skimmed one of each kind of refusal,
 
 `tq debt` refused both. The packages' own tests notice neither, nor anything else that Ruff changed: over all eleven packages, with the unsafe fixes too, no outcome differs, apart from one that
 fails in the original as well now and then.
+
+### This repository
+
+The same fixes on this repository and three small ones, 411 changed functions: 87 proved, 248 not proved, 76 not covered. Most of the refusals are `[*a, b]` for `a + [b]`, which differ if a isn't a list.
+
+Some of Ruff's unsafe fixes break our study code, which compares columns of a pandas table. In [Study D](../../research/studies/D_deployed_agents/analyze.py):
+
+    (df.any_test_src_passed == True) & (df.last_test_src_failed != True)
+    df.any_test_src_passed & (not df.last_test_src_failed)      # Ruff: a ValueError, whatever is in the table
+
+`df.last_test_src_failed == True` became `df.last_test_src_failed`, which leaves a missing value missing instead of False. `tq debt` refused these. We applied none of the fixes here.
+
+Going through the refusals gave two more spellings: `x = v; return x` for `return v`, and other hints on a function's own variables. That took the proved ones from 60 to 87. To check the first, we applied it wherever
+it fits in the 11 packages, 136 functions: the outcomes of their own tests stayed the same. Those packages have no such hints, so for these there are only our unit tests.

@@ -684,3 +684,29 @@ def test_a_value_that_is_not_only_true_or_false(tmp_path):
     [r] = cli.against(str(tmp_path / "a.py"), str(tmp_path / "b.py"), None, checker, lambda r: None)
     assert r["why"] == "some reason. Changed: if s == True: became if s:; if s == True and h(x): became if s and h(x):"
     assert not passes(old.split("    for")[0], new.split("    for")[0])
+
+
+@pytest.mark.parametrize("old, new", [
+    ("x = g(a); return x", "return g(a)"),
+    ("x: list[int] = g(a); h(x)", "x: List[int] = g(a); h(x)"),
+    ("x = 1\n        if a:\n            x = x + 1; return x\n        return x", "x = 1\n        if a:\n            return x + 1\n        return x"),
+    ("a = g(a); return a", "return g(a)"),
+])
+def test_a_name_only_to_return_it_and_hints_of_variables(old, new):
+    assert modernized(method(old), method(new)) == (True, [])
+
+
+@pytest.mark.parametrize("old, new", [
+    ("x = g(a); return y", "return g(a)"),
+    ("global x; x = g(a); return x", "return g(a)"),
+    ("try:\n            x = g(a); return x\n        finally:\n            h(x)", "try:\n            return g(a)\n        finally:\n            h(x)"),
+    ("x = lambda: x; return x", "return lambda: x"),   # x is itself, or something at the top of the file
+    ("def x(): return x\n        x = g(x); return x", "def x(): return x\n        return g(x)"),
+    ("if a: return x\n        x = g(a); return x", "if a: return x\n        return g(a)"),   # an error, or the x of the file
+    ("x = g(a); return x", "x = g(a); return locals()"),
+    ("x = g(locals()); y = 1; return y", "x = g(locals()); return 1"),
+    ("class E:\n            x: h() = 1", "class E:\n            x = 1"),   # that one runs
+    ("a.b: int = g()", "a.c: int = g()"),
+])
+def test_what_only_looks_like_it_is_not(old, new):
+    assert not modernized(method(old), method(new))[0]
