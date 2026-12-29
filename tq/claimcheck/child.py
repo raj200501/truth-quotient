@@ -2545,6 +2545,7 @@ class Search:
     def run(self):
         started = time.monotonic()
         problems = self.setup()
+        self.load_seconds = round(time.monotonic() - started, 3)   # loading both versions' modules (bookkeeping only)
         result = {"load": {tag: {"failed": w.failures[:20], "stripped_decorators": w.stripped[:20], "stubbed": sorted(set(w.stubbed))[:30]}
                            for tag, w in (("old", self.old), ("new", self.new))}}
         load = self.load_difference()
@@ -2727,6 +2728,7 @@ class Search:
         return self.finish(result, started)
 
     def finish(self, result, started):
+        result["load_seconds"] = getattr(self, "load_seconds", None)
         if runtime.PACKAGES["installed"]:
             # At the end, not after loading: a function may import a package only when it is called.
             worlds = [w for w in (getattr(self, "old", None), getattr(self, "new", None)) if w is not None]

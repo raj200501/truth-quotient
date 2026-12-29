@@ -135,6 +135,8 @@ def test_with_stand_ins_only_nothing_is_claimed(fixture_pr):
     for kept in (record, result):
         assert sorted(kept["load_average"]) == ["end", "start"], kept
         assert all(len(value) == 3 and min(value) >= 0 for value in kept["load_average"].values()), kept
+    # And the time of the function's sandboxed job and of loading its modules (bookkeeping only).
+    assert 0 < result["load_seconds"] <= result["job_seconds"] <= result["seconds"], result
 
 
 def test_two_pull_requests_run_at_a_time_unless_told_otherwise():

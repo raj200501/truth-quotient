@@ -109,7 +109,9 @@ records could not name the engine's commit (the runner does not run from a git c
 (tq/claimcheck and this script) differ from it, untracked files included, unless given --unversioned, which
 made_with then records.  Every record names the engine commit, Python and Hypothesis it was made with, and how many pull requests ran at once (made_with.workers);
 every record and every function's result keep the machine's load averages at their start and end (load_average),
-since how many inputs a function's seconds compare depends on them.  A pull request that a crash of the runner cut
+since how many inputs a function's seconds compare depends on them.  Every function's result also keeps the time its
+search's sandboxed process took (job_seconds) and the part of it spent loading the modules (load_seconds), null
+when there was none (engine.check_change).  A pull request that a crash of the runner cut
 short is not recorded, so running again takes it up again.  summarize.py turns the records into the
 funnel and the pilot's reach rule (KC1).
 
@@ -812,14 +814,16 @@ def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu", loc
             if change["status"] not in ("modified", "renamed", "affected") or key not in chosen:
                 continue
             if time.monotonic() - started > PR_SECONDS:
-                results.append({"path": path, "qualname": change["qualname"], "status": "unknown", "reason": "PR time budget spent"})
+                results.append({"path": path, "qualname": change["qualname"], "status": "unknown", "reason": "PR time budget spent",
+                                "job_seconds": None, "load_seconds": None})
                 continue
             function_load = loadavg()
             try:
                 result = engine.check_change(old_tree, new_tree, path, change, budget=BUDGET, sources=sources, claim=row["title"],
                                              **packages)
             except Exception:
-                result = {"path": path, "qualname": change["qualname"], "status": "error", "reason": traceback.format_exc()[-800:]}
+                result = {"path": path, "qualname": change["qualname"], "status": "error", "reason": traceback.format_exc()[-800:],
+                          "job_seconds": None, "load_seconds": None}
             result["load_average"] = {"start": function_load, "end": loadavg()}
             repro = result.pop("repro", None)
             load = result.pop("load", None) or {}
