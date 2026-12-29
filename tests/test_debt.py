@@ -691,6 +691,7 @@ def test_a_value_that_is_not_only_true_or_false(tmp_path):
     ("x: list[int] = g(a); h(x)", "x: List[int] = g(a); h(x)"),
     ("x = 1\n        if a:\n            x = x + 1; return x\n        return x", "x = 1\n        if a:\n            return x + 1\n        return x"),
     ("a = g(a); return a", "return g(a)"),
+    ("if a:\n            return b\n        else:\n            b = g(b)\n        return b", "if a:\n            return b\n        b = g(b)\n        return b"),
 ])
 def test_a_name_only_to_return_it_and_hints_of_variables(old, new):
     assert modernized(method(old), method(new)) == (True, [])
@@ -710,3 +711,51 @@ def test_a_name_only_to_return_it_and_hints_of_variables(old, new):
 ])
 def test_what_only_looks_like_it_is_not(old, new):
     assert not modernized(method(old), method(new))[0]
+
+
+@pytest.mark.parametrize("old, new, assumed", [
+    ("return a + [b]", "return [*a, b]", ["a is a plain list"]),
+    ("return a[:1] + (b, 1)", "return (*a[:1], b, 1)", ["a[:1] is a plain tuple"]),
+    ("return [1] + a + b", "return [1, *a, *b]", ["a is a plain list", "b is a plain list"]),
+    ("return a + b + [1]", "return [*a + b, 1]", ["a + b is a plain list"]),
+    ("return list(a) + [g(b)]", "return [*list(a), g(b)]", []),
+    ("return [x for x in a] + [1]", "return [*[x for x in a], 1]", []),
+    ("return a + [a.pop()]", "return [*a, a.pop()]", ["a is a plain list", "working out [a.pop()] doesn't change a"]),
+    ("return a + (b.pop(),)", "return (*a, b.pop())", ["a is a plain tuple"]),
+])
+def test_a_sum_of_lists_written_as_one(old, new, assumed):
+    assert modernized(method(old), method(new)) == (True, assumed)
+
+
+@pytest.mark.parametrize("old, new", [
+    ("return a + [b]", "return [b, *a]"),
+    ("return a + [b]", "return [a, b]"),
+    ("return a + [b]", "return (*a, b)"),
+    ("return a + (b,)", "return [*a, b]"),
+    ("return [1] + (2,)", "return [1, 2]"),   # an error
+    ("return a - [b]", "return [*a, b]"),
+    ("return a + (b + [1])", "return [*b, 1, *a]"),
+])
+def test_a_sum_of_lists_that_is_another(old, new):
+    assert not modernized(method(old), method(new))[0]
+
+
+def test_list_may_be_a_name_of_ones_own():
+    same, assumed = modernized(method("return list(a) + [1]"), method("return [*list(a), 1]"), {"list"})
+    assert (same, assumed) == (True, []) or "list(a) is a plain list" in assumed
+
+
+@pytest.mark.parametrize("old, new, same", [
+    ("try:\n            g(a)\n        except KeyError:\n            pass", "with contextlib.suppress(KeyError):\n            g(a)", True),
+    ("try:\n            g(a)\n        except (KeyError, OSError):\n            pass", "with suppress(KeyError, OSError):\n            g(a)", True),
+    ("try:\n            g(a)\n        except:\n            pass", "with contextlib.suppress(BaseException):\n            g(a)", True),
+    ("try:\n            g(a)\n        except:\n            pass", "with contextlib.suppress(Exception):\n            g(a)", False),
+    ("try:\n            g(a)\n        except KeyError:\n            pass", "with contextlib.suppress(OSError):\n            g(a)", False),
+    ("try:\n            g(a)\n        except KeyError:\n            h(a)", "with contextlib.suppress(KeyError):\n            g(a)", False),
+    ("try:\n            g(a)\n        except KeyError:\n            pass", "with contextlib.suppress(KeyError):\n            g(a); h(a)", False),
+    ("try:\n            g(a)\n        except KeyError:\n            pass\n        else:\n            h(a)", "with contextlib.suppress(KeyError):\n            g(a); h(a)", False),
+    ("try:\n            g(a)\n        except KeyError:\n            pass", "with contextlib.suppress(KeyError), b:\n            g(a)", False),
+])
+def test_suppress(old, new, same):
+    got, assumed = modernized(method(old), method(new))
+    assert got == same and (not same or len(assumed) == 2)

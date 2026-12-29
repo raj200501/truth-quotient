@@ -107,8 +107,8 @@ Many of the refusals were edits like `super(C, self)` to `super()`, `"{}".format
 Of the 1,434 now proved, 101 assume nothing, 962 only that nothing reads the docstring or type hints, and 371 have a condition to look at under `assumes`, such as
 "format() and str() give the same for x".
 
-These spellings are matched in Python, before the proof, so we checked that part on its own ([`check_modern.py`](check_modern.py)): 6,422 such expressions of the packages here and of
-Python's library. 5,683 could be run in both spellings, with stand-ins that note what happens, and gave the same. Of 23,171 planted mistakes, 89 make no difference and the others are all seen.
+These spellings are matched in Python, before the proof, so we checked that part on its own ([`check_modern.py`](check_modern.py)): 7,756 such expressions of the packages here and of
+Python's library. 6,804 could be run in both spellings, with stand-ins that note what happens, and gave the same. Of 46,775 planted mistakes, 96 make no difference and the others are all seen.
 The first run found an error of ours: `set([7, 8, 47])` and `{7, 8, 47}` are equal, but can give their members in another order. That is now a condition.
 `"%s" % x` is left alone, as it does something else if x is a tuple.
 
@@ -118,8 +118,8 @@ The first run found an error of ours: `set([7, 8, 47])` and `{7, 8, 47}` are equ
 
 | Ruff's fixes | Functions | Proved | of these, with a condition | Not proved | Not covered |
 |---|---|---|---|---|---|
-| those it calls safe | 2,981 | 2,570 | 781 | 358 | 53 |
-| and the unsafe ones | 5,798 | 2,949 | 1,297 | 2,364 | 485 |
+| those it calls safe | 2,981 | 2,571 | 783 | 357 | 53 |
+| and the unsafe ones | 5,798 | 3,218 | 1,457 | 2,190 | 390 |
 
 We went through the refusals among the safe fixes, one of each kind. Most are right, such as `assertEquals` to `assertEqual`. One is not:
 
@@ -143,7 +143,7 @@ fails in the original as well now and then.
 
 ### This repository
 
-The same fixes on this repository and three small ones, 411 changed functions: 87 proved, 248 not proved, 76 not covered. Most of the refusals are `[*a, b]` for `a + [b]`, which differ if a isn't a list.
+The same fixes on this repository and three small ones, 411 changed functions: 190 proved, 98 of them with a condition, 151 not proved, 70 not covered.
 
 Some of Ruff's unsafe fixes break our study code, which compares columns of a pandas table. In [Study D](../../research/studies/D_deployed_agents/analyze.py):
 
@@ -152,5 +152,13 @@ Some of Ruff's unsafe fixes break our study code, which compares columns of a pa
 
 `df.last_test_src_failed == True` became `df.last_test_src_failed`, which leaves a missing value missing instead of False. `tq debt` refused these. We applied none of the fixes here.
 
-Going through the refusals gave two more spellings: `x = v; return x` for `return v`, and other hints on a function's own variables. That took the proved ones from 60 to 87. To check the first, we applied it wherever
+Going through the refusals gave four more spellings. The first two are `x = v; return x` for `return v`, and other hints on a function's own variables. To check the first, we applied it wherever
 it fits in the 11 packages, 136 functions: the outcomes of their own tests stayed the same. Those packages have no such hints, so for these there are only our unit tests.
+
+The other two are `[*a, b]` for `a + [b]`, and `with contextlib.suppress(E): ..` for `try: .. except E: pass`. With all four the proved ones went from 60 to 190. Both have conditions. For lists, a must be a plain list, and working out b must not change it:
+
+    a = [1, 2]
+    a + [a.pop()]      # [1, 2]
+    [*a, a.pop()]      # [1, 2, 2]
+
+`suppress` also takes E out of an ExceptionGroup, which `except E` doesn't. That one is matched as a statement, so `check_modern.py` doesn't go over it; it has unit tests, and the packages' own tests saw no difference after Ruff's edits of this kind.

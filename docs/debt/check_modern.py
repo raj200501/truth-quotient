@@ -24,42 +24,62 @@ log = []
 
 class Thing:
     def __init__(self, path):
-        self.path = path
+        self._path = path
 
     def __getattr__(self, name):
         if name.startswith("__"):
             raise AttributeError(name)
-        log.append(("attribute", self.path, name))
-        return Thing(f"{self.path}.{name}")
+        log.append(("attribute", self._path, name))
+        return Thing(f"{self._path}.{name}")
+
+    def __getstate__(self):   # else it is that of every object
+        return Thing(f"{self._path}.__getstate__()")
 
     def __call__(self, *a, **k):
-        if (self.path.endswith(".get") and a[1:] == (None,)) or (self.path == "open" and a[1:] in (("r",), ("rt",))):
+        if (self._path.endswith(".get") and a[1:] == (None,)) or (self._path == "open" and a[1:] in (("r",), ("rt",))):
             a = a[:1]   # what dict.get and open do without it
-        log.append(("call", self.path, repr(a), repr(k)))
-        return Thing(f"{self.path}({a!r},{k!r})")
+        log.append(("call", self._path, repr(a), repr(k)))
+        return Thing(f"{self._path}({a!r},{k!r})")
 
     def __getitem__(self, i):
-        log.append(("item", self.path, repr(i)))
-        return Thing(f"{self.path}[{i!r}]")
+        log.append(("item", self._path, repr(i)))
+        return Thing(f"{self._path}[{i!r}]")
+
+    def __add__(self, other):   # as the list or tuple that it is assumed to be
+        return type(other)(self) + other if isinstance(other, (list, tuple)) else Sum(self, other) if isinstance(other, Thing) else NotImplemented
+
+    def __radd__(self, other):
+        return other + type(other)(self) if isinstance(other, (list, tuple)) else NotImplemented
 
     def __iter__(self):
-        return iter([Thing(f"first of {self.path}"), Thing(f"second of {self.path}")])
+        return iter([Thing(f"first of {self._path}"), Thing(f"second of {self._path}")])
 
     def __repr__(self):
-        return f"<{self.path}>"
+        return f"<{self._path}>"
 
     def __str__(self):
-        log.append(("text", self.path))
-        return f"str {self.path}"
+        log.append(("text", self._path))
+        return f"str {self._path}"
 
     def __format__(self, spec):
-        log.append(("text", self.path))
-        return f"str {self.path}" + (f" as {spec}" if spec else "")
+        log.append(("text", self._path))
+        return f"str {self._path}" + (f" as {spec}" if spec else "")
+
+
+class Sum(Thing):
+    """Two stand-ins added up"""
+
+    def __init__(self, one, two):
+        super().__init__(f"{one._path} + {two._path}")
+        self._both = one, two
+
+    def __iter__(self):
+        return (x for part in self._both for x in part)
 
 
 class Names(dict):
     def __missing__(self, name):
-        if name in ("set", "dict", "list", "IOError", "EnvironmentError", "OSError", "str", "repr"):
+        if name in ("set", "dict", "list", "tuple", "sorted", "IOError", "EnvironmentError", "OSError", "str", "repr"):
             return getattr(builtins, name)
         log.append(("name", name))
         return Thing(name)
@@ -101,6 +121,11 @@ def mistakes(e):
         new = copy.deepcopy(e)
         new.keys[0] = ast.Constant(new.keys[0].value + "_")
         yield new
+    elif isinstance(e, (ast.List, ast.Tuple)):
+        for i in range(len(e.elts)):
+            for elts in (e.elts[:i] + e.elts[i + 1:], e.elts[:i] + e.elts[i:i + 2][::-1] + e.elts[i + 2:]):
+                if elts and list(map(ast.dump, elts)) != list(map(ast.dump, e.elts)):
+                    yield type(e)(copy.deepcopy(elts), ast.Load())
     elif isinstance(e, ast.Set) and len(e.elts) > 1:
         new = copy.deepcopy(e)
         new.elts.pop()
@@ -124,7 +149,7 @@ def main():
                         continue
                     seen.add(hash(ast.dump(e)))
                     func = getattr(e, "func", None)
-                    kind = type(e).__name__ + " " + (func.id if isinstance(func, ast.Name) else func.attr if func else "%")
+                    kind = type(e).__name__ + " " + (func.id if isinstance(func, ast.Name) else func.attr if func else type(e.op).__name__)
                     one, two = run(e), run(same[0])
                     if one is None and two is None:
                         count[kind, "could not be run"] += 1
@@ -134,6 +159,8 @@ def main():
                     count[kind, "the same" + (", in the same order" if ordered else "")] += 1
                     if not good:
                         wrong.append((path, ast.unparse(e), one, two))
+                    if one is None:
+                        continue
                     for bad in mistakes(same[0]):
                         count["mistakes planted"] += 1
                         if run(bad) and run(bad)[0] == one[0]:

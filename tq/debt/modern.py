@@ -83,6 +83,44 @@ def from_percent(e):
     return join([*parts, text[at:]]), [QUIET] * (len(e.right.elts) > 1) + [f"format() and str() give the same for {x}" for x in plain]
 
 
+def pieces_of(e):
+    """a + [b] + c as [a, [b], c]: what is added up, down to the lists or tuples written out.  Without any of those, e as it is."""
+    if isinstance(e, ast.BinOp) and isinstance(e.op, ast.Add):
+        both = pieces_of(e.left) + pieces_of(e.right)
+        if any(isinstance(x, (ast.List, ast.Tuple)) for x in both):
+            return both
+    return [e]
+
+
+def does_nothing(e):
+    """To work it out changes no list."""
+    return all(isinstance(n, (ast.Constant, ast.Name, ast.List, ast.Tuple, ast.Starred, ast.expr_context)) for n in ast.walk(e))
+
+
+def from_sum(e, rebound):
+    """a + [b] as [*a, b], a + (b,) as (*a, b), or None"""
+    parts = pieces_of(e)
+    kinds = {type(x) for x in parts if isinstance(x, (ast.List, ast.Tuple))}
+    if len(parts) < 2 or len(kinds) != 1:
+        return None
+    [kind] = kinds
+    word, makers = ("list", {"list", "sorted"}) if kind is ast.List else ("tuple", {"tuple"})
+    values, assumed = [], []
+    for i, x in enumerate(parts):
+        if isinstance(x, kind):
+            values += x.elts
+            continue
+        values.append(ast.Starred(x, ast.Load()))
+        if (kind is ast.List and isinstance(x, ast.ListComp)) or (
+                isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id in makers and not rebound & {x.func.id, "*"}):
+            continue   # surely a new one
+        assumed.append(f"{ast.unparse(x)} is a plain {word}")
+        later = [p for p in parts[i + 1:] if not does_nothing(p)]
+        if later and kind is ast.List:   # stack + [stack.pop()]: here pop comes before the copy, in [*stack, stack.pop()] after it
+            assumed.append(f"working out {', '.join(map(ast.unparse, later))} doesn't change {ast.unparse(x)}")
+    return kind(values, ast.Load()), assumed
+
+
 class Modern(ast.NodeTransformer):
     """`leave`: dumps of expressions to leave as they are, as both versions have them.  `method`: (class, first parameter) or None."""
 
@@ -93,6 +131,8 @@ class Modern(ast.NodeTransformer):
         """(the common spelling, what that assumes) of an expression, or None"""
         if isinstance(e, ast.BinOp) and isinstance(e.op, ast.Mod) and isinstance(e.left, ast.Constant) and isinstance(e.left.value, str):
             return from_percent(e)
+        if isinstance(e, ast.BinOp) and isinstance(e.op, ast.Add):
+            return from_sum(e, self.rebound)
         if isinstance(e, ast.Name) and e.id in SAME_ERRORS and isinstance(e.ctx, ast.Load) and not self.rebound & {e.id, "OSError", "*"}:
             return ast.Name("OSError", ast.Load()), []
         if not isinstance(e, ast.Call):
@@ -134,13 +174,30 @@ class Modern(ast.NodeTransformer):
         self.inner += inner
         e = self.generic_visit(e)
         self.inner -= inner
+        if isinstance(e, ast.With):
+            return self.suppressed(e)
         if isinstance(e, ast.ClassDef) and [ast.dump(b) for b in e.bases] == ["Name(id='object', ctx=Load())"] and not self.rebound & {"object", "*"}:
             e.bases = []
+        if isinstance(e, ast.ExceptHandler) and e.type is None and not self.rebound & {"BaseException", "*"}:
+            e.type = ast.Name("BaseException", ast.Load())
         if isinstance(e, ast.ExceptHandler) and isinstance(e.type, ast.Tuple):
             names = {ast.dump(x): x for x in e.type.elts}
             if len(names) < len(e.type.elts) and "Name(id='OSError', ctx=Load())" in names:
                 e.type = list(names.values())[0] if len(names) == 1 else ast.Tuple(list(names.values()), ast.Load())
         return e
+
+    def suppressed(self, w):
+        """`with contextlib.suppress(E): ..` as `try: .. except E: pass`"""
+        call = w.items[0].context_expr
+        if len(w.items) > 1 or w.items[0].optional_vars or not isinstance(call, ast.Call) or call.keywords or not call.args \
+                or any(isinstance(a, ast.Starred) for a in call.args) or ast.unparse(call.func) not in ("contextlib.suppress", "suppress"):
+            return w
+        given = call.args[0] if len(call.args) == 1 else ast.Tuple(call.args, ast.Load())
+        for a in (f"{ast.unparse(call.func)} is that of Python's library",
+                  f"{ast.unparse(given)}: these are exceptions, and what is raised is no ExceptionGroup, of which suppress() takes out a part"):
+            if a not in self.assumed:
+                self.assumed.append(a)
+        return ast.Try(w.body, [ast.ExceptHandler(given, None, [ast.Pass()])], [], [])
 
     def run(self, function):
         self.top = function
@@ -157,9 +214,9 @@ class Unhinted(ast.NodeTransformer):
         return ast.Assign([node.target], node.value) if node.value else ast.AnnAssign(node.target, ast.Constant(None), None, node.simple)
 
 
-def returned_directly(f):
+def returned_directly(f, leave=()):
     """`x = v; return x` as `return v`, where nothing else can see x between the two: no function inside, no `finally` that has it,
-    and nothing that lists the variables.  And x must be as local as before to the rest: either nothing else reads it, or it is
+    and nothing that lists the variables.  `leave`: dumps of statements `x = v` that the other version has too.  And x must be as local as before to the rest: either nothing else reads it, or it is
     still set elsewhere."""
     inside = [n for n in ast.walk(f) if n is not f]
     if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
@@ -178,7 +235,8 @@ def returned_directly(f):
                 continue
             first, last = block[-2:]
             if not (isinstance(first, ast.Assign) and len(first.targets) == 1 and isinstance(first.targets[0], ast.Name)
-                    and isinstance(last, ast.Return) and isinstance(last.value, ast.Name) and last.value.id == first.targets[0].id not in kept):
+                    and isinstance(last, ast.Return) and isinstance(last.value, ast.Name) and last.value.id == first.targets[0].id not in kept) \
+                    or ast.dump(first) in leave:
                 continue
             others = [n for n in ast.walk(f) if isinstance(n, ast.Name) and n.id == last.value.id and n not in (first.targets[0], last.value)]
             if not others or any(isinstance(n.ctx, ast.Store) for n in others) or last.value.id in {a.arg for a in ast.walk(f) if isinstance(a, ast.arg)}:
@@ -207,7 +265,9 @@ def alike(old, new, rebound, methods):
         for n in ast.walk(f):
             if isinstance(n, ast.Constant):
                 n.kind = None   # u"x" is "x"
-    old, new = (returned_directly(Unhinted().visit(f)) for f in (old, new))
+    old, new = (Unhinted().visit(f) for f in (old, new))
+    sets = [{ast.dump(n) for n in ast.walk(f) if isinstance(n, ast.Assign)} for f in (old, new)]
+    old, new = (returned_directly(f, other) for f, other in zip((old, new), reversed(sets)))
     has = [{ast.dump(n) for n in ast.walk(f) if isinstance(n, ast.expr)} for f in (old, new)]
     out, assumed = [], []
     for f, other, method in zip((old, new), reversed(has), methods):
