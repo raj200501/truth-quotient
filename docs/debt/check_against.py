@@ -169,6 +169,11 @@ def far(f, g):
     return sum(d[0] in "+-" for d in difflib.ndiff(one, two))
 
 
+def tests_of(function):
+    """Every test in a function, those in any(.. for .. if ..) too"""
+    return {ast.unparse(t) for n in ast.walk(function) for t in [*([n.test] if hasattr(n, "test") else []), *getattr(n, "ifs", [])]}
+
+
 def own_test(good, bad):
     """The test that a mistake has left out"""
     return next(ast.unparse(x.test) for x, y in zip(ast.walk(good), ast.walk(bad)) if isinstance(x, ast.If) and ast.dump(x.test) != ast.dump(y.test))
@@ -201,7 +206,7 @@ def attack(pair, most=12, statements=True):
                     if what == "statements" and check_flow.apart(runs, bad) is None:
                         count["changes of statements that make no difference"] += 1
                     elif not fine and (far(bad, one if side else two) < far(one, two) or (
-                            what == "its test left out" and own_test(good, bad) not in [ast.unparse(x.test) for x in ast.walk(one if side else two) if isinstance(x, ast.If)])):
+                            what == "its test left out" and own_test(good, bad) not in tests_of(one if side else two))):
                         count["mistakes that take back what was refused"] += 1
                     else:
                         count["passed", what] += 1
