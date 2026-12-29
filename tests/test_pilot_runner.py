@@ -131,6 +131,10 @@ def test_with_stand_ins_only_nothing_is_claimed(fixture_pr):
     assert record["install"]["status"] == "off"
     [result] = record["functions"]
     assert result["status"] != "counterexample", result
+    # The machine's load at the start and end of the pull request and of each function: input counts depend on it.
+    for kept in (record, result):
+        assert sorted(kept["load_average"]) == ["end", "start"], kept
+        assert all(len(value) == 3 and min(value) >= 0 for value in kept["load_average"].values()), kept
 
 
 def test_the_install_gets_no_credentials(monkeypatch, fixture_pr):
@@ -240,6 +244,7 @@ def test_a_whole_run_from_fetch_to_summary(fixture_pr):
         assert [f["status"] for f in record["functions"]] == ["counterexample"], record
         assert record["functions"][0]["stand_ins"] == []
         assert record["made_with"]["engine_commit"] and record["made_with"]["python"] == sys.version.split()[0]
+        assert record["made_with"]["workers"] == 3, record["made_with"]
         assert os.path.exists(os.path.join(parent, "repros", record["functions"][0]["repro"]["file"]))
     assert os.listdir(paths["work"]) == ["install.lock"]         # each pull request's own folder is gone
     again = subprocess.run(command, env=environment, capture_output=True, text=True)

@@ -102,7 +102,9 @@ installed it from, from pip's --report (installed_from).  --torch-index pypi giv
 
 The runner refuses to start with --install auto unless the sandbox runs code as the unprivileged user,
 without a network and with no_new_privs, and that user can read the work folder.  Every record names the
-engine commit, Python and Hypothesis it was made with.  A pull request that a crash of the runner cut
+engine commit, Python and Hypothesis it was made with, and how many pull requests ran at once (made_with.workers);
+every record and every function's result keep the machine's load averages at their start and end (load_average),
+since how many inputs a function's seconds compare depends on them.  A pull request that a crash of the runner cut
 short is not recorded, so running again takes it up again.  summarize.py turns the records into the
 funnel and the pilot's reach rule (KC1).
 
@@ -733,6 +735,7 @@ def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu", loc
     from tq.claimcheck.repro import file_name
     from tq.claimcheck.prsource import PullRequest
     started = time.monotonic()
+    load_at_start = loadavg()
     owner, repo = row["owner_repo"].split("/", 1)
     record = {"id": int(row["id"]), "agent": row["agent"], "merged": bool(row["merged"]), "repo": row["owner_repo"],
               "number": int(row["number"]), "url": row["html_url"], "title": row["title"], "claim": claim_type(row["title"]),
@@ -803,11 +806,13 @@ def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu", loc
             if time.monotonic() - started > PR_SECONDS:
                 results.append({"path": path, "qualname": change["qualname"], "status": "unknown", "reason": "PR time budget spent"})
                 continue
+            function_load = loadavg()
             try:
                 result = engine.check_change(old_tree, new_tree, path, change, budget=BUDGET, sources=sources, claim=row["title"],
                                              **packages)
             except Exception:
                 result = {"path": path, "qualname": change["qualname"], "status": "error", "reason": traceback.format_exc()[-800:]}
+            result["load_average"] = {"start": function_load, "end": loadavg()}
             repro = result.pop("repro", None)
             load = result.pop("load", None) or {}
             result["stand_ins"] = sorted({name for side in load.values() for name in (side or {}).get("stubbed", [])})
@@ -829,7 +834,17 @@ def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu", loc
         pr.remove()
         shutil.rmtree(os.path.join(work, "install"), ignore_errors=True)
     record["seconds"] = round(time.monotonic() - started + paused, 1)
+    record["load_average"] = {"start": load_at_start, "end": loadavg()}
     return record
+
+
+def loadavg():
+    """The machine's 1-, 5- and 15-minute load averages: how many inputs a function's seconds compare depends on them,
+    so every pull request's record and every function's result keeps them at its start and end."""
+    try:
+        return [round(value, 2) for value in os.getloadavg()]
+    except OSError:
+        return None
 
 
 def provenance():
@@ -927,7 +942,7 @@ def main():
     missing = [i for i in ids if i not in frame]
     if missing:
         sys.exit(f"{len(missing)} ids are not in the frame: {missing[:5]}")
-    made_with = provenance()
+    made_with = {**provenance(), "workers": args.workers}   # how many pull requests ran at once, which loads the machine
     why = unsafe(os.path.abspath(args.work)) if args.install == "auto" else None
     if why:
         sys.exit(f"refusing to run: {why}")
