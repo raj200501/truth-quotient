@@ -277,7 +277,10 @@ flowchart LR
    iterated in another order. The repro script asks for
    the same stack, starts at the same depth and watches lines the same way. The search uses a fixed seed,
    so a change gets the same sequence of inputs on every run; how far down it the time budget reaches
-   depends on the machine.
+   depends on the machine. So does the call shown for a counterexample: once an input differs, it is
+   made smaller within the same time budget, and where that stops depends on how fast the machine is,
+   so two runs on a loaded machine can show different calls (and repro scripts) for the same
+   counterexample.
 6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
    and whether `except` clauses that caught it still do (a base class it lost; one the code itself
    defines counts at tier B, since an alias the new version keeps would still catch it); changes to

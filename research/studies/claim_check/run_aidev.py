@@ -10,7 +10,10 @@ and renamed functions first (a fixed hash picks them when there are more), then
 10 per file, the rest counted as uncovered) in file and name order.  A PR has
 PR_SECONDS from the start of its fetch; functions not reached by then are
 recorded as unknown.  Repro scripts are written to repros/<id>/ next to the output, under
-the file name their Run line gives.  Re-running resumes.
+the file name their Run line gives.  Re-running resumes.  The checker's inputs come in a fixed order, but how far
+down it a function's 10 seconds reach, how many inputs it compares, and where the shrinking of a counterexample
+stops (so the call shown and its repro script) depend on the machine's load: two runs of the same pull request can
+show a different call for the same counterexample.
 
 Dependencies (PLAN.md, Procedure, "Dependencies"; --install auto, the default).  The runner first makes
 one bare virtual environment for the checker (Hypothesis at the version the published validations ran
