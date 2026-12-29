@@ -68,6 +68,14 @@ machine is not set up for them all, and 43 files are skipped, such as those for 
 The same tests can also mean that nothing looked. So we ran them once more, noting which of the changed functions ran: 655 of the 806. Of the other 151, 28 are in `importlib`, whose core Python has built in and doesn't
 read from the file, and 14 in the interactive prompt. For these there is only the proof.
 
+## Django
+
+*29 Dec 2026.* Django 4.2.16, 871 files and 151,569 lines without its tests. `tq debt --write` changed 505 functions in 203 files, each proved, in 2 minutes: 1,792 lines out, 1,347 in. Nearly all, 456, have an `else` or `elif` after
+a branch that has already left; if you like those, `--skip "else after"` leaves them alone.
+
+Django's own 16,338 tests, with SQLite on Python 3.12, had the same outcome before and after. 1,375 are skipped and 5 fail in both. 368 of the 505 functions ran in them. Most of the others are for maps
+(`contrib/gis`), or for PostgreSQL, MySQL and Oracle, which we didn't set up.
+
 ## Changes that people made
 
 *29 Dec 2026.* 24 pairs of releases that follow each other, of ten packages (nltk 3.5 to 3.9.1, Jinja2 2.11.3 to 3.1.4, Werkzeug 0.16.1 to 2.3.8, and so on). Which of the changes
