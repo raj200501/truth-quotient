@@ -16,7 +16,7 @@ python -m tq debt old/ --against new/             # the same for two folders, su
 ```
 
 `--against` sets a changed docstring or type hint aside, and then lists it under `assumes`. When it can't prove a rewrite, it says where the two versions part.
-It reads modern spellings as the old ones: `super()`, f-strings for `.format(..)` and for `%` with a tuple, `{..}` for `set([..])` and `dict(..)`, `OSError` for `IOError`, `open(f)` for `open(f, "r")`, `return v` for `x = v; return x`, `[*a, b]` for `a + [b]`, `contextlib.suppress(E)` for `except E: pass`. Where that has a condition,
+It reads modern spellings as the old ones: `super()`, f-strings for `.format(..)` and for `%` with a tuple, `{..}` for `set([..])` and `dict(..)`, `OSError` for `IOError`, `open(f)` for `open(f, "r")`, `return v` for `x = v; return x`, `[*a, b]` for `a + [b]`, `contextlib.suppress(E)` for `except E: pass`, `return any(..)` and `return all(..)` for the loops that they stand for, `yield from`. Where that has a condition,
 `assumes` gives it: read those lines, as the proof doesn't cover them.
 Of 2,981 functions that Ruff's safe fixes changed it proved 2,571, and one that it refused was a fix that is wrong ([more](debt/real.md#changes-that-ruff-made)).
 Between releases of ten packages it proved 34 functions that people had rearranged ([the numbers](debt/real.md#changes-that-people-made)).

@@ -244,6 +244,78 @@ def returned_directly(f, leave=()):
     return f
 
 
+SCOPE = ("locals", "vars", "eval", "exec", "dir", "super", "__class__")
+
+
+def names_in(nodes):
+    return {n.id for x in nodes for n in ast.walk(x) if isinstance(n, ast.Name)}
+
+
+def written_out(f, rebound, leave):
+    """`return any(..)`, `return all(..)` and `return bool(..)` as the loops and ifs that they stand for, `for x in y: yield x` as
+    `yield from y`, and what that assumes.  `leave`: dumps of statements that the other version has too."""
+    assumed = []
+    outside = {n for x in ast.walk(f) if isinstance(x, (ast.Global, ast.Nonlocal)) for n in x.names}
+    everything = [n.id for n in ast.walk(f) if isinstance(n, ast.Name)] + [a.arg for a in ast.walk(f) if isinstance(a, ast.arg)]
+    said = lambda value: ast.Return(ast.Constant(value))   # noqa: E731
+
+    def only_here(names, part):
+        """No other place in the function has these names, so whether they are its variables makes no difference there."""
+        here = [n.id for n in ast.walk(part) if isinstance(n, ast.Name)] + [a.arg for a in ast.walk(part) if isinstance(a, ast.arg)]
+        return not names & outside and all(everything.count(n) == here.count(n) for n in names)
+
+    def loop(s):
+        call = s.value if isinstance(s, ast.Return) else None
+        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and len(call.args) == 1 and not call.keywords) \
+                or call.func.id not in ("any", "all", "bool") or rebound & {call.func.id, "*"} or isinstance(call.args[0], ast.Starred):
+            return None
+        e, kind = call.args[0], call.func.id
+        if kind == "bool":
+            return [ast.If(e, [said(True)], []), said(False)]
+        if not isinstance(e, ast.GeneratorExp) or names_in([e]) & set(SCOPE) \
+                or any(isinstance(n, (ast.Await, ast.Yield, ast.YieldFrom, ast.NamedExpr, ast.Lambda, ast.comprehension)) and getattr(n, "is_async", 1)
+                       for n in ast.walk(e)):
+            return None
+        targets = names_in(g.target for g in e.generators)
+        # a name that is both given by the loop and read by what it goes over is two variables here, and one in a loop
+        if not only_here(targets, s) or targets & names_in(g.iter for g in e.generators[:1]):
+            return None
+        body = [ast.If(e.elt, [said(True)], []) if kind == "any" else ast.If(ast.UnaryOp(ast.Not(), e.elt), [said(False)], [])]
+        for g in reversed(e.generators):
+            for test in reversed(g.ifs):
+                body = [ast.If(test, body, [])]
+            body = [ast.For(g.target, g.iter, body, [])]
+        if any(isinstance(n, (ast.Call, ast.Attribute, ast.Subscript, ast.BinOp, ast.Compare)) for n in ast.walk(e.elt)) or len(e.generators) > 1 or e.generators[0].ifs:
+            assumed.append(f"no StopIteration comes out of {ast.unparse(e)}, as that is a RuntimeError in it")
+        return [*body, said(kind == "all")]
+
+    def passed_on(s):
+        if not (isinstance(s, ast.For) and not s.orelse and len(s.body) == 1 and isinstance(s.body[0], ast.Expr) and isinstance(s.body[0].value, ast.Yield)
+                and isinstance(s.target, ast.Name) and isinstance(s.body[0].value.value, ast.Name) and s.body[0].value.value.id == s.target.id):
+            return None
+        if not only_here({s.target.id}, s) or s.target.id in names_in([s.iter]):
+            return None
+        assumed.append(f"{f.name}() is only gone over: nobody uses send(), throw() or close() on what it gives, as `yield from {ast.unparse(s.iter)}` passes them on")
+        return [ast.Expr(ast.YieldFrom(s.iter))]
+
+    def go(part):
+        for field in ("body", "orelse", "finalbody"):
+            block = getattr(part, field, None)
+            if isinstance(block, list):
+                out = []
+                for s in block:
+                    out += (ast.dump(s) not in leave and (loop(s) or passed_on(s))) or [s]
+                    if not isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        go(s)
+                setattr(part, field, out)
+        for h in getattr(part, "handlers", []) + getattr(part, "cases", []):
+            go(h)
+
+    if not isinstance(f, ast.AsyncFunctionDef):
+        go(f)
+    return assumed
+
+
 def method_of(tree, node):
     """(class, first parameter) if a function is a method, right in a class at the top of the file, that keeps its first parameter."""
     first = [*node.args.posonlyargs, *node.args.args][:1]
@@ -268,8 +340,10 @@ def alike(old, new, rebound, methods):
     old, new = (Unhinted().visit(f) for f in (old, new))
     sets = [{ast.dump(n) for n in ast.walk(f) if isinstance(n, ast.Assign)} for f in (old, new)]
     old, new = (returned_directly(f, other) for f, other in zip((old, new), reversed(sets)))
+    sets = [{ast.dump(n) for n in ast.walk(f) if isinstance(n, (ast.Return, ast.For))} for f in (old, new)]
+    first = [a for f, other in zip((old, new), reversed(sets)) for a in written_out(f, set(rebound), other)]
     has = [{ast.dump(n) for n in ast.walk(f) if isinstance(n, ast.expr)} for f in (old, new)]
-    out, assumed = [], []
+    out, assumed = [], list(dict.fromkeys(first))
     for f, other, method in zip((old, new), reversed(has), methods):
         modern = Modern(other, set(rebound), method)
         out.append(ast.fix_missing_locations(modern.run(f)))

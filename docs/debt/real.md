@@ -123,6 +123,9 @@ Python's library. 6,804 could be run in both spellings, with stand-ins that note
 The first run found an error of ours: `set([7, 8, 47])` and `{7, 8, 47}` are equal, but can give their members in another order. That is now a condition.
 `"%s" % x` is left alone, as it does something else if x is a tuple.
 
+Some of these work on whole statements, which that check doesn't go over. So we also rewrote [Python's own library](#pythons-standard-library) with every rule wherever it fits: 955 functions got another spelling, 54 return
+directly, and in 37 `any`, `all`, `bool` or a loop that yields changed. All of the 42,206 tests that Python has for it had the same outcome as before. The conditions were not looked at, so that also says that they hold there, as far as the tests see.
+
 ## Changes that Ruff made
 
 *29 Dec 2026.* Ruff 0.16.9 rewrote the 12 older packages, tests included, with its rules SIM, RET, UP, PIE, C4, RUF and a few of PL and E, for Python 3.11. Then `--against` judged the functions that changed:
@@ -130,7 +133,7 @@ The first run found an error of ours: `set([7, 8, 47])` and `{7, 8, 47}` are equ
 | Ruff's fixes | Functions | Proved | of these, with a condition | Not proved | Not covered |
 |---|---|---|---|---|---|
 | those it calls safe | 2,981 | 2,571 | 783 | 357 | 53 |
-| and the unsafe ones | 5,798 | 3,218 | 1,457 | 2,190 | 390 |
+| and the unsafe ones | 5,798 | 3,282 | 1,516 | 2,176 | 340 |
 
 We went through the refusals among the safe fixes, one of each kind. Most are right, such as `assertEquals` to `assertEqual`. One is not:
 
@@ -154,7 +157,7 @@ fails in the original as well now and then.
 
 ### This repository
 
-The same fixes on this repository and three small ones, 411 changed functions: 190 proved, 98 of them with a condition, 151 not proved, 70 not covered.
+The same fixes on this repository and three small ones, 411 changed functions: 191 proved, 99 of them with a condition, 151 not proved, 69 not covered.
 
 Some of Ruff's unsafe fixes break our study code, which compares columns of a pandas table. In [Study D](../../research/studies/D_deployed_agents/analyze.py):
 
@@ -173,3 +176,6 @@ The other two are `[*a, b]` for `a + [b]`, and `with contextlib.suppress(E): ..`
     [*a, a.pop()]      # [1, 2, 2]
 
 `suppress` also takes E out of an ExceptionGroup, which `except E` doesn't. That one is matched as a statement, so `check_modern.py` doesn't go over it; it has unit tests, and the packages' own tests saw no difference after Ruff's edits of this kind.
+
+Three more came later: `return any(..)` or `return all(..)` for a loop that returns True or False, `return bool(c)` for an `if` that does, and `yield from y` for `for x in y: yield x`. The first has a condition if something is called in it, as a
+StopIteration can't leave `any(..)` unchanged. The last assumes that the function's callers only go over what it gives.

@@ -742,8 +742,9 @@ def test_a_sum_of_lists_that_is_another(old, new):
 
 
 def test_list_may_be_a_name_of_ones_own():
-    same, assumed = modernized(method("return list(a) + [1]"), method("return [*list(a), 1]"), {"list"})
-    assert (same, assumed) == (True, []) or "list(a) is a plain list" in assumed
+    old, new, top = "return list(a) + [1]", "return [*list(a), 1]", "def list(x): return x\n"
+    assert modernized(method(old), method(new)) == (True, [])
+    assert modernized(method(old, top), method(new, top)) == (True, ["list(a) is a plain list"])
 
 
 @pytest.mark.parametrize("old, new, same", [
@@ -777,3 +778,48 @@ def test_folders_without_a_file_in_common(tmp_path):
         path.rename(path.with_name("z" + path.name))
     with pytest.raises(RuntimeError, match="no Python file has the same path in .*2.0$"):
         cli.folders_against(old, new, None, Trusting(), lambda r: None)
+
+
+STOPS = 1   # with the condition that no StopIteration comes out
+
+
+@pytest.mark.parametrize("old, new, assumed", [
+    ("for x in a:\n            if g(x):\n                return True\n        return False", "return any(g(x) for x in a)", STOPS),
+    ("for x in a:\n            if not g(x):\n                return False\n        return True", "return all(g(x) for x in a)", STOPS),
+    ("for x in a:\n            if x:\n                return True\n        return False", "return any(x for x in a)", 0),
+    ("for x in a:\n            for y in x:\n                if y:\n                    return True\n        return False", "return any(y for x in a for y in x)", STOPS),
+    ("for x in a:\n            if x:\n                if g(x):\n                    return True\n        return False", "return any(g(x) for x in a if x)", STOPS),
+    ("if g(a):\n            return True\n        return False", "return bool(g(a))", 0),
+    ("if a:\n            return True\n        else:\n            return False", "return bool(a)", 0),
+    ("for x in g(a):\n            yield x", "yield from g(a)", 1),
+    ("if b:\n            for x in a:\n                yield x\n        h(b)", "if b:\n            yield from a\n        h(b)", 1),
+])
+def test_loops_that_have_a_name(old, new, assumed):
+    same, given = modernized(method(old), method(new))
+    assert same and len(given) == assumed
+
+
+@pytest.mark.parametrize("old, new", [
+    ("for x in a:\n            if g(x):\n                return True\n        return False", "return all(g(x) for x in a)"),
+    ("for x in a:\n            if g(x):\n                return True\n        return False", "return any(g(y) for x in a)"),
+    ("for x in a:\n            if g(x):\n                return True\n        return False", "return any([g(x) for x in a])"),   # goes over all of them
+    ("for x in a:\n            if g(x):\n                return True\n        return None", "return any(g(x) for x in a)"),
+    ("for x in a:\n            if g(x):\n                return x\n        return False", "return any(g(x) for x in a)"),
+    ("h(x)\n        for x in a:\n            if g(x):\n                return True\n        return False", "h(x)\n        return any(g(x) for x in a)"),   # x: an error, or that of the file
+    ("for a in a:\n            if a:\n                return True\n        return False", "return any(x for x in a)"),
+    ("global x\n        for x in a:\n            if g(x):\n                return True\n        return False", "global x\n        return any(g(x) for x in a)"),
+    ("for x in a:\n            if super().g(x):\n                return True\n        return False", "return any(super().g(x) for x in a)"),   # an error in Python
+    ("if g(a):\n            return True\n        return False", "return g(a)"),
+    ("if g(a):\n            return True\n        return False", "return bool(g(a), b)"),
+    ("for x in a:\n            yield x\n        h(x)", "yield from a\n        h(x)"),
+    ("for x in a:\n            yield x\n        else:\n            h(a)", "yield from a"),
+    ("for x in a:\n            yield g(x)", "yield from a"),
+])
+def test_loops_that_are_another(old, new):
+    assert not modernized(method(old), method(new))[0]
+
+
+def test_any_of_ones_own():
+    old, new, top = "if g(a):\n            return True\n        return False", "return bool(g(a))", "def bool(x): return x\n"
+    assert modernized(method(old), method(new))[0]
+    assert not modernized(method(old, top), method(new, top))[0]
