@@ -6,6 +6,7 @@ given; the code under test sees stdout and stderr pointed at /dev/null.
 import ast
 import collections
 import copy
+import datetime
 import decimal
 import functools
 import importlib._bootstrap
@@ -1612,6 +1613,256 @@ def declared(value, spec, out, depth=0):
             declared(item, spec.get("of"), out, depth + 1)
 
 
+# -- where the kinds of a counterexample's input come from ---------------------------------------------------
+#
+# Tier A needs every argument's kind to come from what the code declares (engine.grade): a type hint the checker
+# could use, a default value, a literal the code compares the parameter with, or an isinstance check that names
+# the kind.  input_kinds says, for each argument of a counterexample's input (and each argument the instance it
+# calls a method of was built with) whose kind does not, where its kind came from instead.
+
+LIST_LIKE = (list, tuple, collections.deque)
+
+
+def value_kind(value):
+    """A value's kind in words: "None", "a list", "an int", "a Config" (an instance built of a class of the code)."""
+    if value is None:
+        return "None"
+    if isinstance(value, types.SimpleNamespace):
+        return "an object built from how the code uses it"
+    if isinstance(value, Construct):
+        name = value.qualname.split(".")[-1]
+    elif isinstance(value, OneShot):
+        return "an iterator"
+    elif isinstance(value, EnumPick):
+        name = value.qualname.split(".")[-1] + " member"
+    else:
+        name = type(value).__name__
+    return f"an {name}" if name[:1].lower() in "aeiou" else f"a {name}"
+
+
+def leaf_fits(value, t):
+    """Whether a value is of a simple kind of spec (see undeclared_part); True for the kinds this does not know."""
+    if t == "none":
+        return value is None
+    if t == "bool":
+        return isinstance(value, bool)
+    if t == "int":
+        return isinstance(value, int)
+    if t == "float":   # an int is a valid argument where a float is hinted
+        return isinstance(value, (int, float))
+    if t == "str":
+        return isinstance(value, str)
+    if t == "bytes":
+        return isinstance(value, (bytes, bytearray))
+    if t == "date":
+        return isinstance(value, datetime.date)
+    if t == "datetime":
+        return isinstance(value, datetime.datetime)
+    if t == "decimal":
+        return isinstance(value, decimal.Decimal)
+    if t == "path":
+        return isinstance(value, pathlib.PurePath)
+    if t == "rng":
+        return isinstance(value, runtime.Seeded)
+    return True
+
+
+def undeclared_part(value, spec, depth=0):
+    """Why a value is not of a kind its spec declares, or None if it is: ("unusable", hint) for a part of a type hint
+    the checker could not use (see infer.unbuilt); ("signature", hint) for a stand-in function passed for a Callable
+    whose signature it was not checked against; ("object", None) for an object built from how the code uses a
+    parameter (a types.SimpleNamespace, which only usage gives, see infer.usage_spec); ("argument", note) for an
+    argument of an instance's constructor whose kind is not declared (see argument_note); ("mismatch", None) for a
+    value the spec does not allow (None for a hint that is not Optional).  A union is declared when one of its
+    members is; parts a spec leaves open (any, scalar) allow anything."""
+    if depth > 6 or not isinstance(spec, dict) or value is OMIT:
+        return None
+    if isinstance(value, types.SimpleNamespace):
+        return ("object", None)
+    if spec.get("unusable"):
+        return ("unusable", spec["unusable"])
+    t = spec.get("t", "any")
+    if t == "union":
+        reasons = [undeclared_part(value, member, depth + 1) for member in spec.get("of", [])]
+        if not reasons or any(r is None for r in reasons):
+            return None
+        return next((r for r in reasons if r[0] != "mismatch"), reasons[0])
+    if t in ("any", "scalar"):
+        return None
+    if t == "literal":
+        allowed = any(type(value) is type(v) and value == v for v in spec.get("values", []))
+        return None if allowed else ("mismatch", None)
+    if t == "list":
+        items = value.items if isinstance(value, OneShot) else value
+        if not isinstance(items, LIST_LIKE):
+            return ("mismatch", None)
+        return next((r for r in (undeclared_part(v, spec.get("of"), depth + 1) for v in list(items)[:100]) if r), None)
+    if t in ("set", "frozenset"):
+        if not isinstance(value, (set, frozenset)):
+            return ("mismatch", None)
+        return next((r for r in (undeclared_part(v, spec.get("of"), depth + 1) for v in list(value)[:100]) if r), None)
+    if t == "tuple":
+        if not isinstance(value, tuple):
+            return ("mismatch", None)
+        if spec.get("variadic"):
+            parts = [(v, spec.get("of")) for v in value[:100]]
+        else:
+            specs = spec.get("of") or []
+            if not isinstance(specs, list) or len(specs) != len(value):
+                return ("mismatch", None)
+            parts = list(zip(value, specs))
+        return next((r for r in (undeclared_part(v, s, depth + 1) for v, s in parts) if r), None)
+    if t == "dict":
+        if not isinstance(value, dict):
+            return ("mismatch", None)
+        fields = spec.get("fields")
+        for key, item in list(value.items())[:100]:
+            if fields is not None:
+                found = undeclared_part(item, fields[key], depth + 1) if key in fields else ("mismatch", None)
+            elif spec.get("abc") == "Counter":   # Counter[T] counts items of T (infer keeps T as "v"), in ints
+                found = undeclared_part(key, spec.get("v"), depth + 1) or (None if isinstance(item, int) else ("mismatch", None))
+            else:
+                found = undeclared_part(key, spec.get("k"), depth + 1) or undeclared_part(item, spec.get("v"), depth + 1)
+            if found:
+                return found
+        return None
+    if t == "class":
+        if not isinstance(value, Construct) or value.qualname != spec.get("qualname"):
+            return ("mismatch", None)
+        notes = construct_notes(value, spec, depth + 1)
+        return ("argument", notes[0]) if notes else None
+    if t == "enum":
+        return None if isinstance(value, EnumPick) and value.qualname == spec.get("qualname") else ("mismatch", None)
+    if t == "obj":
+        return ("object", None)
+    if t == "callable":
+        if not callable(value):
+            return ("mismatch", None)
+        return ("signature", spec["signature"]) if spec.get("signature") else None
+    return None if leaf_fits(value, t) else ("mismatch", None)
+
+
+def bound_arguments(call_input, params):
+    """(parameter, value) for each argument of an input, bound as Python binds a call: the positional arguments to
+    the positional parameters in order (the generated inputs pass the required ones by position, call-site inputs
+    may pass more), the keyword arguments by name.  Arguments left out (OMIT, the default is used) are skipped, and
+    so are any the parameters do not name (passed to *args or **kwargs)."""
+    params = [p for p in params or () if p.get("kind") not in ("var_pos", "var_kw")]
+    positional = [p for p in params if p.get("kind", "pos_or_kw") in ("pos", "pos_or_kw")]
+    out = [(p, v) for p, v in zip(positional, call_input.get("args") or ()) if v is not OMIT]
+    by_name = {p.get("name"): p for p in params}
+    out += [(by_name[k], v) for k, v in (call_input.get("kwargs") or {}).items() if k in by_name and v is not OMIT]
+    return out
+
+
+def argument_note(value, param, owner=None, call_site=False, depth=0):
+    """Where the kind of one argument's value comes from, when the code does not declare it: {"argument": name,
+    "from": "inferred" | "guessed" | "hint", "text": the caveat's words}, else None.  Declared: a value its type hint
+    allows (where the checker could use the hint), of the kind of its default, None where the default is None, a
+    kind the code compares the parameter with a literal of, or names in an isinstance check (and None where it
+    checks `is None`).  Else the words say what the kind came from: how the code uses the parameter, its name,
+    nothing at all (a guess), a constant taken from a call elsewhere in the code (call_site: the input is one, see
+    Search.explicit), an object built from how the code uses it, a hint the checker could not use, or a value its
+    hint does not allow.  owner: the class whose constructor takes the parameter, for an argument of an instance."""
+    if value is OMIT or depth > 6:
+        return None
+    name = param.get("name", "?")
+    label = f"`{name}`" if owner is None else f"`{name}` of `{owner}(...)`"
+    source = param.get("source", "none")
+    spec = param.get("spec") or {"t": "any"}
+    none_default = bool(param.get("none_default"))
+    hint = param.get("hint")
+    kind = value_kind(value)
+
+    def note(origin, text):
+        return {"argument": name if owner is None else f"{owner}.{name}", "from": origin, "text": text}
+
+    declared = source == "hint" or (source == "usage" and param.get("declared_by")) or (source == "default" and not none_default)
+    if declared:
+        if value is None and none_default:
+            return None   # the default
+        reason = undeclared_part(value, spec, depth)
+        if reason is None:
+            return None
+        why, detail = reason
+        if why == "argument":
+            return detail
+        if why == "object":
+            return note("inferred", f"{label} is an object built from how the code uses it ({value_text(value)}), not a kind "
+                                    "a type hint declares")
+        if why == "unusable":
+            return note("hint", f"{label} is {kind}, where its hint names `{detail}`, which the checker could not use")
+        if why == "signature":
+            return note("hint", f"{label} is a stand-in function ({value_text(value)}), not checked against the signature "
+                                f"its hint gives (`{detail}`)")
+        if source == "hint":
+            text = f"{label} is {kind}, which its hint `{hint}` does not allow" if hint else f"{label} is {kind}, which its hint does not allow"
+        elif source == "default":
+            text = f"{label} is {kind}, not of the kind of its default"
+        else:
+            how = "the code compares it with a literal of" if param.get("declared_by") == "comparison" else "its isinstance check names"
+            text = f"{label} is {kind}, not a kind {how}"
+        return note("hint", text + (", a constant taken from a call elsewhere in the code" if call_site else ""))
+    if value is None and (none_default or (source == "usage" and undeclared_part(None, spec, depth) is None)):
+        return None   # the default, or a value the code checks `is None` for
+    unused = f" (its hint `{hint}` could not be used)" if hint else ""
+    if call_site:
+        return note("inferred", f"{label} is {kind}, a constant taken from a call elsewhere in the code, not a kind the "
+                                f"function declares{unused}")
+    if isinstance(value, types.SimpleNamespace) or (source == "usage" and spec.get("t") == "obj"):
+        uses = "; ".join(param.get("inferred_from") or [])
+        return note("inferred", f"{label} is an object built from how the code uses it" + (f": {uses}" if uses else "") + unused)
+    if source == "usage":
+        uses = ", ".join(param.get("inferred_from") or ["how the code uses it"])
+        return note("inferred", f"{label} is {kind}, a kind inferred from {uses}{unused}")
+    if source == "name":
+        return note("inferred", f"{label} is {kind}, a kind inferred from its name{unused}")
+    if source == "default":   # a None default, and nothing else known
+        return note("guessed", f"{label} is {kind}, a guess: its default is None, and nothing else in the code says what "
+                               f"kind it takes{unused}")
+    return note("guessed", f"{label} is {kind}, a guess: nothing in the code says what kind it takes" +
+                (unused or " (no type hint, default or telling use)"))
+
+
+def value_text(value, limit=40):
+    """A short text of a value for the caveat: what repr gives, cut."""
+    try:
+        text = getattr(value, "__name__", None) if callable(value) and not isinstance(value, (Construct, types.SimpleNamespace)) else None
+        text = text or repr(value)
+    except Exception:
+        text = type(value).__name__
+    return text if len(text) <= limit else text[:limit - 3] + "..."
+
+
+def construct_notes(value, spec, depth=0):
+    """argument_note for each argument an instance was built with (a Construct of the class `spec` names)."""
+    owner = str(spec.get("qualname", "?")).split(".")[-1]
+    notes = []
+    for param, item in bound_arguments({"args": value.args, "kwargs": value.kwargs}, spec.get("params", [])):
+        found = argument_note(item, param, owner=owner, depth=depth + 1)
+        if found:
+            notes.append(found)
+    return notes
+
+
+def input_kinds(call_input, params=(), self_spec=None, call_site=False):
+    """The arguments of an input (and of the constructor call that built its instance) whose kind the code does not
+    declare, each with where its kind came from (see argument_note): engine.grade gives a counterexample on such an
+    input one caveat for all of them.  A call without arguments and a module load have nothing to infer."""
+    if not call_input:
+        return []
+    notes = [n for n in (argument_note(v, p, call_site=call_site) for p, v in bound_arguments(call_input, params)) if n]
+    instance = call_input.get("self")
+    if isinstance(instance, Construct) and isinstance(self_spec, dict) and self_spec.get("t") == "class":
+        notes += construct_notes(instance, self_spec)
+    out, seen = [], set()
+    for n in notes:
+        if n["text"] not in seen:
+            seen.add(n["text"])
+            out.append(n)
+    return out
+
+
 def input_notes(call_input, params=()):
     out = set()
     for part in (call_input.get("args", []), call_input.get("kwargs", {}), call_input.get("self")):
@@ -1946,6 +2197,65 @@ def unchecked_reason(kind):
     return f"left no outcome to compare ({kind})"
 
 
+class LoadTwin:
+    """The old version's own copy of module-level statements that only the new version's slice runs (the job's "twin",
+    see engine.load_twin), loaded once, when a load failure of the new version needs it.  Each version loads only its
+    own slice, so a statement both versions' programs run when they are imported (an import at the top of both files)
+    can run in the new version's slice alone, because only the new function needs what it binds; where it fails there
+    as its module loads (a settings file the sandbox does not have), and the old version's copy of it fails in the same
+    place with an error of the same type, both programs fail alike when imported: not a difference the change made.
+    The repro script asks the same question with the same code (repro.TEMPLATE)."""
+
+    def __init__(self, data, real_packages=()):
+        self.data = data or {}
+        self.lines = self.data.get("lines") or {}
+        self.real_packages = real_packages
+        self.world = None
+
+    def counterpart(self, failure):
+        """The old version's line of the statement that failed in the new version, or None when it has no copy."""
+        return self.lines.get(failure.get("module"), {}).get(str(failure.get("line")))
+
+    def load(self):
+        """Load the copy the way the old version's program loads it: its entry module first, which imports the rest in
+        the order its own statements do, then any module of the copy that is not loaded yet."""
+        data = self.data["world"]
+        self.world = World(data, "otwin", self.real_packages)
+        names = [data["entry"]["module"]] + sorted(self.lines)
+        for name in dict.fromkeys(names):
+            if name not in data["modules"] or name in self.world.modules:
+                continue
+            try:
+                with runtime.timeout(20.0):
+                    self.world.load(name)
+            except BaseException as error:
+                if isinstance(error, KeyboardInterrupt):
+                    raise
+
+    def shares(self, failure):
+        """Whether the old version's copy of the failed statement fails too, with an error of the same type."""
+        line = self.counterpart(failure)
+        if line is None or not failure.get("genuine"):
+            return False
+        if self.world is None:
+            self.load()
+        return any(f.get("genuine") and f["module"] == failure["module"] and f["line"] == line
+                   and f.get("type") == failure.get("type") for f in self.world.failures)
+
+
+def shared_load_reason(failures, entry):
+    """The reason given when every load failure of the new version is one the old version's program shares."""
+    first = failures[0]
+    message = first["error"].partition(": ")[2]
+    text = f"both versions fail when {first['module']} is loaded (line {first['line']}: {short(first['type'])}: {message[:160]})"
+    text += "".join(f", and when {f['module']} is loaded (line {f['line']}: {short(f['type'])})" for f in failures[1:4])
+    text += f", and {len(failures) - 4} more" if len(failures) > 4 else ""
+    many = len(failures) > 1
+    return (text + f": only the new version's slice ran the failing statement{'s' if many else ''}, but the old version's code "
+            f"runs {'them' if many else 'it'} too when {entry} is imported, so "
+            f"{'these failures are' if many else 'the failure is'} not a difference the change made")
+
+
 class Search:
     def __init__(self, job):
         self.job = job
@@ -2014,12 +2324,13 @@ class Search:
         """A statement of the new version that fails when its module is loaded where the old
         version's statements all load: importing the new code raises (a decorator misused, an
         enum.unique on aliased members, a class body that raises).  Failures the checker
-        causes (stand-ins for missing packages, names outside the slice) do not count."""
+        causes (stand-ins for missing packages, names outside the slice) do not count, nor do
+        failures the old version's own program shares (LoadTwin): when every failure is one of
+        those, {"shared": [...]} instead of a counterexample."""
         seen = {(f["module"], f.get("type")) for f in self.old.failures if f.get("genuine")}
         fresh = [f for f in self.new.failures if f.get("genuine") and (f["module"], f.get("type")) not in seen]
         if not fresh:
             return None
-        failure = fresh[0]
         again = World(self.job["new"], "nload", self.job.get("real_packages", []))
         try:
             with runtime.timeout(20.0):
@@ -2027,6 +2338,12 @@ class Search:
         except BaseException as error:
             if isinstance(error, KeyboardInterrupt):
                 raise
+        # The old version's copy loads after the stability check's copy, so that nothing its code does can change that
+        # check; and only when the first failure has a copy, as one without is a difference all the same.
+        twin = LoadTwin(self.job.get("twin"), self.job.get("real_packages", []))
+        failure = next((f for f in fresh if not twin.shares(f)), None)
+        if failure is None:
+            return {"shared": fresh}
         stable = any(f.get("genuine") and f.get("type") == failure.get("type") and f["line"] == failure["line"] for f in again.failures)
         message = failure["error"].partition(": ")[2]
         return {
@@ -2035,9 +2352,34 @@ class Search:
             "difference": "strong", "repeat": False, "load": True,
             "old": {"kind": "return", "value": "the module loads"},
             "new": {"kind": "raise", "error": failure["type"], "message": message[:200], "line": failure["line"]},
-            "stable": stable, "phase": "loading", "reached_missing_code": [], "input_notes": [],
+            "stable": stable, "phase": "loading", "reached_missing_code": [], "input_notes": [], "input_kinds": [],
             "input": {"args": [], "kwargs": {}, "self": None},
         }
+
+    def raised_here(self, outcome):
+        """Whether an outcome is an exception the changed function's own code raised on purpose (a raise statement in
+        its body, or in a function defined inside it, or its call of sys.exit), at the call or, for a returned
+        iterator, while it was read; not one a function it calls raised or Python's own operations:
+        engine.rejection_caveat grades a difference from such a check of the old version's as one from an input it
+        handled."""
+        where = (getattr(outcome, "raised_in", None) if outcome.kind == "raise" else
+                 getattr(outcome, "read_raised_in", None) if outcome.kind == "return" else None)
+        if not where:
+            return False
+        target = self.targets["old"]
+        path, qualname = where
+        return path == target["path"] and (qualname == target["qualname"]
+                                           or qualname.startswith(target["qualname"] + ".<locals>."))
+
+    def input_kinds(self, call_input, before=None, phase=None):
+        """input_kinds of a counterexample's input and of the call before it, if any (a call-site input's values are
+        constants taken from elsewhere in the code)."""
+        params, self_spec, call_site = self.job.get("params", []), self.job.get("self"), phase == "explicit"
+        notes = input_kinds(call_input, params, self_spec, call_site)
+        if before is not None:
+            seen = {n["text"] for n in notes}
+            notes += [n for n in input_kinds(before, params, self_spec, call_site) if n["text"] not in seen]
+        return notes[:6]
 
     def refused_while_loading(self):
         """What the sandbox refused while one version's modules were loaded but not the other's (a module
@@ -2548,6 +2890,11 @@ class Search:
         result = {"load": {tag: {"failed": w.failures[:20], "stripped_decorators": w.stripped[:20], "stubbed": sorted(set(w.stubbed))[:30]}
                            for tag, w in (("old", self.old), ("new", self.new))}}
         load = self.load_difference()
+        if load is not None and "shared" in load:
+            # Both versions' programs fail alike when they are imported (LoadTwin): unknown, as for other load failures.
+            reasons = [shared_load_reason(load["shared"], self.job["target_old"]["module"])] + problems
+            result.update(status="unknown", reason="; ".join(reasons), shared_load_failures=load["shared"][:5])
+            return self.finish(result, started)
         if load is not None:
             result["counterexample"] = load
             result["status"] = "counterexample" if load["stable"] else "unknown"
@@ -2636,50 +2983,9 @@ class Search:
         if note:
             result["note"] = note
         if hit is not None:
-            call_input, record = hit
-            name = self.targets["old"]["qualname"]
-            call_text = call_src(name, call_input, self.old, self.access())
-            if repeat:
-                call_text = repeat_call_src(name, call_input, self.old, record["new"].between, self.access() == "await")
-            before = record.get("before")
-            if before is not None:
-                call_text = f"{call_src(name, before, self.old, self.access())}; {call_text}  # the second call differs"
-            old_summary, new_summary = self.outcomes(record)
-            hang = ran_past_limit(record["old"], record["new"])
-            deep, reordered = self.depth_dependent(call_input, repeat, record, before) if stable and not hang else (False, False)
-            cancelled, cancel_unchecked = (self.cancel_dependent(call_input, repeat, record, before)
-                                           if stable and not hang else (False, None))
-            result["counterexample"] = {
-                "call": call_text,
-                "class": record["class"],
-                "difference": record["tier"],
-                "hang": hang,
-                "repeat": repeat,
-                "new_instance": bool(record.get("new_instance")),
-                "old": old_summary,
-                "new": new_summary,
-                "stable": stable,
-                "phase": phase,
-                "depth_dependent": deep,
-                "order_unstable": reordered,
-                "cancel_dependent": cancelled,
-                "cancel_unchecked": cancel_unchecked,
-                "reached_missing_code": record["reached"],
-                "soft_missed": soft_misses(record["old"], record["new"])[:3],
-                "cut_short": sorted({c for o in (record["old"], record["new"]) for c in getattr(o, "cut", ())})[:3],
-                "raised_in_package": sorted({o.package for o in (record["old"], record["new"]) if getattr(o, "package", None)}),
-                "refused_while_loading": self.refused_while_loading(),
-                "input_notes": sorted(set(input_notes(call_input, self.job.get("params", []))
-                                          + (input_notes(before, self.job.get("params", [])) if before is not None else []))),
-                "input": {"args": [to_src(a, self.old) for a in call_input["args"] if a is not OMIT],
-                          "kwargs": {k: to_src(v, self.old) for k, v in call_input["kwargs"].items() if v is not OMIT},
-                          "self": to_src(call_input["self"], self.old) if call_input.get("self") is not None else None},
-            }
-            if before is not None:
-                result["counterexample"]["before"] = {
-                    "args": [to_src(a, self.old) for a in before["args"] if a is not OMIT],
-                    "kwargs": {k: to_src(v, self.old) for k, v in before["kwargs"].items() if v is not OMIT},
-                    "self": to_src(before["self"], self.old) if before.get("self") is not None else None}
+            result["counterexample"] = self.counterexample(hit[0], hit[1], phase, repeat, stable)
+            if stable:
+                self.ordinary_input(result, hit, phase, repeat, started)
             result["status"] = "counterexample" if stable else "unknown"
             if not stable:
                 after = unconfirmed_notes.get("earlier", 0)
@@ -2725,6 +3031,192 @@ class Search:
                 if not self.coverage.enabled:
                     result["note"] = "line coverage unavailable on this Python; changed lines may not have run"
         return self.finish(result, started)
+
+    def counterexample(self, call_input, record, phase, repeat, stable):
+        """The counterexample a result reports for one input and its record (from the first fresh run, see settle):
+        the call as a reader would write it, both outcomes, and what the grade reads (see engine.grade)."""
+        name = self.targets["old"]["qualname"]
+        call_text = call_src(name, call_input, self.old, self.access())
+        if repeat:
+            call_text = repeat_call_src(name, call_input, self.old, record["new"].between, self.access() == "await")
+        before = record.get("before")
+        if before is not None:
+            call_text = f"{call_src(name, before, self.old, self.access())}; {call_text}  # the second call differs"
+        old_summary, new_summary = self.outcomes(record)
+        hang = ran_past_limit(record["old"], record["new"])
+        deep, reordered = self.depth_dependent(call_input, repeat, record, before) if stable and not hang else (False, False)
+        cancelled, cancel_unchecked = (self.cancel_dependent(call_input, repeat, record, before)
+                                       if stable and not hang else (False, None))
+        found = {
+            "call": call_text,
+            "class": record["class"],
+            "difference": record["tier"],
+            "hang": hang,
+            "repeat": repeat,
+            "new_instance": bool(record.get("new_instance")),
+            "old": old_summary,
+            "new": new_summary,
+            "stable": stable,
+            "phase": phase,
+            "depth_dependent": deep,
+            "order_unstable": reordered,
+            "cancel_dependent": cancelled,
+            "cancel_unchecked": cancel_unchecked,
+            "reached_missing_code": record["reached"],
+            "soft_missed": soft_misses(record["old"], record["new"])[:3],
+            "cut_short": sorted({c for o in (record["old"], record["new"]) for c in getattr(o, "cut", ())})[:3],
+            "raised_in_package": sorted({o.package for o in (record["old"], record["new"]) if getattr(o, "package", None)}),
+            "refused_while_loading": self.refused_while_loading(),
+            "input_notes": sorted(set(input_notes(call_input, self.job.get("params", []))
+                                      + (input_notes(before, self.job.get("params", [])) if before is not None else []))),
+            "input_kinds": self.input_kinds(call_input, before, phase),
+            "old_raised_here": self.raised_here(record["old"]),
+            "input": {"args": [to_src(a, self.old) for a in call_input["args"] if a is not OMIT],
+                      "kwargs": {k: to_src(v, self.old) for k, v in call_input["kwargs"].items() if v is not OMIT},
+                      "self": to_src(call_input["self"], self.old) if call_input.get("self") is not None else None},
+        }
+        if before is not None:
+            found["before"] = {
+                "args": [to_src(a, self.old) for a in before["args"] if a is not OMIT],
+                "kwargs": {k: to_src(v, self.old) for k, v in before["kwargs"].items() if v is not OMIT},
+                "self": to_src(before["self"], self.old) if before.get("self") is not None else None}
+        return found
+
+    # What a more ordinary input must share with the smallest one for the engine to show it (see ordinary_input): the
+    # difference's class and tier, and everything a caveat of the grade reads from the counterexample.
+    SAME_AS_SMALLEST = ("class", "difference", "hang", "repeat", "new_instance", "reached_missing_code", "soft_missed",
+                        "cut_short", "raised_in_package", "input_notes", "depth_dependent", "order_unstable",
+                        "cancel_dependent", "cancel_unchecked", "refused_while_loading", "input_kinds",
+                        "old_raised_here")
+
+    def ordinary_skip(self, counterexample, record, phase, started):
+        """Why ordinary_input does not look for a more ordinary input, or None."""
+        from . import ordinary
+        if phase == "explicit":
+            return "not tried: the input is one the code passes at a call site"
+        if counterexample.get("hang"):
+            return "not tried: the new version ran past the time limit"
+        if record.get("before") is not None:
+            return "not tried: the difference needs an earlier call"
+        if time.monotonic() - started > self.process_limit() - ordinary.RESERVE:
+            return "not tried: too little of the search process's time limit was left"
+        return None
+
+    def process_limit(self):
+        """The time limit of the search's process, in seconds (engine.check_change gives it the sandbox as
+        job["process_seconds"]): a process that runs past it is killed, and its result is lost."""
+        return float(self.job.get("process_seconds") or float(self.budget.get("seconds", 10)) * 3 + 40)
+
+    def ordinary_input(self, result, hit, phase, repeat, started):
+        """After a difference is confirmed on fresh copies: look for a more ordinary input that shows it (see
+        ordinary.py), so that a reader is not shown the emptiest input ('', {}, 0) where any input would do.  Each
+        argument in turn takes the substitutes ordinary.substitutes makes for it, then all of them together (each
+        argument's most ordinary kept substitute, and each argument's first, second and third), at most
+        ordinary.MAX_CANDIDATES inputs and ordinary.SECONDS seconds in all.  Each runs on fresh copies of both
+        versions and the control, as the search's inputs do (judge), and is kept when it gives the same tier and
+        exactly the same class of difference, looks at the same stand-ins and keeps the same edge notes.  The kept
+        inputs more ordinary than the smallest one (ordinary.score, ties broken by the order they were tried in, the
+        smallest input winning a tie) are confirmed in that order, at most ordinary.CONFIRM of them, on three fresh
+        copies (confirm), until one gives a counterexample that differs from the smallest one's in nothing the grade
+        reads (SAME_AS_SMALLEST): result["ordinary_candidate"].  The engine confirms it with a repro script and shows
+        it only if it then reproduces with the same tier, caveats and provenance (engine.show_ordinary).  What was
+        tried is in result["ordinary_input"]."""
+        from . import ordinary
+        call_input, record = hit
+        began = time.monotonic()
+        stats = {"tried": 0, "kept": 0}
+        result["ordinary_input"] = stats
+        smallest = result["counterexample"]
+        why = self.ordinary_skip(smallest, record, phase, started)
+        params = self.job.get("params", [])
+        every = ordinary.slots(call_input, params, self.job.get("self"))
+        slots = [s for s in every if not ordinary.ordinary(s[1])]
+        if why is None and not slots:
+            why = "not tried: the call has no arguments" if not every else "not tried: the input is already ordinary"
+        if why is not None:
+            stats["outcome"] = why
+            return
+        base, notes = ordinary.score(call_input), input_notes(call_input, params)
+        new_instance = bool(record.get("new_instance"))
+        wanted = (record["tier"], record["class"], record["reached"], soft_misses(record["old"], record["new"])[:3])
+        kept, done = [], {input_key(call_input): None}   # done: input key -> its kept entry, or None
+        slowest = [0.0]   # the longest one input took to judge: confirming one takes about five times as long
+
+        def attempt(changes, limit=ordinary.MAX_CANDIDATES):
+            """(score, order, input) when the input with these changes is kept, else None."""
+            candidate = ordinary.replace(call_input, changes)
+            key = input_key(candidate)
+            if key in done:
+                return done[key]
+            if stats["tried"] >= limit or time.monotonic() - began > ordinary.SECONDS:
+                return None
+            done[key] = None
+            if input_notes(candidate, params) != notes:
+                return None
+            stats["tried"] += 1
+            clock = time.monotonic()
+            old, new, tier, kind = judge(self.fresh("old"), self.fresh("new"), self.fresh("old"), self.targets, candidate,
+                                         self.timeout, fresh=self.fresh, repeat=repeat, new_instance=new_instance)
+            slowest[0] = max(slowest[0], time.monotonic() - clock)
+            got = (tier, kind, sorted(set(old.reached + new.reached))[:5], soft_misses(old, new)[:3])
+            if got != wanted or ran_past_limit(old, new):
+                return None
+            done[key] = entry = (ordinary.score(candidate), stats["tried"], candidate)
+            kept.append(entry)
+            return entry
+
+        best, options = {}, {}
+        for key, value, spec in slots:   # one argument at a time
+            options[key] = ordinary.substitutes(value, spec)
+            for substitute in options[key]:
+                entry = attempt({key: substitute}, ordinary.MAX_CANDIDATES - ordinary.TOGETHER)
+                if entry is not None and (key not in best or entry[:2] < best[key][:2]):
+                    best[key] = (entry[0], entry[1], substitute)
+                if entry is not None and ordinary.ordinary(substitute):   # (no later one for it can be more ordinary)
+                    break
+        combined = None
+        if len(best) >= 2:   # then all together: each argument's most ordinary kept substitute,
+            combined = attempt({key: found[2] for key, found in best.items()})
+        for k in range(3):   # and each argument's first, second and third substitute
+            changes = {key: subs[k] for key, subs in options.items() if len(subs) > k}
+            if len(changes) >= 2:
+                attempt(changes)
+        if len(best) >= 3 and combined is None:   # the best ones added one argument at a time, while they keep it
+            gathered = {}
+            for key, _, _ in slots:
+                if key in best:
+                    trial = dict(gathered)
+                    trial[key] = best[key][2]
+                    if attempt(trial) is not None:
+                        gathered = trial
+        stats["kept"] = len(kept)
+        better = sorted((entry for entry in kept if entry[0] < base), key=lambda entry: entry[:2])
+        if not stats["tried"]:
+            stats["outcome"] = "no more ordinary input of the same kinds to try"
+        elif not kept:
+            stats["outcome"] = "no other input tried showed the same difference"
+        elif not better:
+            stats["outcome"] = "no input tried that showed the same difference was more ordinary"
+        else:
+            stats["outcome"] = "no more ordinary input was confirmed on fresh copies"
+        deadline = started + self.process_limit() - ordinary.RESERVE / 3   # (what is left: finish and the result)
+        for score, _, candidate in better[:ordinary.CONFIRM]:
+            if time.monotonic() + 6 * slowest[0] > deadline:   # (three fresh runs, the depth and cancel checks)
+                stats["outcome"] = "no more ordinary input was confirmed: too little of the search process's time limit was left"
+                break
+            ok, runs = self.confirm(candidate, repeat=repeat, new_instance=new_instance)
+            old, new, tier, kind = runs[0]
+            if not ok or (tier, kind) != (record["tier"], record["class"]):
+                continue
+            found = self.counterexample(candidate, dict(record, tier=tier, **{"class": kind}, old=old, new=new,
+                                                        reached=sorted(set(old.reached + new.reached))[:5]),
+                                        phase, repeat, True)
+            if any(found.get(field) != smallest.get(field) for field in self.SAME_AS_SMALLEST):
+                continue
+            result["ordinary_candidate"] = found
+            stats.update(outcome="found", score={"smallest": list(base), "found": list(score)})
+            break
+        stats["seconds"] = round(time.monotonic() - began, 3)
 
     def finish(self, result, started):
         if runtime.PACKAGES["installed"]:

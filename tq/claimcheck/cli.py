@@ -116,7 +116,11 @@ def report(results, claim, out=None):
         if status == "counterexample":
             ce = r["counterexample"]
             print(f"\nDIFFERS   {name}  ({ce['class']}; evidence tier {r.get('tier', '?')})", file=out)
-            print(f"  call:  {ce['call']}", file=out)
+            if ce.get("minimal_input"):   # (see engine.show_ordinary)
+                print(f"  call:  {ce['call']}  (the most ordinary input found that shows this difference)", file=out)
+                print(f"  smallest input found: {ce['minimal_input']['call']}", file=out)
+            else:
+                print(f"  call:  {ce['call']}", file=out)
             print(f"  old:   {fmt_outcome(ce['old'])}", file=out)
             print(f"  new:   {fmt_outcome(ce['new'])}", file=out)
             for caveat in r.get("caveats") or []:
@@ -155,6 +159,8 @@ def report(results, claim, out=None):
         if status in ("counterexample", "no_difference", "unknown"):
             for note in r.get("notes") or []:
                 print(f"  note: {note}", file=out)
+    if differ:
+        print(f"\n{TIER_RULE}.", file=out)
     sample = sample_folder_text(results)
     if sample:
         print(f"\n{sample.replace('`', '')}", file=out)
@@ -202,7 +208,8 @@ def outcome_cell(outcome):
 
 def failing(r, fail_on="A"):
     """Whether a result contradicts the claim outright: a counterexample of a tier that fails the check
-    (tier A by default; tier B carries a caveat such as an edge-case input or a difference == does not see)."""
+    (tier A by default; tier B carries a caveat such as an input both versions reject, an argument whose kind the
+    code does not declare, an edge-case input or a difference == does not see)."""
     return r.get("status") == "counterexample" and r.get("tier", "B") in (("A",) if fail_on == "A" else ("A", "B"))
 
 
@@ -213,14 +220,33 @@ def difference_rows(rows):
         evidence = f"tier {r.get('tier', '?')}" + (f": {'; '.join(r['caveats'])}" if r.get("caveats") else "")
         if ce.get("slow"):
             evidence += f" (note: {ce['slow']})"
-        lines.append(f"| {code(r['path'] + '::' + r['qualname'])} | {code(ce['call'])} | {outcome_cell(ce['old'])} | "
+        call = code(ce["call"])
+        if ce.get("minimal_input"):   # (see engine.show_ordinary, and ORDINARY_NOTE)
+            call += f"<br>smallest: {code(ce['minimal_input']['call'])}"
+        lines.append(f"| {code(r['path'] + '::' + r['qualname'])} | {call} | {outcome_cell(ce['old'])} | "
                      f"{outcome_cell(ce['new'])} | {evidence.replace('|', '/')} |")
     return lines
 
 
+ORDINARY_NOTE = ("Where a call has a smallest input under it, the call shown is the most ordinary input found that shows the "
+                 "same difference, and the smallest is the one the search shrank it to; both reproduced in fresh processes.")
+
+
+def ordinary_note(rows):
+    """ORDINARY_NOTE, for a comment with a row that shows a more ordinary input than the smallest one; else ""."""
+    return ORDINARY_NOTE if any((r.get("counterexample") or {}).get("minimal_input") for r in rows) else ""
+
+
 # What a caveat can be, for the comment's text about differences that carry one.
-CAVEAT_KINDS = ("such as an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a "
+CAVEAT_KINDS = ("such as an input both versions reject or only the new version accepts, an argument of a kind the code does "
+                "not declare, an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a "
                 "package installed on a guess")
+
+# What tier A needs, for the report and the comment (see engine.grade).
+TIER_RULE = ("Tier A needs the old version to have accepted the input (returned, not raised) or to have rejected it by a "
+             "check of the changed function's own (a raise statement or sys.exit call in it), every argument to be of a kind "
+             "the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), "
+             "and no other caveat; every other difference is tier B, with the caveats that say why")
 
 
 def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="sandbox"):
@@ -238,11 +264,14 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
     needs = "standard library only" if not packages_used(differ + caveated) else "standard library, plus any installed package a script names"
     reproduced = ("Each row reproduced in fresh processes. " + (f"Repro scripts ({needs}; exit status 1 when the "
                   f"versions differ): {repro_link}" if repro_link else f"Each has a standalone repro script ({needs})."))
+    if ordinary_note(differ + caveated):
+        reproduced += " " + ordinary_note(differ + caveated)
     if differ:
         lines.append(f"### Claim Check: the claim \"{claim_text}\" is contradicted")
         lines.append("")
         lines.append(f"{len(differ)} of {len(checked)} changed function(s) behave differently from the version they replace, "
-                     "on inputs the old version handled.")
+                     "on inputs the old version handled" + (" (tier A: inputs it accepted or its own check rejected, "
+                                                            "every argument of a kind the code declares)." if fail_on == "A" else "."))
         lines.append("")
         lines += difference_rows(differ)
         lines.append("")
@@ -296,7 +325,7 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
     lines.append("<sub>Claim Check runs the old and the new version of each changed function on generated inputs, "
                  + FOOTER_ISOLATION.get(isolation, FOOTER_ISOLATION["sandbox"]) + ". A difference counts only on an input the old "
                  "version handled (it returned, rejected the input with an error it raises on purpose, or exited through "
-                 "<code>sys.exit</code>) and only if it repeats in fresh processes.</sub>")
+                 "<code>sys.exit</code>) and only if it repeats in fresh processes. " + TIER_RULE + ".</sub>")
     return "\n".join(lines) + "\n"
 
 
@@ -320,12 +349,20 @@ def isolation_level(sandboxed, layers=None, results=()):
     return "sandbox" if isolated(layers) and not short_runs(results) else "audit-hook"
 
 
+def repro_runs(result):
+    """Every run of a repro script behind one result: the shown counterexample's, the smallest input's when a more
+    ordinary one is shown in its place, and those of a more ordinary input that was not shown (engine.show_ordinary)."""
+    yield from (result.get("repro") or {}).get("runs") or []
+    yield from (((result.get("counterexample") or {}).get("minimal_input") or {}).get("repro") or {}).get("runs") or []
+    yield from ((result.get("ordinary_input") or {}).get("repro") or {}).get("runs") or []
+
+
 def run_layers(results):
     """The layers each run behind the results had (see sandbox._layers_of): every search's and every confirming run's."""
     for result in results:
         if result.get("layers"):
             yield result["layers"]
-        for run in (result.get("repro") or {}).get("runs") or []:
+        for run in repro_runs(result):
             if run.get("layers"):
                 yield run["layers"]
 

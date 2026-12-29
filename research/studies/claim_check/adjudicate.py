@@ -1,10 +1,14 @@
 """Blind adjudication of Claim Check counterexamples (PLAN.md: "Blind adjudication", "Adjudicated outcome", KC2).
 
-packets: for every changed function whose status is counterexample (both evidence tiers), a blind packet OUT_DIR/<id>.md
-for the reviewers, and OUT_DIR/key.json, the private key they never see (packet id -> record id, repository, number,
-function, path, tier, caveats, claim type, merged).  A packet id is the first 8 hex digits of sha256 over the seed, the
-record id and the function as the runner keys it (path::qualname, so that two functions of one name in different files
-get different ids); the key lists the packets in id order.  A packet holds:
+packets: for every distinct counterexample of a pull request (both evidence tiers), a blind packet OUT_DIR/<id>.md for
+the reviewers, and OUT_DIR/key.json, the private key they never see (packet id -> record id, repository, number,
+function, path, tier, caveats, claim type, merged, and "functions": every function the packet stands for).  Changed
+functions whose counterexamples have the same call (the comment that names the function a module load was checked for
+left out) and the same old and new outcomes are one counterexample, one cause counted once (distinct_key): the
+functions of a module that fails to load, say.  Its packet shows the first of them in the record's order and names the
+others; its tier in the key is the strongest of theirs.  A packet id is the first 8 hex digits of sha256 over the seed,
+the record id and the function the packet shows as the runner keys it (path::qualname, so that two functions of one
+name in different files get different ids); the key lists the packets in id order.  A packet holds:
 - the pull request's title and description (the description from the frame's body column), with the agent's name
   removed: every agent name the frame uses (a multi-word label such as "Acme_Code" in any spacing, and each of its
   words that is not a vendor's or a generic word: "Acme"; a name that is also an everyday programming word, ORDINARY,
@@ -302,6 +306,20 @@ def claim_type(record):
 def packet_id(seed, record_id, path, qualname):
     """The first 8 hex digits of sha256 over the seed, the record id and the function as the runner keys it."""
     return hashlib.sha256(f"{seed}\n{record_id}\n{path}::{qualname}".encode("utf-8")).hexdigest()[:8]
+
+
+LOAD_COMMENT = re.compile(r"\s+# the module of \S+$")
+
+
+def distinct_key(function):
+    """What makes two counterexamples of one pull request one counterexample (one packet, and one in summarize.py's
+    distinct count): the same call as the record shows it, without the comment that names the function a module load
+    was checked for ("import m  # the module of f"), and the same old and new outcomes.  The functions of a module that
+    fails to load all give the same one, as do two functions of one name in different files that differ the same way."""
+    counterexample = function.get("counterexample") or {}
+    call = LOAD_COMMENT.sub("", str(counterexample.get("call") or "").rstrip())
+    return (call, json.dumps(counterexample.get("old"), sort_keys=True, default=repr),
+            json.dumps(counterexample.get("new"), sort_keys=True, default=repr))
 
 
 # --- the code: fetched as run_aidev.py fetches it, and only read -------------------------------------------------------
@@ -634,9 +652,10 @@ def code_section(title, text, language="python"):
     return f"### {title}\n\n{fence(text, language)}"
 
 
-def packet(pid, record, function, row, names, trees, fetch_error=None):
+def packet(pid, record, function, row, names, trees, fetch_error=None, also=()):
     """(the packet's markdown, [what it could not include], [the parts shown as they are that name an agent or a bot:
-    code, input, outcomes])."""
+    code, input, outcomes]).  `also`: the other functions with the same counterexample (see distinct_key), which the
+    packet names after the function it shows."""
     missing = []
     counterexample = function.get("counterexample") or {}
     qualname, new_name, path = function["qualname"], function.get("new_qualname") or function["qualname"], function["path"]
@@ -663,6 +682,10 @@ def packet(pid, record, function, row, names, trees, fetch_error=None):
         module = match.group(1) if match else None
         out.append(f"The difference is that a module fails to load in the new version, so this shows modules rather than "
                    f"one function. The function checked is `{qualname}` in `{path}`.")
+        if also:
+            out.append("")
+            out.append("The same input gave the same outcomes for these functions too: "
+                       + ", ".join(f"`{f['qualname']}` in `{f['path']}`" for f in also) + ".")
         out.append("")
         if old_tree is None:
             out.append("*The code could not be fetched.*")
@@ -692,6 +715,10 @@ def packet(pid, record, function, row, names, trees, fetch_error=None):
     else:
         renamed = f" (named `{new_name}` in the new version)" if new_name != qualname else ""
         out.append(f"The function `{qualname}`{renamed} in `{path}`.")
+        if also:
+            out.append("")
+            out.append("The same input gave the same outcomes for these functions too, whose code is not shown: "
+                       + ", ".join(f"`{f['qualname']}` in `{f['path']}`" for f in also) + ".")
         out.append("")
         if old_tree is None:
             out.append("*The code could not be fetched.*")
@@ -737,12 +764,18 @@ def packet(pid, record, function, row, names, trees, fetch_error=None):
     return "\n".join(out).rstrip() + "\n", missing, named
 
 
-def key_entry(record, function, missing, named=()):
+def key_entry(record, function, missing, named=(), group=None):
+    """The key's entry for a packet: the function it shows, and in "functions" every function it stands for (see
+    distinct_key), each with its own tier and caveats; "tier" is the strongest of theirs, which the tally counts."""
+    group = group or [function]
+    tiers = sorted(f.get("tier") or "B" for f in group)
     return {"record": record["id"], "repo": record.get("repo"), "number": record.get("number"), "path": function["path"],
             "qualname": function["qualname"], "new_qualname": function.get("new_qualname"), "change": function.get("change"),
-            "tier": function.get("tier"), "caveats": function.get("caveats") or [], "claim": claim_type(record),
+            "tier": tiers[0], "caveats": function.get("caveats") or [], "claim": claim_type(record),
             "claim_tier": record.get("tier"), "merged": record.get("merged"), "agent": record.get("agent"),
-            "missing": missing, "agent_named_in": list(named)}
+            "missing": missing, "agent_named_in": list(named),
+            "functions": [{"path": f["path"], "qualname": f["qualname"], "new_qualname": f.get("new_qualname"),
+                           "change": f.get("change"), "tier": f.get("tier"), "caveats": f.get("caveats") or []} for f in group]}
 
 
 def make_packets(records_path, out_dir, frame=None, work=None, seed=SEED, remote=REMOTE, log=print):
@@ -775,18 +808,22 @@ def make_packets(records_path, out_dir, frame=None, work=None, seed=SEED, remote
             except FetchError as error:
                 why = str(error)
             try:
+                groups = collections.OrderedDict()   # one packet per distinct counterexample (see distinct_key)
                 for function in chosen:
+                    groups.setdefault(distinct_key(function), []).append(function)
+                for group in groups.values():
+                    function = group[0]
                     pid = packet_id(seed, record["id"], function["path"], function["qualname"])
                     if pid in entries:
                         raise InputError(f"two packets would get the id {pid} (record {record['id']}, "
                                          f"{function['path']}::{function['qualname']}): is a record there twice?")
                     text, missing, named = packet(pid, record, function, texts.get(int(record["id"])) if frame else None,
-                                                  names, trees, why)
+                                                  names, trees, why, also=group[1:])
                     if not frame:
                         missing = [m for m in missing if not m.startswith("description")] + ["description (no frame given)"]
                     with open(os.path.join(out_dir, f"{pid}.md"), "w", encoding="utf-8") as handle:
                         handle.write(text)
-                    entries[pid] = key_entry(record, function, missing, named)
+                    entries[pid] = key_entry(record, function, missing, named, group)
             finally:
                 if pr is not None:
                     pr.remove()
@@ -800,7 +837,9 @@ def make_packets(records_path, out_dir, frame=None, work=None, seed=SEED, remote
         json.dump(key, handle, indent=1)
         handle.write("\n")
     tiers = collections.Counter(e["tier"] for e in entries.values())
-    log(f"{len(entries)} packets in {out_dir} (tier A {tiers.get('A', 0)}, tier B {tiers.get('B', 0)}); key: key.json")
+    shown = sum(len(e["functions"]) for e in entries.values())
+    log(f"{len(entries)} packets in {out_dir} (tier A {tiers.get('A', 0)}, tier B {tiers.get('B', 0)}), one per distinct "
+        f"counterexample, for {shown} function(s) with a counterexample; key: key.json")
     for pid, entry in key["packets"].items():
         notes = ([f"could not include: {'; '.join(entry['missing'])}"] if entry["missing"] else []) + \
             ([f"an agent or bot is named in the {', '.join(entry['agent_named_in'])}, shown as is"] if entry["agent_named_in"] else [])

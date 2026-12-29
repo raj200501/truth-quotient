@@ -86,6 +86,25 @@ corrections below (`corrected_label` in `results.json`):
 - **With installed packages.** Run with `--packages installed` (the packages installed here imported for real),
   one verdict changes: `fp_exc_stub_mixin` loses its tier-B flag, which came from a stand-in for
   `requests.RequestException`. The published run uses stand-ins.
+- **Under the present tier-A rule** ([Grade](../../../../docs/CLAIM_CHECK.md#grading): tier A also needs an input
+  the old version accepted, or rejected by a check of the changed function's own, and every argument of a kind
+  the code declares). Run with the rule and with the engine just before it (`68f8428`), 8 pairs move
+  from tier A to tier B and no other verdict changes but `set-of-objects-order`, tier B in the run at `68f8428`
+  and unknown in the run with the rule, as in the table (its verdict depends on chance; see above). Of the 164
+  real differences, 132 are now tier A and 30 tier B; the 176 behavior-preserving pairs are as in the table.
+  - 6 pairs where both versions reject the input with different exceptions and the old version's rejection
+    came from a function it calls or from Python itself (`D19-mean-int-type`, `D28-float-decimal-parse`,
+    `EX1-int-via-decimal`, `max-ties-last`, and the corrected labels `B1-bytes-of-int` and
+    `max-key-sorted-reverse`);
+  - 1 where the old version rejected the input through a function it calls (`int('1.5')`) and the new one
+    accepts it (`F1-int-float-long-digits`);
+  - 1 whose argument is an object built from how the code uses it (`eq-without-isinstance`).
+
+  Five pairs whose old version rejects the input by a check of the changed function's own stay tier A: the
+  corrected label `BIG1-raise-limit-weak` (its own `raise`, whose limit the new version raises), `fn_exc_hierarchy` (its
+  own exception class lost the base an `except` caught it by), `fn_sysexit_code` (its own `sys.exit` with
+  another status), and `eager-to-lazy-validation` and `fn_generator_lazy_validation` (its own `raise`, now only
+  while the result is read).
 
 ### Labels we corrected
 

@@ -820,9 +820,10 @@ def provenance():
 def layers_seen(functions):
     """The distinct sets of operating-system layers the sandboxed processes of a pull request's checks had (the
     search's and the repro runs'), each with how many processes had it."""
+    from tq.claimcheck.cli import repro_runs
     seen = collections.Counter()
     for result in functions:
-        runs = [result.get("layers")] + [run.get("layers") for run in (result.get("repro") or {}).get("runs", [])]
+        runs = [result.get("layers")] + [run.get("layers") for run in repro_runs(result)]
         seen.update(json.dumps(layers, sort_keys=True) for layers in runs if layers)
     return [{"layers": json.loads(key), "processes": count} for key, count in sorted(seen.items())]
 

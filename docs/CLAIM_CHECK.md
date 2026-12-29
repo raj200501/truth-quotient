@@ -9,7 +9,7 @@ It answers with one of three things for each changed function:
 
 | Answer | Meaning |
 |---|---|
-| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier B carries a caveat: a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a guessed input type, a stand-in for missing code, a name whose binding the change removed, an exception from inside an installed package that may need settings the sandbox lacks, a run that imported a package installed on a guess (at its newest version, since nothing in the repository names one; see [Limits](#limits)), and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
+| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier A, the strongest evidence, also needs the old version to have accepted the input, or to have rejected it by a check of the changed function's own (a `raise` statement or a `sys.exit` call in it, a check the new version drops or makes reject in another way; a new version that fails where the old one returned stays tier A), and every argument, and every argument of the constructor call that built the instance, to be of a kind the code declares: a type hint the checker could use, a default value, a literal the code compares the parameter with, or an `isinstance` check ([how it grades](#grading)). Tier B carries a caveat: both versions reject the input and differ only in how (the exception, its message, the output, the exit status), the old version rejected the input and the new one accepts it (either one unless the old version's rejection was a check of the changed function's own), an argument whose kind was inferred (from how the code uses it, from its name, from a constant taken from elsewhere in the code) or guessed, an object built from how the code uses a parameter, a value its type hint does not allow, a hint the checker could not use, a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a stand-in for missing code, a name whose binding the change removed, an exception from inside an installed package that may need settings the sandbox lacks, a run that imported a package installed on a guess (at its newest version, since nothing in the repository names one; see [Limits](#limits)), and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
 | **No difference on N inputs** | The two versions agreed on all N inputs compared, and those inputs ran at least one changed line of each version that has one (the report gives how many of the changed lines ran; lines that only inputs set aside ran do not count). Inputs set aside (a version ran past the time limit, ran into a resource limit (it could not start a thread or a process, or ran out of memory or open files), needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. A run that imported a package installed on a guess keeps this answer, with a note that names the package. Not a proof. |
 | **Unknown / not checked** | The checker could not run it, or no compared input ran the change, with the reason: an async generator or a change between a plain and an async function, a changed signature, a constructor it cannot build, a change outside any function it can run, a change that no compared input ran (including one that only inputs set aside reached, such as inputs that needed a stand-in). Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
 
@@ -25,18 +25,18 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 
 > ### Claim Check: the claim "refactor: modernize helpers (no behavior change)" is contradicted
 >
-> 4 of 6 changed function(s) behave differently from the version they replace, on inputs the old version handled.
+> 4 of 6 changed function(s) behave differently from the version they replace, on inputs the old version handled (tier A: inputs it accepted or its own check rejected, every argument of a kind the code declares).
 >
 > | Function | Call | Before | After | Evidence |
 > |---|---|---|---|---|
-> | `shop/batching.py::chunk` | `chunk([-1], 1)` | `[[-1]]` | `[(-1,)]` | tier A |
+> | `shop/batching.py::chunk` | `chunk([1], 1)`<br>smallest: `chunk([-1], 1)` | `[[1]]` | `[(1,)]` | tier A |
 > | `shop/client.py::default_headers` | `result = default_headers(); result[<probe>] = <probe>; default_headers() # the second call differs` | `{'Accept': 'application/json', 'User-Agent': 'shop/2.3'}` | `{'Accept': 'application/json', 'User-Agent': 'shop/2.3', <probe>: <probe>}` | tier A |
 > | `shop/text.py::slugify` | `slugify('ß')` | `''` | `'ß'` | tier A |
-> | `shop/timeutil.py::to_utc_iso` | `to_utc_iso(0.0)` | `'1970-01-01T00:00:00'` | `'1969-12-31T20:30:00'` | tier A |
+> | `shop/timeutil.py::to_utc_iso` | `to_utc_iso(1.5)`<br>smallest: `to_utc_iso(0.0)` | `'1970-01-01T00:00:01.500000'` | `'1969-12-31T20:30:01.500000'` | tier A |
 >
-> Each row reproduced in fresh processes. Repro scripts (standard library only; exit status 1 when the versions differ): output/repro/
+> Each row reproduced in fresh processes. Repro scripts (standard library only; exit status 1 when the versions differ): output/repro/ Where a call has a smallest input under it, the call shown is the most ordinary input found that shows the same difference, and the smallest is the one the search shrank it to; both reproduced in fresh processes.
 >
-> <details><summary>1 more function(s) differ only with a caveat (such as an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a package installed on a guess)</summary>
+> <details><summary>1 more function(s) differ only with a caveat (such as an input both versions reject or only the new version accepts, an argument of a kind the code does not declare, an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a package installed on a guess)</summary>
 >
 > | Function | Call | Before | After | Evidence |
 > |---|---|---|---|---|
@@ -46,7 +46,7 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 >
 > No difference found (not a proof): `total_quantity` (400 inputs, changed lines run: old 4/4, new 1/1)
 >
-> <sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes outside temporary folders of its own. A difference counts only on an input the old version handled (it returned, rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if it repeats in fresh processes.</sub>
+> <sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes outside temporary folders of its own. A difference counts only on an input the old version handled (it returned, rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if it repeats in fresh processes. Tier A needs the old version to have accepted the input (returned, not raised) or to have rejected it by a check of the changed function's own (a raise statement or sys.exit call in it), every argument to be of a kind the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), and no other caveat; every other difference is tier B, with the caveats that say why.</sub>
 
 Each of the five is a real difference a reviewer skimming the diff would likely miss (the `mean` one only on an
 infinite input, so it is tier B and folded):
@@ -77,7 +77,7 @@ flowchart LR
     O --> X["Compare what a<br/>caller can observe"]
     N --> X
     A --> X
-    X -->|difference| F["Shrink, confirm on fresh copies,<br/>write a one-file repro script"]
+    X -->|difference| F["Shrink, confirm on fresh copies,<br/>look for a more ordinary input,<br/>write a one-file repro script"]
     X -->|"no difference, and compared inputs<br/>ran a changed line of each version"| ND["No difference on N inputs"]
     X -->|"cannot run, or compared inputs ran<br/>no changed line of a version"| U["Unknown, with the reason"]
     F --> T["Counterexample, tier A or B"]
@@ -225,7 +225,7 @@ flowchart LR
    caveat (tier B): NaN and the infinities, floats beyond 2\*\*53 or subnormal, integers beyond 64 bits,
    lone surrogates, private-use, unassigned and control characters, and a few more listed in the
    [plan](../research/studies/claim_check/PLAN.md#outcomes); a difference on a perfect square ±1 or a
-   zero-width space is tier A. A new version that runs past the time limit does not end the search: up to
+   zero-width space carries no such caveat. A new version that runs past the time limit does not end the search: up to
    three such inputs are kept aside and confirmed (tier B) only if no other difference turns up, and after
    four different inputs the search stops looking. The code under test cannot hold on to the limit: the
    interruption repeats every 0.05 s; every `except` clause, every `finally` block that leaves by
@@ -294,10 +294,40 @@ flowchart LR
    inputs move a few ulps), a new exception that subclasses the old one, dict order, private
    attributes, a moved class, an equal mapping of another type, output only on standard error, the same
    exit status with another `SystemExit.code`.
+
+   A version can also differ before any call, while its modules load. A module-level statement of the new
+   version's slice that raises as its module loads, where the old version's slice raises no error of that type
+   in that module (a decorator misused, `enum.unique` on members with the same value, a class body that raises),
+   is a counterexample of its own, whose call is the import of that module, if it fails again when the new
+   version's modules are loaded once more. A failure the checker may have caused does not count (a stand-in
+   used, a time limit, a `NameError` or `ImportError`, the recursion or memory limit, something the sandbox
+   refused, an error raised inside an installed package). Each version's slice holds only what its function
+   needs, so a statement both versions' files run when they are imported (an import at the top of both files, a
+   module-level call) can be in the new version's slice alone, when only the new function uses what it binds;
+   when it then fails (it reads a settings file the sandbox does not have), the old version's program would
+   fail the same way. So such a failure counts only when the old version's own program would not fail the same
+   way. Where the failing statement has a copy with the same text (positions and comments aside) at the top
+   level of the same module in the old version, and that module is one the old version's program always loads
+   when the function's module is imported (that module and the packages above it, and every repository module
+   that one of those imports with a plain `import` or `from ... import` statement at its own top level, not
+   inside an `if`, a `try`, a function or a class, followed from module to module), the checker runs the old
+   version's copy too, with what it needs from the old version's code, loaded from the function's module as
+   the old version's program loads it. If the copy fails in the same place with an error of the same type, the
+   load failure is not a difference the change made: the function is unknown, with a reason that names the
+   module, the line and the error ("both versions fail when appconfig is loaded (line 11: RuntimeError:
+   ...)"), as other load failures are reported, not a counterexample. A failure in a statement only the new
+   version has (a new import at the top of a file, a changed module-level statement, a file only the new
+   version has) stays a counterexample, and so does one that comes from code the change made (a changed
+   function the statement calls), since the copy runs the old version's code, which does not fail that way.
+   When the new version fails in more than one place, the function is unknown only if the copy fails the same
+   way in every one of them; otherwise the first failure the copy does not share is the counterexample. The
+   repro script makes the same check with the same code.
 7. **Confirm and report.** A difference is shrunk to a small input, re-run on three fresh copies of
    both versions, and written out as a standalone script (standard library only, plus any installed
    package the check ran for real) that a fresh process runs with a different hash seed. Only differences that reproduce every time are reported, and the
-   report shows what the fresh copies did. When fresh copies do not repeat a difference that one of the
+   report shows what the fresh copies did. The input it shows is the most ordinary one found that shows the
+   same difference, with the smallest beside it when they differ (see [More ordinary inputs](#more-ordinary-inputs)).
+   When fresh copies do not repeat a difference that one of the
    fixed lists gave (call-site inputs, the boundary sweep, the repeated calls, the fixed edge cases), that
    list goes on from its next input, up to twice more while the search is within its time budget; the
    boundary and fixed edge lists each stop after the budget's seconds of their own running. A difference that shows only after earlier calls (a cache
@@ -337,6 +367,99 @@ flowchart LR
    counts by its file and stays unloaded. Each result keeps the list (`guessed_imports`, the projects and
    their modules), as does each confirmation run its repro record holds; the other runs of the script add to
    the result's list without being kept.
+8. <a id="grading"></a>**Grade.** A reproduced counterexample is tier A when nothing qualifies it, else tier B with a
+   caveat for each cause (one caveat per cause, however many arguments or outcomes it covers). Besides the
+   caveats above (an edge-case input, a difference `==` does not see, a stand-in, a hang, and the others),
+   these rules decide what tier A means:
+   - **Both versions reject the input** (each ends with an exception, a `SystemExit` with an error status
+     included; or one raises at the call and the other only while its result is read): tier B, with the caveat
+     "both versions reject this input; they differ only in how (...)", naming what differs: the exception
+     (and the `except` that no longer catches it), its message, the exit status or `SystemExit.code`, the
+     printed or error output, the state after the call. Such an input is one whose answer callers do not
+     depend on beyond its being an error, when the old version's rejection did not come from a check of the
+     changed function's own (see the exception below).
+   - **The old version rejected the input and the new one accepts it** (returns, or exits with status 0):
+     tier B, with the caveat "the old version rejected this input (ValueError); the new version accepts it".
+   - **The exception: a check of the changed function's own.** When the old version's rejection came from the
+     changed function's own code on purpose (a `raise` statement in its body or in a function defined inside it,
+     also one that runs while a returned iterator is read, or its own call of `sys.exit`) and every argument
+     is of a kind the code declares (the next rule), neither caveat applies: the change drops a check the old
+     version made, or makes it reject in another way (another exception, one that lost a base class an `except`
+     caught it by, another exit status, other output, at another time), which callers can depend on, so the
+     counterexample stays tier A (old: `if n < 0: raise ValueError('negative')`, new: no check; `f(-1)` is a
+     tier-A counterexample). A difference `==` does not see between the two exceptions keeps its caveat ("both
+     versions raise SystemExit; ..."). A rejection that came from a function the changed one calls (a helper of
+     the project, a library, a builtin such as `int(text)`, a helper that calls `sys.exit`), from one of
+     Python's own operations, or on an argument whose kind the code does not declare gets the caveats above. A
+     new version that fails where the old one returned stays tier A.
+   - **Every argument's kind comes from what the code declares.** For each argument of the input, and each
+     argument of the constructor call that built the instance a method is called on (an argument left out,
+     whose default is used, has nothing to check), the value must be of a kind the code itself declares: one
+     its type hint allows (where the checker could use the hint), the kind of its default (or `None` where the
+     default is `None`), a kind the code compares the parameter with a literal of (`x == "a"`, `x > 0`, `x is
+     None`), or one an `isinstance` check names. Otherwise the counterexample is tier B with one caveat that
+     says, for each such argument, what its kind came from: how the code uses it (`len(x)`, iterating over it,
+     indexing it, calling one of its methods, arithmetic, a constant the code combines it with), its name, a
+     guess (nothing in the code says), an object built from the attributes the code reads of it, a constant
+     taken from a call elsewhere in the code (a call-site input of an undeclared kind), a value its usable hint
+     does not allow (`None` for a hint that is not `Optional`), or a hint the checker could not use (a class it
+     does not find, `np.array`, the items of `list[np.ndarray]`, the signature of a `Callable[[int], int]`,
+     for which it passes stand-in functions). Truthiness and formatting (`if x:`, `f"{x}"`) tell no kind, so a
+     parameter used only that way is a guess. A call without arguments and a module that fails to load have
+     nothing to infer.
+
+### More ordinary inputs
+
+Shrinking ends at the smallest input that shows a difference, and that is often the emptiest one: `''`, `{}`,
+`[]`, `0`, a lone comma. A reader takes such an input for an edge case even where any input shows the difference.
+So once a difference is confirmed on fresh copies, the search's own sandboxed process looks for a more ordinary
+input of the same kinds that shows it ([`ordinary.py`](../tq/claimcheck/ordinary.py)), and the input the report
+shows is the most ordinary one found. The rule:
+
+- **Substitutes of the same kind.** Each argument (and the instance) that is not already ordinary takes, in turn,
+  values of exactly its own type: a `str` the words `'hello'`, `'Alice'`, `'the quick brown fox'`, `'report.txt'`
+  (first, for a path-like parameter), `'red, green, blue'`, `'red, green,'` and `'42'`, and, when it is up to three
+  characters of punctuation or spaces, the same characters next to a word (`'red,'`, `', blue'`); an `int` 2, 1, 3
+  and 10; a `float` 1.5, 2.5, 0.5 and 10.0; `bytes` `b'hello'` and `b'data'`. A list, tuple, set, frozenset, dict,
+  iterator argument, instance of the code's own class or object built from usage takes the same value with its
+  parts that are not ordinary made typical, then with all of them typical: `'red'`, `'green'`, `'blue'` for its
+  strings, 1, 2, 3 for its ints, equal values staying equal and distinct ones distinct; an empty one gets two items
+  (then one, then three) of the kind its hint names, and an empty dict the keys the code reads, where the checker
+  knows them (a `TypedDict`'s required keys, at least). A value with an edge note (NaN, a lone surrogate, an integer
+  beyond 64 bits), a `bool`, `None`, an enum or `Literal` member, a path, a decimal, a date and a callable stay as
+  they are.
+- **One argument at a time, then all together.** First each argument alone, in order, until a substitute that is
+  itself ordinary keeps the difference; then every argument at once, with its most ordinary substitute that kept
+  the difference alone, and with its first, its second and its third substitute; when three or more arguments
+  kept it alone and their best ones together do not, those are added one argument at a time while the difference
+  stays. At most 64 inputs (8 of them kept for the inputs that change several arguments) and 3 seconds in all.
+  Nothing is tried for an input from a call site, for a new version that ran past the time limit, for a difference
+  that needs an earlier call, or when less than 30 seconds of the search process's time limit is left.
+- **What counts.** An input counts only if fresh copies of both versions and the control run it as the search
+  requires (the control repeats the old result) and it gives the same tier and exactly the same class of
+  difference, with the same stand-ins looked at and the same edge notes.
+- **The most ordinary.** Inputs are compared on, in this order: fewer values with an edge note; fewer empty
+  strings, bytes and containers; fewer `None`s, zeros and negative numbers; fewer non-empty strings that are not
+  plain text (plain: ASCII letters, digits, spaces and `.,;:-_/'!?()`, at least one letter or digit, no space at
+  either end); then the distance from typical sizes (a string of 2 to 24 characters, a container of at most 3
+  items, an int of at most four digits, a positive float from 0.001 to 1,000,000). Every value counts, at any
+  depth. A tie goes to the input tried first, and the smallest input wins a tie with any other.
+- **Confirmed as the smallest one was.** The most ordinary input is re-run on three fresh copies (the next one, up
+  to three, if it does not repeat there, and none once the time that would take is no longer left before the
+  search process's limit), and its counterexample must match the smallest one's in everything a caveat reads (the
+  class, the stand-ins, the edge notes, the depth, order and cancellation checks). The engine
+  confirms and grades the smallest input first, exactly as before; then it runs the more ordinary input's own
+  repro script in two fresh processes (hash seeds 0 and 1, and on the fixture's second copy if the input names the
+  folder) and shows that input only if it reproduces and gets exactly the same tier, caveats and provenance.
+  Otherwise the smallest input is shown. The verdict and the tier never change, and no value becomes one of
+  another kind.
+- **What the result keeps.** When a more ordinary input is shown, the counterexample keeps the smallest one as
+  `minimal_input` (its call, its input, both outcomes and its repro script's digest and runs), and the repro
+  script is the shown input's. `ordinary_input` says how many inputs were tried and kept, and why the smallest
+  input was kept, when it was (with the call of a more ordinary input that was confirmed on fresh copies and then
+  not shown). The text report gives the call as "the most ordinary input found that shows this
+  difference" with "smallest input found:" under it, and the comment puts the smallest under the call, with a
+  sentence that says which is which: `split_tags('red, green,')`, smallest `split_tags('')`.
 
 ## Safety
 
@@ -489,7 +612,7 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
 
 - **Planted changes in the standard library**
   ([`validate_stdlib.py`](../research/studies/claim_check/validate_stdlib.py),
-  [results](../research/studies/claim_check/results/stdlib_validation.json)): 80 functions from 28 standard-library modules, last run at commit `7c64735` from a clean checkout, on the same functions and planted changes as the runs at `1d26361`, `364209a`, `346bb87`, `cc2bd51`, `c68e2e7` and `901d8c8` before it. The sample is screened twice. The candidates are the top-level functions of those modules that pass a static filter (1 to 5 parameters, 3 to 80 lines, no decorator, generator, nested function, lambda or `global`, and no name for files, the clock, randomness, printing or the environment). When the sample was drawn (engine `18b00ea`), 160 of them, drawn at random, were each compared with itself, and the first 80 on which the checker found no difference and the original returned on at least a fifth of the inputs were kept, so these are functions it can run; every later run reuses those 80. **Recall:** 318 planted single-point changes (a flipped comparison or boolean, a changed constant or arithmetic operator, a negated or altered condition, a deleted statement); the checker gave a reproduced counterexample for 242 (76.1%), 178 of them at tier A, and for 242 of the 281 whose changed line ran in an input it compared (86.1%). In 4 others the changed line ran only in inputs it set aside (a stand-in, or the time limit in both versions), and it said "unknown"; counted as run, they make the share 242 of 285 (84.9%). Some planted changes cannot change behavior at all, so these are lower bounds. Without input inference (every parameter typed "anything", no constants taken from the code) it caught 191 (60.1%). **False positives:** no counterexample on any of 289 behavior-preserving rewrites (renamed locals, reformatting, a dead branch, return through a variable, if/else as an expression; 8 unknown) or on 160 functions compared with themselves (127 no difference, 33 unknown). Against `cc2bd51`, the 18 planted changes that moved are deleted statements whose removed binding the new version still reads: the checker now leaves that name undefined, as plain Python does, where it used to give it a stand-in (see Limits), and found a tier-B counterexample for each, 17 of them "unknown" before and 1 "no difference". Tier A stayed at 178; without input inference, 17 more were caught for the same reason; no rewrite or function compared with itself changed. A second run at `901d8c8` gave the same verdict, with the same counterexample input, on all 925 cases. The run at `7c64735`, after the 22 Dec changes that let installed packages such as numpy load in the sandbox, gave the same verdict as `901d8c8` on all 925. The input changes described under Build inputs came after it. They change the generated inputs of 5 of the 80 functions: three in `glob` and `ntpath.isreserved`, whose path-named parameters are now offered the fixture folder, and `statistics._exact_ratio`, through a helper it passes its parameter to. Two more now say their input type came from usage rather than from the parameter's name, with the same inputs; for the other 73 the job the checker runs is the same, byte for byte, though for 3 of them (`statistics._isfinite`, `ipaddress.v4_int_to_packed`, `urllib.parse._decode_args`) the objects built from usage are now set aside where the new version looks for an attribute they lack. Re-run on those 8 and on `copy._deepcopy_dict`, which takes a dict (their 23 planted changes, 33 rewrites and 9 comparisons with themselves), every verdict was the same as at `7c64735`; the planted changes were not re-run without input inference, which these changes do not touch. The changes after those (each copy's own working folder, objects built from usage that note the operations only a class defines, the fixture's second copy and its lock, `TypedDict` fields, the time limits on patterns) change no job the checker builds for the 80 functions; re-run on the 8 whose inputs include an object built from usage or the fixture folder (their 21 planted changes, 29 rewrites and 8 comparisons with themselves), every verdict was again the same as at `7c64735`.
+  [results](../research/studies/claim_check/results/stdlib_validation.json)): 80 functions from 28 standard-library modules, last run at commit `7c64735` from a clean checkout, on the same functions and planted changes as the runs at `1d26361`, `364209a`, `346bb87`, `cc2bd51`, `c68e2e7` and `901d8c8` before it. The sample is screened twice. The candidates are the top-level functions of those modules that pass a static filter (1 to 5 parameters, 3 to 80 lines, no decorator, generator, nested function, lambda or `global`, and no name for files, the clock, randomness, printing or the environment). When the sample was drawn (engine `18b00ea`), 160 of them, drawn at random, were each compared with itself, and the first 80 on which the checker found no difference and the original returned on at least a fifth of the inputs were kept, so these are functions it can run; every later run reuses those 80. **Recall:** 318 planted single-point changes (a flipped comparison or boolean, a changed constant or arithmetic operator, a negated or altered condition, a deleted statement); the checker gave a reproduced counterexample for 242 (76.1%), 178 of them at tier A under the rule of that run (48 under the present one, below), and for 242 of the 281 whose changed line ran in an input it compared (86.1%). In 4 others the changed line ran only in inputs it set aside (a stand-in, or the time limit in both versions), and it said "unknown"; counted as run, they make the share 242 of 285 (84.9%). Some planted changes cannot change behavior at all, so these are lower bounds. Without input inference (every parameter typed "anything", no constants taken from the code) it caught 191 (60.1%). **False positives:** no counterexample on any of 289 behavior-preserving rewrites (renamed locals, reformatting, a dead branch, return through a variable, if/else as an expression; 8 unknown) or on 160 functions compared with themselves (127 no difference, 33 unknown). Against `cc2bd51`, the 18 planted changes that moved are deleted statements whose removed binding the new version still reads: the checker now leaves that name undefined, as plain Python does, where it used to give it a stand-in (see Limits), and found a tier-B counterexample for each, 17 of them "unknown" before and 1 "no difference". Tier A stayed at 178; without input inference, 17 more were caught for the same reason; no rewrite or function compared with itself changed. A second run at `901d8c8` gave the same verdict, with the same counterexample input, on all 925 cases. The run at `7c64735`, after the 22 Dec changes that let installed packages such as numpy load in the sandbox, gave the same verdict as `901d8c8` on all 925. The input changes described under Build inputs came after it. They change the generated inputs of 5 of the 80 functions: three in `glob` and `ntpath.isreserved`, whose path-named parameters are now offered the fixture folder, and `statistics._exact_ratio`, through a helper it passes its parameter to. Two more now say their input type came from usage rather than from the parameter's name, with the same inputs; for the other 73 the job the checker runs is the same, byte for byte, though for 3 of them (`statistics._isfinite`, `ipaddress.v4_int_to_packed`, `urllib.parse._decode_args`) the objects built from usage are now set aside where the new version looks for an attribute they lack. Re-run on those 8 and on `copy._deepcopy_dict`, which takes a dict (their 23 planted changes, 33 rewrites and 9 comparisons with themselves), every verdict was the same as at `7c64735`; the planted changes were not re-run without input inference, which these changes do not touch. The changes after those (each copy's own working folder, objects built from usage that note the operations only a class defines, the fixture's second copy and its lock, `TypedDict` fields, the time limits on patterns) change no job the checker builds for the 80 functions; re-run on the 8 whose inputs include an object built from usage or the fixture folder (their 21 planted changes, 29 rewrites and 8 comparisons with themselves), every verdict was again the same as at `7c64735`. Under the tier-A rule of [Grade](#grading) (all 925 cases, a counterexample shown on its more ordinary input as [More ordinary inputs](#more-ordinary-inputs) says), every case has the status it had at `7c64735` (60 ran another number of inputs, and 128 counterexamples show another call; the input changes above and the more ordinary inputs came after that run), and 48 of the 242 caught are tier A. The 130 that moved to tier B all name an argument whose kind was inferred (in 115 from how the code uses it, in 14 from its name alone, in 1 an object built from usage), 124 of them for that alone; the other 6 also say that both versions reject the input or that the old version rejected it. No rewrite or comparison of a function with itself gave a counterexample (8 and 33 unknown, as before).
 - **Adversarial hunt** ([`research/studies/claim_check/hunt/`](../research/studies/claim_check/hunt/README.md)):
   340 synthetic old/new pairs written to fool the checker; earlier misses on them became fixes to the engine, so this
   is not a held-out test. Some are rewrites a careful reviewer would call
@@ -502,6 +625,18 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   - it found 162 of the 164 real differences, 140 at tier A;
   - it gave no tier-A counterexample on any of the 176 behavior-preserving pairs;
   - 56 of those got a tier-B counterexample, each with its caveat (equal under `==`, an edge-case input, set order).
+
+  Under the tier-A rule of [Grade](#grading), compared with a run of the engine just before it (`68f8428`, which
+  gave every verdict above but one: `set-of-objects-order`, whose verdict depends on chance, was tier B there and
+  is unknown, as published, here), 8 pairs move from tier A to tier B and no other verdict changes: 132 of the
+  162 differences found are tier A. Seven moved because the old version's rejection came from a function it
+  calls or from Python itself (`int()`, `max()`, `bytes()`, `statistics.mean`) and the new version rejects the
+  input with another exception or accepts it, among them two pairs written as behavior-preserving whose labels
+  were corrected (`B1-bytes-of-int`, `max-key-sorted-reverse`); one, `eq-without-isinstance`, because its
+  argument is an object built from how the code uses it. The five pairs whose old version rejects the input by a
+  check of its own (a `raise` statement or `sys.exit` call in the changed function: `BIG1-raise-limit-weak`,
+  `eager-to-lazy-validation`, `fn_generator_lazy_validation`, `fn_sysexit_code`, `fn_exc_hierarchy`) stay tier
+  A. The 176 behavior-preserving pairs are as before: no tier A, 56 tier B.
 
   Run with installed packages imported for real instead of stand-ins, one verdict changes: a tier-B flag that
   came from a stand-in goes away. A second run at the same commit gave the same verdict on every pair. One
@@ -529,11 +664,13 @@ pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../rese
   tries other ones: with 6.177.1 (22 Dec, engine `329682e`), 14 more of the 925 standard-library verdicts moved, all of
   them without input inference, and no false positive appeared. The package itself accepts any version from 6.100.
 - **Tests:** 374 in [`tests/test_claimcheck.py`](../tests/test_claimcheck.py), most of them a case that was
-  once wrong, 78 for the inputs described under Build inputs (paths and the fixture folder, its second copy and
+  once wrong (some of them for the grading rules under [Grade](#grading)), 88 for the inputs described under Build inputs (paths and the fixture folder, its second copy and
   checks in flight, dict keys and `TypedDict`s, keyword-only fields, abstract and generic bases, classes named in
   annotations, pattern strings and the time they take, usage through helpers, objects built from usage and what
   only a class defines, in async functions and finalizers too), each copy's own working folder, inference kept per function, definitions nested too
-  deeply and files Python cannot parse, in
+  deeply and files Python cannot parse, and the more ordinary input a counterexample is shown on (any string, only
+  the empty string, a dict, a list, the same input on every run, an equivalent pair, the time cap, shown only when
+  its repro script reproduces it with the same grade, the substitutes and the score), and where each argument's kind comes from, in
   [`tests/test_claimcheck_inputs.py`](../tests/test_claimcheck_inputs.py), and 31 for the GitHub Action in
   [`tests/test_claimcheck_action.py`](../tests/test_claimcheck_action.py); all pass on Python 3.12 and 3.13 from a
   clean checkout.
@@ -621,10 +758,16 @@ takes its word. CI runs it on every push, as a job of its own. It fails on any o
   while it does, so the copy goes where that user keeps temporary files. The
   checker's second copy of the folder (see Confirm and report) cannot be in that temporary folder, which
   the sandbox may not see, so a difference that hangs on the temporary folder's own name (a path that
-  starts with `/tmp/`) keeps tier A while a script run elsewhere shows none. State built up by calls is
+  starts with `/tmp`) keeps its tier while a script run elsewhere shows none. State built up by calls is
   explored one earlier call deep, with earlier inputs taken from the search itself. A difference that
   needs a longer sequence of calls, or a call to another function first, can be missed. So can the
   content of a `queue.SimpleQueue`, which cannot be read without consuming it.
+- **The input shown is the most ordinary one found, not the most ordinary there is.** The substitutes are a fixed
+  list (see [More ordinary inputs](#more-ordinary-inputs)): a difference that needs a particular value (a word with
+  `ß`, a negative number, a key the checker does not know the code reads) is shown on the smallest input, and the
+  score is a fixed rule, not a judgment of what is typical for the function. The 3 seconds can cut the list short
+  on a slow machine or for slow code, which may then show another input than a faster machine shows; a
+  counterexample whose more ordinary input is shown costs two more runs of a repro script.
 - **Code that depends on time, randomness or memory addresses** is set aside by the control run, not
   compared. An order that comes from memory addresses but repeats in every copy (a set of objects hashed by
   identity, such as the sets of tasks `asyncio.wait` returns, iterated in the same order in each fresh copy)
@@ -682,6 +825,16 @@ takes its word. CI runs it on every push, as a job of its own. It fails on any o
   caller's globals). A name neither version binds, such as a misspelling, keeps its stand-in, so the
   inputs that reach it are set aside, and a misspelt name behind a branch that other inputs skip can come
   out "no difference".
+- **A module that fails as it loads is compared with the old version's own copy only where the old program
+  surely runs it** (see How it works, step 6). The copy is found by its text, in modules the old version's
+  program reaches through plain imports at the top level of each module from the function's module on. A
+  statement whose text changed though it means the same, or a module the old version imports only under an
+  `if`, in a `try`, in a function or through `importlib`, has no copy, so a failure there stays a
+  counterexample even where the old program would fail the same way. The copy runs with what it needs from
+  the old version's code, not with every statement the old program runs before it, so a failure that
+  depends on one of those (a module-level call that sets up what the failing statement reads) can come out
+  the same in the copy where the old program would not fail: the function is then unknown, not a
+  counterexample.
 - **A catch-all the checker does not rewrite can outlast the time limit.** Every `except` clause,
   `finally` exit and returning `__exit__` of the code under test passes the interruption on, but code in
   installed packages and the standard library is not rewritten: a loop that enters
@@ -791,7 +944,8 @@ On a pull request whose title or description claims unchanged behavior, the acti
 ([`action.yml`](../action.yml), [`tq/claimcheck/action.py`](../tq/claimcheck/action.py)) compares the pull
 request's merge base with its head, writes the report to the job summary, keeps one comment on the pull
 request up to date, uploads the repro scripts as an artifact and fails the check on a tier-A counterexample
-(`fail-on: B` also fails on those with a caveat; `fail-on: none` only reports). Before the check it
+(an input the old version accepted, every argument of a kind the code declares, nothing else qualifying the
+difference: see [Grade](#grading)); `fail-on: B` also fails on those with a caveat; `fail-on: none` only reports. Before the check it
 installs the dependencies the base branch declares at its tip (`install: auto`: `requirements.txt` or
 `requirements/base.txt`, `main.txt` or `prod.txt`, else the dependencies in `pyproject.toml`, else
 `pip install .` for a project that declares them through `setup.py`, `setup.cfg` or a build backend), so
@@ -854,7 +1008,8 @@ argument it cannot read (a `--repo`, `--base`, `--head` or `--pr` URL, a `--gues
 `--claim-body-file` given with `--require-claim`), a pull request it could not fetch, or an internal error. Otherwise it exits 0, also when
 nothing could be checked (every function unknown or not checked), when only tier-B differences were found
 without `--fail-on B`, and, with `--require-claim`, when no claim of unchanged behavior is found. In the comment, tier-B differences are listed
-apart and folded, so that a dict-order or `-0.0` difference does not read as the headline.
+apart and folded, so that a dict-order or `-0.0` difference, or an input both versions reject, does not read as the
+headline; the report and the comment end with the rule tier A follows.
 
 ## Prior art and similar tools
 

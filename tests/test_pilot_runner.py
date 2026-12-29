@@ -119,10 +119,13 @@ def test_the_declared_dependency_runs_for_real_and_the_change_is_found(fixture_p
     [result] = record["functions"]
     assert result["qualname"] == "bump"
     assert result["status"] == "counterexample", result
-    # The layers each sandboxed process had, as the record keeps them: the search's and the two repro runs'.
+    # The layers each sandboxed process had, as the record keeps them: the search's, the two repro runs' of the input
+    # shown, and the two of the smallest input the search found, which a more ordinary one is shown in place of.
     from tq.claimcheck import sandbox
+    counterexample = result["counterexample"]
+    assert counterexample["call"] == "bump(2)" and counterexample["minimal_input"]["call"] == "bump(0)", counterexample
     [seen] = record["sandbox_layers"]
-    assert seen["processes"] == 3 and seen["layers"] == result["layers"], record["sandbox_layers"]
+    assert seen["processes"] == 5 and seen["layers"] == result["layers"], record["sandbox_layers"]
     assert seen["layers"]["private_tmp"] == sandbox.isolation()["private_tmp"], seen
 
 
@@ -278,6 +281,30 @@ def test_the_reach_rule_counts_what_the_plan_says():
     assert whole["kc1_sensitivity"]["50 inputs instead of 200"]["count"] == 3
     with pytest.raises(ValueError):
         summary.summarize(ids[:4], frame, records)
+    # A load failure both versions' programs share (child.shared_load_reason) is its own reason, whatever the error's
+    # message says ("construct" is another reason's key).
+    shared = ("both versions fail when appconfig is loaded (line 11: RuntimeError: cannot construct the settings): only "
+              "the new version's slice ran the failing statement, but the old version's code runs it too when m is imported")
+    assert summary.reason({"reason": shared}) == "both versions fail when a module loads"
+
+
+def test_the_summary_counts_distinct_counterexamples_next_to_functions():
+    """One cause counts once: functions of one pull request whose counterexamples have the same call (the comment that
+    names the function a module load was checked for left out) and the same outcomes are one distinct counterexample,
+    at the strongest tier of the functions it stands for."""
+    summary = load_runner(SUMMARIZE)
+    fails = {"kind": "raise", "error": "ModuleNotFoundError", "message": "No module named 'x'"}
+
+    def function(name, tier, call, new=fails):
+        return {"status": "counterexample", "tier": tier, "qualname": name,
+                "counterexample": {"call": call, "old": {"kind": "return", "value": "the module loads"}, "new": new}}
+
+    records = [{"id": 1, "status": "done", "functions": [
+                    function("f", "B", "import m  # the module of f"), function("g", "A", "import m  # the module of g"),
+                    function("h", "B", "import m  # the module of h", new=dict(fails, message="No module named 'y'"))]},
+               {"id": 2, "status": "done", "functions": [function("f", "B", "import m  # the module of f")]}]
+    whole = summary.summarize([1, 2], {1: {"tier": "A"}, 2: {"tier": "A"}}, records)
+    assert whole["counterexamples"] == {"functions": {"A": 1, "B": 3}, "distinct": {"A": 1, "B": 2}}
 
 
 def test_the_summary_counts_the_reach_of_pull_requests_with_packages_installed_on_a_guess():

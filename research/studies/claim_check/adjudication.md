@@ -19,7 +19,8 @@ does something other than what its old version did. You decide two things about 
   method under the header line of its class. When the difference is that a module fails to load, the packet shows that
   module's statements in both versions instead (the whole module when it is short, otherwise with the bodies of its
   functions left out, except those the failing line uses), with line numbers. When the function's own code did not change but a module-level name it reads
-  did, the packet also shows the module-level statements of its file.
+  did, the packet also shows the module-level statements of its file. When other changed functions gave the same input
+  and the same outcomes, the packet names them.
 - **The input:** the call exactly as it was run, in Python.
 - **What each version did:** the value it returned, or the exception it raised with its type and message, or that it
   exited (with its exit status) or did not finish within the time limit; where recorded, the state of an argument, the
@@ -74,9 +75,14 @@ One JSON object per packet, on one line:
   "where they disagree". Here that means where one of the first two confirms and the other does not: answers that
   differ without changing the confirmation (`borderline` and `no` on question a) need no third, and the third
   reviewer's answer decides the packet.
-- **One packet per changed function with a counterexample,** of either evidence tier: a pull request with several such
-  functions gives several packets, each answered on its own. KC2 compares the share of tier-A packets confirmed with
-  70%.
+- **One packet per distinct counterexample of a pull request,** of either evidence tier: changed functions of one pull
+  request whose counterexamples have the same call (without the comment that names the function a module load was
+  checked for) and the same old and new outcomes are one counterexample, so one cause is counted once (the functions
+  of a module that fails to load give one packet, not one each). The packet shows the first of them and names the
+  others; the private key lists every function it stands for, each with its own tier and caveats, and gives the packet
+  the strongest of their tiers. A pull request with several distinct counterexamples gives several packets, each
+  answered on its own. KC2 compares the share of tier-A packets confirmed with 70%. `summarize.py` reports the same
+  distinct count next to its count of functions with a counterexample.
 
 How the answers are counted (`adjudicate.py tally`): every packet needs answers from two different reviewers, and a
 packet with fewer, or still waiting for a third, counts as not confirmed; the output says how many there are. It reports
