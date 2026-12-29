@@ -214,6 +214,10 @@ def functions(tree):
     return out
 
 
+def odd_layout(text):
+    return "\f" in text or "\r" in text or "\t" in re.sub(r"\S.*", "", text)
+
+
 def skipped(what, skip):
     return any(word in what for word in skip)
 
@@ -234,7 +238,7 @@ def tidy(text, name, rebound, width, skip=()):
     did = []
     if not possible(text, name, frozenset(rebound), width, skip):
         return text, did
-    if "\f" in text or "\r" in text or "\t" in re.sub(r"\S.*", "", text):
+    if odd_layout(text):
         return text, did   # lines or columns that don't count as they look
     for _ in range(200):
         source, node = Source(text), functions(ast.parse(text))[name]

@@ -313,6 +313,13 @@ def too_long(text, only, width, skip=()):
     return out
 
 
+def unix(text):
+    """(the text with "\\n" for line ends, what they were).  Python reads "\\r\\n" as "\\n", in strings too.  A mixture stays as it is."""
+    if "\r\n" in text and "\r" not in text.replace("\r\n", "") and "\n" not in text.replace("\r\n", ""):
+        return text.replace("\r\n", "\n"), "\r\n"
+    return text, "\n"
+
+
 def outside(text, names):
     """The file without the bodies of some functions."""
     tree = ast.parse(text)
@@ -453,7 +460,7 @@ def main(argv=None):
 
     many = len(args.file) > 1 or os.path.isdir(args.file[0])
     quiet = lambda r: None if many and r["verdict"] in ("clean", "not covered") and not r.get("debt") else say(r)   # noqa: E731
-    records, failed, long = [], 0, []
+    records, failed, long, odd = [], 0, [], []
     try:
         prover = rattle.Prover(args.rattle, args.bazel, args.workspace, args.root) if args.rattle else None
         checker = Checker(args.tla, prover, args.evidence)
@@ -464,14 +471,15 @@ def main(argv=None):
             for path in python_files(args.file):
                 try:
                     with open(path, encoding="utf-8", newline="") as handle:
-                        ahead += foreseen(handle.read(), args.function, args.width, args.skip or ())
+                        ahead += foreseen(unix(handle.read())[0], args.function, args.width, args.skip or ())
                 except (SyntaxError, UnicodeDecodeError, ValueError):
                     pass   # said below
             checker.prepare(ahead)
         for path in () if args.against else python_files(args.file):
             with open(path, encoding="utf-8", newline="") as handle:
                 try:
-                    text = handle.read()
+                    raw = handle.read()
+                    text, end = unix(raw)
                     Module(text)
                 except (SyntaxError, UnicodeDecodeError, ValueError) as error:
                     print(f"{path}: not read: {error}", file=sys.stderr)
@@ -481,16 +489,17 @@ def main(argv=None):
                 print(f"-- {path}", flush=True)
             now, found = clean(path, text, args.function, checker, quiet, args.width, args.skip or ())
             records += [{"file": path, **r} for r in found]
+            odd += [path] if tidy.odd_layout(text) else []
             long += [f"{path}: {name}" if many else name for name in too_long(now, args.function, args.width, args.skip or ())]
             if now != text:
                 if not (many and args.write):
                     print("\n" + "".join(difflib.unified_diff(text.splitlines(True), now.splitlines(True), path, path)), end="")
                 if args.write:
                     with open(path, encoding="utf-8", newline="") as handle:
-                        if handle.read() != text:
+                        if handle.read() != raw:
                             raise RuntimeError(f"{path} changed in the meantime; nothing is written")
                     with open(path, "w", encoding="utf-8", newline="") as handle:
-                        handle.write(now)
+                        handle.write(now.replace("\n", end))
                     print(f"\nwritten to {path}")
     except (RuntimeError, OSError, SyntaxError, UnicodeDecodeError, ValueError, subprocess.SubprocessError) as error:
         print(f"tq debt: {error}", file=sys.stderr)
@@ -502,6 +511,8 @@ def main(argv=None):
     verdicts = {r["verdict"] for r in records}
     counts = ", ".join(f"{sum(r['verdict'] == v for r in records)} {v}" for v in ("proved", "different", "not proved", "not covered", "clean") if v in verdicts)
     print(f"\n{counts or 'no function changed'}")
+    if odd:
+        print("control flow left alone, as the file has tabs, form feeds or mixed line ends: " + ", ".join(odd))
     if long:
         print(f"left alone, as a line would be longer than {args.width} (see --width): " + ", ".join(long))
     return 1 if "different" in verdicts else 2 if failed else 3 if verdicts & {"not proved", "not covered"} else 0

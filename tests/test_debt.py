@@ -27,6 +27,9 @@ class Trusting:
     def check_flow(self, old, new, name, rebound):
         return {"function": name, "verdict": self.verdict, "why": ""}
 
+    def prepare(self, pieces):
+        pass
+
 
 def clean(text, tmp_path, verdict="proved"):
     path = tmp_path / "old.py"
@@ -436,3 +439,21 @@ def test_many_ifs_in_a_row_are_proved_one_by_one():
     for wrong in (text.replace("a(7) and b(7)", "b(7) and a(7)"), text.replace("c(3)", "c(4)")):
         with pytest.raises(Unsupported, match="tests in one piece"):   # refused: no small pieces show it, and it is too much for one
             passes(old, wrong)
+
+
+def test_windows_line_ends_are_kept_and_mixed_ones_left_alone(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "Checker", lambda *a: Trusting("proved"))
+    monkeypatch.setattr(cli.shutil, "which", lambda name: name)
+    old = (HEAD + "    if a():\n        if b():\n            c('''x\n    y''')\n            d()\n    if a:\n        if b:\n            c()\n").encode()
+    files = {"windows.py": old.replace(b"\n", b"\r\n"), "mixed.py": old.replace(b"\n", b"\r\n", 2), "tabs.py": old.replace(b"    ", b"\t")}
+    for name, content in files.items():
+        (tmp_path / name).write_bytes(content)
+    (tmp_path / "tla.jar").write_bytes(b"")
+    cli.main([str(tmp_path), "--write", "--tla", str(tmp_path / "tla.jar"), "--rattle", ""])
+    new = (tmp_path / "windows.py").read_bytes()
+    assert new.count(b"\r\n") == new.count(b"\n") == new.count(b"\r") and b"    if a and b:\r\n        c()\r\n" in new
+    assert ast.dump(ast.parse(new)) == ast.dump(ast.parse(new.replace(b"\r\n", b"\n"))) and b"'''x\r\n    y'''" in new
+    assert all((tmp_path / n).read_bytes() == files[n] for n in ("mixed.py", "tabs.py"))
+    said = capsys.readouterr().out
+    assert "mixed line ends" in said and "mixed.py" in said.split("mixed line ends")[1] and "tabs.py" in said.split("mixed line ends")[1]
+    assert "windows.py" not in said.split("mixed line ends")[1]
