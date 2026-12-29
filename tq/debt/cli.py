@@ -23,7 +23,7 @@ import shutil
 import subprocess
 import sys
 
-from . import flow, rattle, rules, tidy, tla
+from . import flow, modern, rattle, rules, tidy, tla
 from .model import Module, Unsupported, constants_read, read, signature
 
 RUNNER = """
@@ -402,12 +402,16 @@ def clean(path, text, only, checker, say, width=100, skip=()):
 
 
 def changed(old, new, only=()):
-    """(name, the two versions, what is set aside, the two without it) for each function that both modules have and that changed."""
+    """(name, what the comparison assumes, the two versions to compare) for each function that both modules have and that changed:
+    without a docstring or type hints that changed, and what both spell differently in one spelling."""
+    taken = {n for m in (old, new) for n in [*m.bound, *m.top, *(x.arg for x in ast.walk(m.tree) if isinstance(x, ast.arg))]}
     a, b = tidy.functions(old.tree), tidy.functions(new.tree)
     for name in only or [n for n in a if n in b]:
         if name in a and name in b and (only or ast.dump(flow.own(a[name])) != ast.dump(flow.own(b[name]))):
             aside = [what for what, x, y in zip(("docstring", "type hints"), flow.notes(a[name]), flow.notes(b[name])) if x != y]
-            yield name, aside, [flow.without_notes(f) if aside else f for f in (a[name], b[name])]
+            versions = [flow.own(flow.without_notes(f) if aside else f) for f in (a[name], b[name])]
+            versions, assumed = modern.alike(*versions, taken, [modern.method_of(m.tree, f) for m, f in ((old, a[name]), (new, b[name]))])
+            yield name, [f"nothing reads its {' or '.join(aside)}, which changed"] * bool(aside) + assumed, versions
 
 
 def rebound_in(old, new):
@@ -444,12 +448,12 @@ def against(old_path, new_path, only, checker, say):
     for name in only or ():
         if name not in a or name not in b:
             raise RuntimeError(f"no function {name} in both files")
-    for name, aside, versions in changed(old, new, only):
+    for name, assumed, versions in changed(old, new, only):
         record = checker.check(old, new, name) if name in old.functions and name in new.functions else {"verdict": "not covered", "why": ""}
         if record["verdict"] in ("not covered", "not proved"):
             second = checker.check_flow(*versions, name, rebound_in(old, new))
-            if aside and second["verdict"] == "proved":
-                second["assumes"].append(f"nothing reads its {' or '.join(aside)}, which changed")
+            if second["verdict"] == "proved":
+                second["assumes"] += assumed
             if second["verdict"] == "proved" or record["verdict"] == "not covered":
                 record = second
         records.append(record)

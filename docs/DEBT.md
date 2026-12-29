@@ -16,6 +16,8 @@ python -m tq debt old/ --against new/             # the same for two folders, su
 ```
 
 `--against` sets a changed docstring or type hint aside, and then lists it under `assumes`. When it can't prove a rewrite, it says where the two versions part.
+It reads modern spellings as the old ones: `super()`, f-strings for `.format(..)` and for `%` with a tuple, `{..}` for `set([..])` and `dict(..)`, `OSError` for `IOError`. Where that has a condition,
+`assumes` gives it: read those lines, as the proof doesn't cover them.
 Between releases of ten packages it proved 34 functions that people had rearranged ([the numbers](debt/real.md#changes-that-people-made)).
 
 ## On real code

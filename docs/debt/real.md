@@ -59,7 +59,7 @@ At first Rattle left one right rewrite unproved, `modified` in web.py, as it got
 
 ## Changes that people made
 
-*29 Dec 2026.* 23 pairs of releases that follow each other, of ten packages (nltk 3.5 to 3.8.1, Jinja2 2.11.3 to 3.1.4, Werkzeug 0.16.1 to 2.3.8, and so on). Which of the changes
+*29 Dec 2026.* 24 pairs of releases that follow each other, of ten packages (nltk 3.5 to 3.9.1, Jinja2 2.11.3 to 3.1.4, Werkzeug 0.16.1 to 2.3.8, and so on). Which of the changes
 between them kept what a function does? 5,154 functions changed. We sorted them with the comparison that `--against` uses, and ran `--against` itself, with its proofs, on the 34 below:
 
 | | Functions |
@@ -89,3 +89,25 @@ so `path_similarity` of *good* and *bad* went from `None` to 0.33. The release n
 | requests 2.25.1 → 2.28.2 | 2 | 0 | 32 | 36 | 9 s |
 
 The one that is different is a help page of nltk with new links. Not proved is mostly new wording or new features: the tool shows for each where the two versions part.
+
+### Modern spellings
+
+Many of the refusals were edits like `super(C, self)` to `super()`, `"{}".format(x)` to an f-string, `dict(a=1)` to `{"a": 1}` or `IOError` to `OSError`. `--against` now reads those as the same:
+
+| Release | Lines in the report | Proved before | Proved now |
+|---|---|---|---|
+| nltk 3.6 → 3.6.7 | 1,286 | 238 | 634 |
+| Werkzeug 1.0.1 → 2.0.3 | 773 | 260 | 280 |
+| networkx 3.1 → 3.2.1 | 1,237 | 45 | 45 |
+| Jinja2 2.11.3 → 3.1.4 | 695 | 327 | 333 |
+| pyparsing 3.0.9 → 3.1.4 | 254 | 53 | 78 |
+| paramiko 2.12.0 → 3.4.0 | 184 | 41 | 47 |
+| requests 2.25.1 → 2.28.2 | 70 | 2 | 17 |
+
+Of the 1,434 now proved, 101 assume nothing, 962 only that nothing reads the docstring or type hints, and 371 have a condition to look at under `assumes`, such as
+"format() and str() give the same for x".
+
+These spellings are matched in Python, before the proof, so we checked that part on its own ([`check_modern.py`](check_modern.py)): 5,644 such expressions of the packages here and of
+Python's library. 4,920 could be run in both spellings, with stand-ins that note what happens, and gave the same. Of 22,800 planted mistakes, 87 make no difference and the others are all seen.
+The first run found an error of ours: `set([7, 8, 47])` and `{7, 8, 47}` are equal, but can give their members in another order. That is now a condition.
+`"%s" % x` is left alone, as it does something else if x is a tuple.

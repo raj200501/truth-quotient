@@ -546,3 +546,70 @@ def test_long_texts_are_cut_where_they_can_be_told_apart():
     [piece] = flow.pieces(tidy.functions(ast.parse(old))["f"], tidy.functions(ast.parse(old.replace("x1'", "x2'")))["f"])
     before, after = piece.spelled(piece.traces(0)[()], piece.traces(1)[()])
     assert "x1')" in before and "x2')" in after and before.endswith("b(); return None") and len(before) < 120
+
+
+def modernized(old, new, rebound=()):
+    """(judged the same, what that assumes) for f in class C, as --against does it"""
+    [(_, assumed, versions)] = list(cli.changed(Module(old), Module(new)))
+    try:
+        return all(p.traces(0) == p.traces(1) for p in flow.pieces(*versions, set(rebound))), assumed
+    except Unsupported:
+        return False, []
+
+
+def method(line, top="", head="def f(self, a, b):"):
+    return f"{top}class C(D):\n    {head}\n        {line}\n"
+
+
+@pytest.mark.parametrize("old, new, assumed", [
+    ("g('{}'.format(a))", "g(f'{a}')", 0),
+    ("g('{0!r:>5}{{'.format(a))", "g(f'{a!r:>5}{{')", 0),
+    ("g('{} {x}'.format(a, x=b))", "g(f'{a} {b}')", 1),
+    ("g('%r%%' % (a,))", "g(f'{a!r}%')", 0),
+    ("g('%s: %r' % (a, b))", "g(f'{a}: {b!r}')", 2),
+    ("super(C, self).f(a, b)", "super().f(a, b)", 1),
+    ("g(set([a, b]))", "g({a, b})", 1),
+    ("g(dict(a=a, b=1), dict(), list())", "g({'a': a, 'b': 1}, {}, [])", 0),
+    ("raise IOError(a)", "raise OSError(a)", 0),
+])
+def test_modern_spellings_are_the_same(old, new, assumed):
+    good, why = modernized(method(old), method(new))
+    assert good and len(why) == assumed, why
+
+
+@pytest.mark.parametrize("old, new", [
+    ("g('%s' % a)", "g(f'{a}')"),   # not if a is a tuple
+    ("g('%d' % (a,))", "g(f'{a}')"),
+    ("g('%s %r' % (a, b))", "g(f'{b} {a!r}')"),
+    ("g('%s %s' % (a, b))", "g(f'{a} {a}')"),
+    ("g('{} {}'.format(a, b))", "g(f'{a}{b}')"),
+    ("g('{1} {0}'.format(a(), b()))", "g(f'{b()} {a()}')"),   # the calls change places
+    ("g('{}'.format(a, b()))", "g(f'{a}')"),
+    ("g('{:{}}'.format(a, b))", "g(f'{a}')"),
+    ("g('{}'.format(*a))", "g(f'{a}')"),
+    ("super(E, self).f(a, b)", "super().f(a, b)"),   # skips a class
+    ("super(C, a).f(a, b)", "super().f(a, b)"),
+    ("self = a; super(C, self).f(a, b)", "self = a; super().f(a, b)"),
+    ("g(lambda: super(C, self).f(a, b))", "g(lambda: super().f(a, b))"),
+    ("g(set([a, b]))", "g({a})"),
+    ("g(set(a))", "g({a})"),
+    ("g(dict(a=a))", "g({a: a})"),
+    ("g(dict(**a))", "g({})"),
+])
+def test_what_only_looks_like_a_modern_spelling_is_not(old, new):
+    assert not modernized(method(old), method(new))[0]
+
+
+def test_modern_spellings_need_the_names_that_python_gives():
+    for top in ("from x import *\n", "from x import dict, IOError, super\n", "def dict(**k): pass\nIOError = super = 1\n"):
+        for old, new in (("g(dict(a=1))", "g({'a': 1})"), ("raise IOError(a)", "raise OSError(a)"), ("super(C, self).f(a)", "super().f(a)")):
+            assert not modernized(method(old, top), method(new, top))[0], (top, old)
+    head = "def f(self, dict):"
+    assert not modernized(method("dict(a=1)", head=head), method("{'a': 1}", head=head))[0]
+
+
+def test_two_errors_that_are_one_in_an_except_clause():
+    old = method("try:\n            a()\n        except (IOError, OSError):\n            b()")
+    assert modernized(old, old.replace("(IOError, OSError)", "OSError")) == (True, [])
+    assert not modernized(old, old.replace("(IOError, OSError)", "KeyError"))[0]
+    assert not modernized(old.replace("OSError)", "KeyError)"), old.replace("(IOError, OSError)", "OSError"))[0]
