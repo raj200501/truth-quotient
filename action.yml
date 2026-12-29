@@ -31,7 +31,9 @@ inputs:
       The install runs outside the sandbox, so it runs in a copy of the base branch's files at its tip: the pull
       request's own files take no part in it (a pull request can still edit the workflow file itself, as on any
       pull_request workflow). Like any CI install it runs your dependencies' install code; if it fails, the check
-      still runs and the report says so.
+      still runs and the report says so. The install runs only where the check gets root (sandbox: auto with
+      passwordless sudo, or a root runner); on a runner that is not root, with sandbox: user or without sudo,
+      nothing is installed, because packages are stand-ins there.
     default: auto
   torch-index:
     description: >-
@@ -64,8 +66,8 @@ inputs:
     default: "300"
   seconds:
     description: >-
-      Time budget for the generated ordinary inputs of each changed function, in seconds. The fixed edge cases may
-      take as long again and the generated edge cases about a third of it. The search for one function is stopped
+      Time budget for the generated ordinary inputs of each changed function, in seconds. The boundary values and
+      the fixed edge cases may each take as long again, and the generated edge cases about a third of it. The search for one function is stopped
       after about three times this plus 50 seconds of wall-clock time; a difference it finds is then confirmed by
       two fresh runs of up to 70 seconds each.
     default: "10"
@@ -75,7 +77,8 @@ inputs:
   sandbox:
     description: >-
       auto: run the check through sudo when the runner allows it (GitHub-hosted runners do), so that the code
-      under test runs as the nobody user without network. user: run as the runner's own user.
+      under test runs as the nobody user without network. user: run as the runner's own user; on a runner
+      that is not root, no dependencies are then installed and packages are stand-ins.
     default: auto
   artifact-name:
     description: Name of the artifact holding the repro scripts (change it when a job runs the action twice). A repro script runs the pull request's code with no sandbox, as whoever runs it; run one only in a throwaway container or virtual machine.
