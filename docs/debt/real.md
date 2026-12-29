@@ -194,6 +194,18 @@ The attack with planted mistakes, on 12 pairs of releases, most of them new to i
 
 It now knows what the functions inside mention, and the attack has this case among its own examples. We ran the comparisons since then again, and no verdict had come from it.
 
+### Pairs written to mislead it
+
+*29 Dec 2026.* We wrote 98 pairs of small functions that look alike, and ran both of each: 86 really differ. The tool called 27 of those proved. Most stated a condition that is broken there, such as "x is a plain int", which is what a condition is for. But 14 were wrong or of no use, and are refused now:
+
+- Conditions that are seen to be false in the code itself: `x > 2`, `not x`, `float(x)` or `x * 0.5` as "a plain int", and a name that was just set to a tuple as "no tuple".
+- `a + [a.pop()]` and `[*a, a.pop()]`, where the second one also has what was taken out.
+- `tuple(list(a))` and `tuple(a)`, which gives `a` itself if that is a tuple.
+- A variable that is read through `sys._getframe()`.
+- `assertEquals` in a class that defines its own.
+
+Of the 13 that are left, 12 state the condition that is broken. The last is a limit: if a module replaces `list` through `globals()["list"] = ..`, the tool doesn't see it, and still takes `list()` for `[]`. No approval in the examples above was lost by this.
+
 ## Changes that pyupgrade and flynt made
 
 *29 Dec 2026.* Two more tools that rewrite code, on the same packages: pyupgrade 3.22.0 (`--py39-plus`), and flynt 1.0.6 (`-tc -tj`), which makes f-strings of `%` and of texts that are added up.

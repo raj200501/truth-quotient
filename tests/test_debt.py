@@ -762,7 +762,7 @@ def test_what_only_looks_like_it_is_not(old, new):
     ("return a + b + [1]", "return [*a + b, 1]", ["a + b is a plain list"]),
     ("return list(a) + [g(b)]", "return [*list(a), g(b)]", []),
     ("return [x for x in a] + [1]", "return [*[x for x in a], 1]", []),
-    ("return a + [a.pop()]", "return [*a, a.pop()]", ["a is a plain list", "working out [a.pop()] doesn't change a"]),
+    ("return a + [a.next()]", "return [*a, a.next()]", ["a is a plain list", "working out [a.next()] doesn't change a"]),
     ("return a + (b.pop(),)", "return (*a, b.pop())", ["a is a plain tuple"]),
 ])
 def test_a_sum_of_lists_written_as_one(old, new, assumed):
@@ -1029,3 +1029,24 @@ def test_a_function_inside_reads_the_variables_too(old, new):
     """The comparison is without the bodies of functions inside.  It must not take a variable that they read for one that nothing reads."""
     assert not modernized(method(old), method(new))[0]
     assert flow.mentioned_inside(flow.own(flow.own(tidy.functions(ast.parse(method(old)))["C.f"]))) >= {"x"}
+
+
+@pytest.mark.parametrize("old, new", [
+    ("g('%d' % (a > 2))", "g(f'{a > 2}')"),   # 1, and True
+    ("g('%d' % (not a))", "g(f'{not a}')"),
+    ("g('%d' % isinstance(a, int))", "g(f'{isinstance(a, int)}')"),
+    ("g('%d' % float(a))", "g(f'{float(a)}')"),
+    ("g('%d' % (a * 0.5))", "g(f'{a * 0.5}')"),
+    ("x = (a,); g('%s' % x)", "x = (a,); g(f'{x}')"),
+    ("a = tuple(a); x = a; g('%s' % x)", "a = tuple(a); x = a; g(f'{x}')"),
+    ("return a + [a.pop()]", "return [*a, a.pop()]"),
+    ("c = a; return a + [c.pop()]", "c = a; return [*a, c.pop()]"),
+    ("x = 1; return sys._getframe().f_locals", "return sys._getframe().f_locals"),
+])
+def test_a_condition_that_is_seen_to_be_false_is_no_condition(old, new):
+    assert not modernized(method(old), method(new))[0]
+
+
+def test_a_class_with_its_own_assert_equals():
+    top = "class T:\n    def assertEquals(self, a, b): return 2\n\n\n"
+    assert not modernized(method("self.assertEquals(a, b)", top), method("self.assertEqual(a, b)", top))[0]
