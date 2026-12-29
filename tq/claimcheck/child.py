@@ -2357,11 +2357,14 @@ class Search:
         }
 
     def raised_here(self, outcome):
-        """Whether an outcome is an exception a raise statement of the changed function's own code raised (in its
-        body, or in a function defined inside it), not one a function it calls raised or Python's own operations:
-        engine.rejection_caveat keeps the new version accepting such an input at tier A."""
-        where = getattr(outcome, "raised_in", None)
-        if outcome.kind != "raise" or not where:
+        """Whether an outcome is an exception the changed function's own code raised on purpose (a raise statement in
+        its body, or in a function defined inside it, or its call of sys.exit), at the call or, for a returned
+        iterator, while it was read; not one a function it calls raised or Python's own operations:
+        engine.rejection_caveat grades a difference from such a check of the old version's as one from an input it
+        handled."""
+        where = (getattr(outcome, "raised_in", None) if outcome.kind == "raise" else
+                 getattr(outcome, "read_raised_in", None) if outcome.kind == "return" else None)
+        if not where:
             return False
         target = self.targets["old"]
         path, qualname = where

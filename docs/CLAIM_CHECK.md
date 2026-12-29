@@ -9,7 +9,7 @@ It answers with one of three things for each changed function:
 
 | Answer | Meaning |
 |---|---|
-| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier A, the strongest evidence, also needs the old version to have accepted the input, or to have rejected it with a `raise` statement of the changed function's own (a check the new version drops; a new version that fails where the old one returned stays tier A), and every argument, and every argument of the constructor call that built the instance, to be of a kind the code declares: a type hint the checker could use, a default value, a literal the code compares the parameter with, or an `isinstance` check ([how it grades](#grading)). Tier B carries a caveat: both versions reject the input and differ only in how (the exception, its message, the output, the exit status), the old version rejected the input (other than by a `raise` statement of the changed function's own) and the new one accepts it, an argument whose kind was inferred (from how the code uses it, from its name, from a constant taken from elsewhere in the code) or guessed, an object built from how the code uses a parameter, a value its type hint does not allow, a hint the checker could not use, a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a stand-in for missing code, a name whose binding the change removed, an exception from inside an installed package that may need settings the sandbox lacks, a run that imported a package installed on a guess (at its newest version, since nothing in the repository names one; see [Limits](#limits)), and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
+| **Counterexample** (tier A or B) | An input the old version handled, on which the new version returns something else, raises an exception that is not the old one or a subclass of it (or none, or one that lost a base class an `except` could catch it by), prints something else, exits with another status, leaves its arguments, object or module in a different state, or does not finish in time where the old version answered quickly (tier B). *Handled* means the old version returned, or rejected the input on purpose: with a `raise` statement (also one that runs while a returned iterator is read), a `ValueError`, an `OSError`, an exit through `sys.exit`, or an exception class of the code or of a library. A crash such as a `TypeError` from an operation, or the interpreter's recursion limit, on an input the code did not expect is not a promise the new version has to keep. Reproduced in fresh processes. Tier A, the strongest evidence, also needs the old version to have accepted the input, or to have rejected it by a check of the changed function's own (a `raise` statement or a `sys.exit` call in it, a check the new version drops or makes reject in another way; a new version that fails where the old one returned stays tier A), and every argument, and every argument of the constructor call that built the instance, to be of a kind the code declares: a type hint the checker could use, a default value, a literal the code compares the parameter with, or an `isinstance` check ([how it grades](#grading)). Tier B carries a caveat: both versions reject the input and differ only in how (the exception, its message, the output, the exit status), the old version rejected the input and the new one accepts it (either one unless the old version's rejection was a check of the changed function's own), an argument whose kind was inferred (from how the code uses it, from its name, from a constant taken from elsewhere in the code) or guessed, an object built from how the code uses a parameter, a value its type hint does not allow, a hint the checker could not use, a difference `==` does not see (dict order, the type of an equal value), an edge-case input, a stand-in for missing code, a name whose binding the change removed, an exception from inside an installed package that may need settings the sandbox lacks, a run that imported a package installed on a guess (at its newest version, since nothing in the repository names one; see [Limits](#limits)), and others ([plan](../research/studies/claim_check/PLAN.md#outcomes)). |
 | **No difference on N inputs** | The two versions agreed on all N inputs compared, and those inputs ran at least one changed line of each version that has one (the report gives how many of the changed lines ran; lines that only inputs set aside ran do not count). Inputs set aside (a version ran past the time limit, ran into a resource limit (it could not start a thread or a process, or ran out of memory or open files), needed a stand-in, met the sandbox's refusal, or the old version did not repeat itself; or a getter ran out of time in one version only and a difference remained) are not in N; the report counts them and says why. A run that imported a package installed on a guess keeps this answer, with a note that names the package. Not a proof. |
 | **Unknown / not checked** | The checker could not run it, or no compared input ran the change, with the reason: an async generator or a change between a plain and an async function, a changed signature, a constructor it cannot build, a change outside any function it can run, a change that no compared input ran (including one that only inputs set aside reached, such as inputs that needed a stand-in). Nothing is passed over in silence: added, deleted and moved files and added or removed functions are listed too. |
 
@@ -25,7 +25,7 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 
 > ### Claim Check: the claim "refactor: modernize helpers (no behavior change)" is contradicted
 >
-> 4 of 6 changed function(s) behave differently from the version they replace, on inputs the old version handled (tier A: inputs it accepted or its own raise statement rejected, every argument of a kind the code declares).
+> 4 of 6 changed function(s) behave differently from the version they replace, on inputs the old version handled (tier A: inputs it accepted or its own check rejected, every argument of a kind the code declares).
 >
 > | Function | Call | Before | After | Evidence |
 > |---|---|---|---|---|
@@ -46,7 +46,7 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 >
 > No difference found (not a proof): `total_quantity` (400 inputs, changed lines run: old 4/4, new 1/1)
 >
-> <sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes outside temporary folders of its own. A difference counts only on an input the old version handled (it returned, rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if it repeats in fresh processes. Tier A needs the old version to have accepted the input (returned, not raised) or to have rejected it with a raise statement of the changed function's own, every argument to be of a kind the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), and no other caveat; every other difference is tier B, with the caveats that say why.</sub>
+> <sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes outside temporary folders of its own. A difference counts only on an input the old version handled (it returned, rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if it repeats in fresh processes. Tier A needs the old version to have accepted the input (returned, not raised) or to have rejected it by a check of the changed function's own (a raise statement or sys.exit call in it), every argument to be of a kind the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), and no other caveat; every other difference is tier B, with the caveats that say why.</sub>
 
 Each of the five is a real difference a reviewer skimming the diff would likely miss (the `mean` one only on an
 infinite input, so it is tier B and folded):
@@ -370,22 +370,28 @@ flowchart LR
 8. <a id="grading"></a>**Grade.** A reproduced counterexample is tier A when nothing qualifies it, else tier B with a
    caveat for each cause (one caveat per cause, however many arguments or outcomes it covers). Besides the
    caveats above (an edge-case input, a difference `==` does not see, a stand-in, a hang, and the others),
-   three rules decide what tier A means:
+   these rules decide what tier A means:
    - **Both versions reject the input** (each ends with an exception, a `SystemExit` with an error status
      included; or one raises at the call and the other only while its result is read): tier B, with the caveat
      "both versions reject this input; they differ only in how (...)", naming what differs: the exception
      (and the `except` that no longer catches it), its message, the exit status or `SystemExit.code`, the
-     printed or error output, the state after the call. An input the old version rejects on purpose is one
-     whose answer callers do not depend on beyond its being an error.
+     printed or error output, the state after the call. Such an input is one whose answer callers do not
+     depend on beyond its being an error, when the old version's rejection did not come from a check of the
+     changed function's own (see the exception below).
    - **The old version rejected the input and the new one accepts it** (returns, or exits with status 0):
-     tier B, with the caveat "the old version rejected this input (ValueError); the new version accepts it",
-     when the rejection came from a function the changed one calls (a helper of the project, a library, a
-     builtin such as `int(text)`), from one of Python's own operations, or on an argument whose kind the code
-     does not declare (the next rule). When a `raise` statement of the changed function's own code raised it
-     (in its body, or in a function defined inside it) and every argument is of a kind the code declares, the
-     new version drops a check the old one made: that stays tier A (old: `if n < 0: raise
-     ValueError('negative')`, new: no check; `f(-1)` is a tier-A counterexample). A new version that fails where
-     the old one returned stays tier A.
+     tier B, with the caveat "the old version rejected this input (ValueError); the new version accepts it".
+   - **The exception: a check of the changed function's own.** When the old version's rejection came from the
+     changed function's own code on purpose (a `raise` statement in its body or in a function defined inside it,
+     also one that runs while a returned iterator is read, or its own call of `sys.exit`) and every argument
+     is of a kind the code declares (the next rule), neither caveat applies: the change drops a check the old
+     version made, or makes it reject in another way (another exception, one that lost a base class an `except`
+     caught it by, another exit status, other output, at another time), which callers can depend on, so the
+     counterexample stays tier A (old: `if n < 0: raise ValueError('negative')`, new: no check; `f(-1)` is a
+     tier-A counterexample). A difference `==` does not see between the two exceptions keeps its caveat ("both
+     versions raise SystemExit; ..."). A rejection that came from a function the changed one calls (a helper of
+     the project, a library, a builtin such as `int(text)`, a helper that calls `sys.exit`), from one of
+     Python's own operations, or on an argument whose kind the code does not declare gets the caveats above. A
+     new version that fails where the old one returned stays tier A.
    - **Every argument's kind comes from what the code declares.** For each argument of the input, and each
      argument of the constructor call that built the instance a method is called on (an argument left out,
      whose default is used, has nothing to check), the value must be of a kind the code itself declares: one

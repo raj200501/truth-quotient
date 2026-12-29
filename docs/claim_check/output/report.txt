@@ -39,4 +39,4 @@ DIFFERS   shop/timeutil.py::to_utc_iso  (value; evidence tier A)
   new:   returns '1969-12-31T20:30:01.500000'
   repro: docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py  (reproduced in a fresh process: True)
 
-Tier A needs the old version to have accepted the input (returned, not raised) or to have rejected it with a raise statement of the changed function's own, every argument to be of a kind the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), and no other caveat; every other difference is tier B, with the caveats that say why.
+Tier A needs the old version to have accepted the input (returned, not raised) or to have rejected it by a check of the changed function's own (a raise statement or sys.exit call in it), every argument to be of a kind the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), and no other caveat; every other difference is tier B, with the caveats that say why.

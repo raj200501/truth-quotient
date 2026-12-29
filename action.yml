@@ -53,7 +53,7 @@ inputs:
     description: "claims: only pull requests whose title or description claims unchanged behavior. all: every pull request."
     default: claims
   fail-on:
-    description: "A: fail on counterexamples without a caveat (tier A: the old version accepted the input or rejected it with a raise statement of the changed function's own, and every argument is of a kind the code declares through a type hint, a default, a literal it is compared with or an isinstance check). B: also on those with a caveat (tier B: among others, an input both versions reject, one only the new version accepts (unless the changed function's own raise statement rejected it), or an argument whose kind was inferred). none: report only."
+    description: "A: fail on counterexamples without a caveat (tier A: the old version accepted the input or rejected it by a check of the changed function's own, a raise statement or sys.exit call in it, and every argument is of a kind the code declares through a type hint, a default, a literal it is compared with or an isinstance check). B: also on those with a caveat (tier B: among others, an input both versions reject or only the new version accepts, unless the old version rejected it by a check of the changed function's own, or an argument whose kind was inferred). none: report only."
     default: A
   comment:
     description: "always, on-difference or never: whether to post (and keep updating) one comment on the pull request."

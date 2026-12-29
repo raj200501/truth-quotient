@@ -1,6 +1,6 @@
 ### Claim Check: the claim "refactor: modernize helpers (no behavior change)" is contradicted
 
-4 of 6 changed function(s) behave differently from the version they replace, on inputs the old version handled (tier A: inputs it accepted or its own raise statement rejected, every argument of a kind the code declares).
+4 of 6 changed function(s) behave differently from the version they replace, on inputs the old version handled (tier A: inputs it accepted or its own check rejected, every argument of a kind the code declares).
 
 | Function | Call | Before | After | Evidence |
 |---|---|---|---|---|
@@ -21,4 +21,4 @@ Each row reproduced in fresh processes. Repro scripts (standard library only; ex
 
 No difference found (not a proof): `total_quantity` (400 inputs, changed lines run: old 4/4, new 1/1)
 
-<sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes outside temporary folders of its own. A difference counts only on an input the old version handled (it returned, rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if it repeats in fresh processes. Tier A needs the old version to have accepted the input (returned, not raised) or to have rejected it with a raise statement of the changed function's own, every argument to be of a kind the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), and no other caveat; every other difference is tier B, with the caveats that say why.</sub>
+<sub>Claim Check runs the old and the new version of each changed function on generated inputs, each in a sandbox without network or file writes outside temporary folders of its own. A difference counts only on an input the old version handled (it returned, rejected the input with an error it raises on purpose, or exited through <code>sys.exit</code>) and only if it repeats in fresh processes. Tier A needs the old version to have accepted the input (returned, not raised) or to have rejected it by a check of the changed function's own (a raise statement or sys.exit call in it), every argument to be of a kind the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), and no other caveat; every other difference is tier B, with the caveats that say why.</sub>

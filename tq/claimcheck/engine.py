@@ -361,14 +361,18 @@ def rejection_caveat(counterexample):
     exception, or one raises at the call and the other only while its result is read): they differ only in how or
     when.  The old version rejects it and the new one does not: the new version accepts an input the old one
     rejected.  Either way the input is not one the old version handled by returning, so it is tier B, but for one
-    case: the old version's own code rejected the input on purpose (a raise statement in the changed function, see
-    child.Search.raised_here) and every argument is of a kind the code declares (input_kinds is empty), so the new
-    version drops a check the old one made, which stays tier A.  A new version that fails where the old one returned
-    stays tier A."""
+    case: the old version's own code rejected the input on purpose (a raise statement in the changed function or its
+    call of sys.exit, see child.Search.raised_here) and every argument is of a kind the code declares (input_kinds
+    is empty).  Then the change alters a check the old version made: it drops it, or the check now rejects in
+    another way (another exception, one that lost a base class, another exit status, other output, at another
+    time), and that stays tier A; a difference == does not see between the two exceptions keeps the caveat grade
+    gives it ("both versions raise ...").  A new version that fails where the old one returned stays tier A."""
     if counterexample.get("hang") or counterexample.get("load"):
         return None
     kind = str(counterexample.get("class", ""))
     old, new = counterexample.get("old") or {}, counterexample.get("new") or {}
+    if counterexample.get("old_raised_here") and counterexample.get("input_kinds") == []:
+        return None   # a check of the changed function's own, dropped or changed
     if kind.startswith(DEFERRED[0]):
         return ("both versions reject this input; they differ only in when: the old version raised "
                 f"{error_name(new) or 'its error'} only while its result was read, the new one at the call")
@@ -378,8 +382,6 @@ def rejection_caveat(counterexample):
     if rejects(old) and rejects(new):
         return "both versions reject this input; they differ only in how (" + "; ".join(rejection_differs(old, new, kind)) + ")"
     if rejects(old) and new.get("kind") in ("return", "raise"):
-        if counterexample.get("old_raised_here") and counterexample.get("input_kinds") == []:
-            return None   # a check of the changed function's own, dropped
         status = exit_status(old)
         what = error_name(old) + (f", exit status {status}" if status is not None else "")
         return f"the old version rejected this input ({what}); the new version accepts it"

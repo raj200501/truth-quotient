@@ -3223,7 +3223,7 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 class Outcome:
     __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
                  "raised_by", "package", "output", "exit_code", "exit_status", "between", "read_raised_by", "elapsed", "limit",
-                 "own_classes", "slow_read", "cut", "pending", "garbage", "missed", "uses", "stand_in", "raised_in")
+                 "own_classes", "slow_read", "cut", "pending", "garbage", "missed", "uses", "stand_in", "raised_in", "read_raised_in")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | resources | invalid
@@ -3240,13 +3240,15 @@ class Outcome:
         self.mro = ()                  # for a raise: the exception's classes, most specific first
         self.own_classes = ()          # for a raise: those of them the code under test defines
         self.raised_by = None          # "raise statement" when the code under test raised it explicitly
-        self.raised_in = None          # then: (path, qualname) of the function whose raise statement it was
+        self.raised_in = None          # then: (path, qualname) of the function whose raise statement it was; for a
+                                       # SystemExit, of the function that called sys.exit (see exit_code_of)
         self.package = None            # for a raise: the installed package it came from (see package_origin)
         self.output = ("", "")          # what the call printed: (stdout, stderr)
         self.exit_code = None          # for SystemExit: repr of its code
         self.exit_status = None        # for SystemExit: the status the process would exit with (see exit_status)
         self.between = None            # for a second call: (change to the first result, change to the instance)
         self.read_raised_by = None     # for a returned iterator that raised while it was read: as raised_by, for that error
+        self.read_raised_in = None     # and as raised_in
         self.elapsed = None            # seconds the call took, for a return or a raise
         self.limit = None              # for a timeout during the call: the time limit it ran past
         self.slow_read = ""            # where a getter (or the whole reading) ran out of time: "value", "state", both
@@ -4577,7 +4579,9 @@ class _Chain:
                 ("value", slow_value > slow_before or SLOW_READS[0] > slow_state),
                 ("state", slow_before > slow_reads or slow_state > slow_value)) if slow)
             if read_error is not None and isinstance(value, tuple) and value[:1] == ("iterator",):
-                outcome.read_raised_by = raise_site(world, read_error)
+                code = raise_code(world, read_error)
+                outcome.read_raised_by = "raise statement" if code is not None else None
+                outcome.read_raised_in = code_place(code)
         except BaseException as error:
             if isinstance(error, KeyboardInterrupt):
                 raise
@@ -4755,7 +4759,9 @@ def _run_call(world, target, call_input, seconds, reuse=None):
             ("value", slow_value > slow_before or SLOW_READS[0] > slow_state),
             ("state", slow_before > slow_reads or slow_state > slow_value)) if slow)
         if read_error is not None and isinstance(value, tuple) and value[:1] == ("iterator",):
-            outcome.read_raised_by = raise_site(world, read_error)
+            code = raise_code(world, read_error)
+            outcome.read_raised_by = "raise statement" if code is not None else None
+            outcome.read_raised_in = code_place(code)
     except StubTouched:
         return Outcome("unavailable", touched=list(TOUCHED))
     except CallTimeout:
@@ -4829,8 +4835,9 @@ def _raised(world, error, began):
     outcome.own_classes = tuple(class_label(c) for c in type(error).__mro__ if under_test(c))
     code = raise_code(world, error)
     outcome.raised_by = "raise statement" if code is not None else None
-    if code is not None:
-        outcome.raised_in = (_COPY_TAG.sub("", code.co_filename, count=1), code.co_qualname)
+    if code is None and isinstance(error, SystemExit):
+        code = exit_code_of(error)
+    outcome.raised_in = code_place(code)
     outcome.package = package_origin(world, error, outcome.raised_by)
     outcome.elapsed = time.monotonic() - began
     outcome.stand_in = stand_in_error(error)
@@ -4878,6 +4885,23 @@ def raise_site(world, error):
     A bare `raise` (or `raise e`) in a handler leaves the original line in the traceback, but the
     frame itself stopped on the raise statement."""
     return "raise statement" if raise_code(world, error) is not None else None
+
+
+def code_place(code):
+    """(path, qualname) of a code object of the code under test, without its copy's tag, or None."""
+    return None if code is None else (_COPY_TAG.sub("", code.co_filename, count=1), code.co_qualname)
+
+
+def exit_code_of(error):
+    """For a SystemExit that no raise statement raised: the code object of the frame of the code under test that
+    called sys.exit (the innermost frame of the traceback, since sys.exit has none of its own), or None when the
+    innermost frame is a library's (argparse exiting on a bad argument)."""
+    tb = error.__traceback__
+    if tb is None:
+        return None
+    while tb.tb_next is not None:
+        tb = tb.tb_next
+    return tb.tb_frame.f_code if _WORLD_FILE.match(tb.tb_frame.f_code.co_filename) else None
 
 
 def raise_code(world, error):

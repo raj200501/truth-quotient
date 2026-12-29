@@ -110,7 +110,7 @@
       "value": "[(-1,)]"
      },
      "repro": {
-      "sha256": "b0ecbc33dd6ae54b2f7d24b3ceeea31d299ee4b4b7666b27c751c4415247ee5f",
+      "sha256": "8dff54caa654e14f1946ddf1dedc91f1c0b5a45b2e44c3e56dab66925a377e15",
       "runs": [
        {
         "ran": true,
@@ -185,7 +185,7 @@
       0
      ]
     },
-    "seconds": 0.032
+    "seconds": 0.01
    },
    "status": "counterexample",
    "packages": {
@@ -221,7 +221,7 @@
     }
    },
    "monitored": true,
-   "seconds": 1.891,
+   "seconds": 1.346,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -254,7 +254,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "2c3de24d414210ec2ebca3ebbf1a8b325ae99fbce460943cc2f4be2c0bb1bd8f",
+    "sha256": "a21d028507eeb6f8e81ce5d1cb26ed1a83bac018a843f36abdfa63bdca913714",
     "runs": [
      {
       "ran": true,
@@ -393,7 +393,7 @@
     }
    },
    "monitored": true,
-   "seconds": 1.308,
+   "seconds": 0.764,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -422,7 +422,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "03bf1e7dc3b44abb177322e3f5519eed9dfe83e620d95951982025dc8718faa8",
+    "sha256": "1f719fc5935b38bb7f79ba86c3f4c845c20ab5550324222db35f5bf572b18989",
     "runs": [
      {
       "ran": true,
@@ -526,7 +526,7 @@
     }
    },
    "monitored": true,
-   "seconds": 5.541,
+   "seconds": 3.544,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -699,7 +699,7 @@
     }
    },
    "monitored": true,
-   "seconds": 2.489,
+   "seconds": 1.203,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -732,7 +732,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "4f435436ef8c4431dc8592415427ebbd5b83c0d652fb6b39c91e3f64feae3282",
+    "sha256": "202f9c00c15c94a1daf00fa8f2cc0f09af1e3719fad26c649f4d05fa4e9202a1",
     "runs": [
      {
       "ran": true,
@@ -883,7 +883,7 @@
     }
    },
    "monitored": true,
-   "seconds": 1.453,
+   "seconds": 0.714,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -916,7 +916,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "14aa7c3fce9340b52bbb89a2e4d1305381d749381de7267c8302732c14af302a",
+    "sha256": "57192a2b39f6e7d23e4ed20cdaf8bd989bc5dc8aa3541902fe5661c70d445e4c",
     "runs": [
      {
       "ran": true,
@@ -1041,7 +1041,7 @@
       "value": "'1969-12-31T20:30:00'"
      },
      "repro": {
-      "sha256": "9038999bb83cfc70e0f70f859a0ab725314385029d442ac5b2bd8dec81221695",
+      "sha256": "5909953898e403786d7389554d12145df380939696cad89fea4958c6f9dfb288",
       "runs": [
        {
         "ran": true,
@@ -1116,7 +1116,7 @@
       0
      ]
     },
-    "seconds": 0.016
+    "seconds": 0.008
    },
    "status": "counterexample",
    "packages": {
@@ -1151,7 +1151,7 @@
     }
    },
    "monitored": true,
-   "seconds": 1.779,
+   "seconds": 1.027,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -1184,7 +1184,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "18e4e1f57b3714344cc246b93f28c27dddeede5b3db90a3b534e4de7e1f4d1b3",
+    "sha256": "8365b3c238bd90b1989920f06492b20e8ff2f54cb5d507df911b538aeeb85151",
     "runs": [
      {
       "ran": true,

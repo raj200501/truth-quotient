@@ -451,7 +451,7 @@ def test_clear_difference_with_hints_is_tier_a():
     assert result["counterexample"]["provenance"] == "declared"
 
 
-# -- what tier A means: the old version accepted the input (or its own raise statement rejected it), and every argument is of a declared kind
+# -- what tier A means: the old version accepted the input (or its own check rejected it), and every argument is of a declared kind
 
 def test_tier_a_stays_for_strong_differences_on_declared_arguments():
     """A value difference, a new exception where the old version returned, and a changed mutation, each on arguments
@@ -484,9 +484,62 @@ def test_tier_a_stays_for_strong_differences_on_declared_arguments():
     assert mutation["counterexample"]["class"].startswith("mutation"), mutation
 
 
+CHECKERS = """
+    def require_digits(text):
+        if not text.isdigit():
+            raise ValueError("not a number: " + text)
+
+
+    def require_digits_strictly(text):
+        if not text.isdigit():
+            raise TypeError("not a number: " + text)
+
+
+    def fail(status):
+        sys.exit(status)
+"""
+
+
 def test_both_versions_rejecting_an_input_is_tier_b_naming_what_differs():
-    """An input both versions reject (each raises on purpose, or exits with an error status) is not one whose answer
-    callers depend on beyond its being an error: tier B, with a caveat naming what differs."""
+    """An input both versions reject, where the old version's rejection is not a check of the changed function's own
+    (a function it calls raises, or calls sys.exit), is not one whose answer callers depend on beyond its being an
+    error: tier B, with a caveat naming what differs."""
+    exception = check("    import sys\n" + CHECKERS + """
+
+    def parse(text: str) -> int:
+        require_digits(text)
+        return int(text)
+    """, "    import sys\n" + CHECKERS + """
+
+    def parse(text: str) -> int:
+        require_digits_strictly(text)
+        return int(text)
+    """, "parse")
+    assert exception["status"] == "counterexample" and exception["tier"] == "B", exception
+    assert exception["caveats"] == ["both versions reject this input; they differ only in how (exception ValueError -> "
+                                    "TypeError, which except ValueError no longer catches)"], exception
+    assert exception["counterexample"]["old_raised_here"] is False, exception["counterexample"]
+    status = check("    import sys\n" + CHECKERS + """
+
+    def main(argv: list[str]) -> int:
+        if not argv:
+            fail(2)
+        return len(argv)
+    """, "    import sys\n" + CHECKERS + """
+
+    def main(argv: list[str]) -> int:
+        if not argv:
+            fail(1)
+        return len(argv)
+    """, "main")
+    assert status["status"] == "counterexample" and status["tier"] == "B", status
+    assert status["caveats"] == ["both versions reject this input; they differ only in how (exit status 2 -> 1)"], status
+
+
+def test_a_check_of_the_changed_functions_own_that_rejects_another_way_stays_tier_a():
+    """The old version's own raise statement, or its own call of sys.exit, rejects an input whose kind the code
+    declares, and the new version rejects it in another way: another exception, another exit status.  Callers can
+    depend on how a function's own check rejects (an except clause, a script's exit status): tier A."""
     exception = check("""
         def parse(text: str) -> int:
             if not text.isdigit():
@@ -498,9 +551,8 @@ def test_both_versions_rejecting_an_input_is_tier_b_naming_what_differs():
                 raise TypeError("not a number: " + text)
             return int(text)
     """, "parse")
-    assert exception["status"] == "counterexample" and exception["tier"] == "B", exception
-    assert exception["caveats"] == ["both versions reject this input; they differ only in how (exception ValueError -> "
-                                    "TypeError, which except ValueError no longer catches)"], exception
+    assert exception["status"] == "counterexample" and exception["tier"] == "A", exception
+    assert exception["caveats"] == [] and exception["counterexample"]["old_raised_here"] is True, exception
     status = check("""
         import sys
         def main(argv: list[str]) -> int:
@@ -516,8 +568,21 @@ def test_both_versions_rejecting_an_input_is_tier_b_naming_what_differs():
                 sys.exit(1)
             return len(argv)
     """, "main")
-    assert status["status"] == "counterexample" and status["tier"] == "B", status
-    assert status["caveats"] == ["both versions reject this input; they differ only in how (exit status 2 -> 1)"], status
+    assert status["status"] == "counterexample" and status["tier"] == "A", status
+    assert status["caveats"] == [] and status["counterexample"]["old_raised_here"] is True, status
+    undeclared = check("""
+        def parse(text):
+            if not text.isdigit():
+                raise ValueError("not a number: " + text)
+            return int(text)
+    """, """
+        def parse(text):
+            if not text.isdigit():
+                raise TypeError("not a number: " + text)
+            return int(text)
+    """, "parse")
+    assert undeclared["status"] == "counterexample" and undeclared["tier"] == "B", undeclared
+    assert undeclared["caveats"][0].startswith("both versions reject this input"), undeclared
 
 
 def test_a_check_the_changed_function_drops_stays_tier_a():
@@ -652,8 +717,18 @@ def test_the_rejection_rules_in_grade():
     tier, caveats, _ = grade(dropped, raised("builtins.ValueError"), {"kind": "return", "value": "0"}, old_raised_here=True,
                              input_kinds=[{"from": "inferred", "text": "`n` is int, a kind inferred from its name"}])
     assert tier == "B" and caveats[0] == accepted, caveats
-    assert grade("exit status differs: 2 -> 1", exit_2, exit_1, old_raised_here=True)[1] == [
-        "both versions reject this input; they differ only in how (exit status 2 -> 1)"]
+    # the same for a check of its own that now rejects another way, at the call or later; a difference == does not
+    # see between the two exceptions keeps its caveat
+    assert grade("exit status differs: 2 -> 1", exit_2, exit_1, old_raised_here=True) == ("A", [], "declared")
+    assert grade(lost, raised("m.AppError"), raised("m.AppError"), old_raised_here=True)[:2] == ("A", [])
+    assert grade(when, {"kind": "return", "value": "<generator>"}, raised("builtins.ValueError"),
+                 old_raised_here=True)[:2] == ("A", [])
+    assert grade("the exit status is the same (1), but SystemExit.code differs: 1 -> 'bad input'", exit_1, code,
+                 difference="subtle", old_raised_here=True)[:2] == (
+        "B", ["both versions raise SystemExit; 1 -> 'bad input'"])
+    tier, caveats, _ = grade("exit status differs: 2 -> 1", exit_2, exit_1, old_raised_here=True,
+                             input_kinds=[{"from": "inferred", "text": "`n` is int, a kind inferred from its name"}])
+    assert tier == "B" and caveats[0] == "both versions reject this input; they differ only in how (exit status 2 -> 1)"
     assert grade("old raised, new returns", exit_2, raised("builtins.SystemExit", exit_code="0"))[1] == [
         "the old version rejected this input (SystemExit, exit status 2); the new version accepts it"]
     assert grade("exit status differs: 0 -> 1", raised("builtins.SystemExit", exit_code="None"), exit_1)[0] == "A"   # 0: an end
@@ -868,11 +943,18 @@ def test_validation_moved_into_a_generator_is_a_deferred_error():
         yield from (x * 2 for x in xs)
     """
     result = check(old, new, "doubled")
-    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    # the changed function's own check now rejects later: tier A (engine.rejection_caveat)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
     assert "deferred" in result["counterexample"]["class"]
-    # both versions reject the input; they differ in when (tier B, see engine.rejection_caveat)
-    assert result["caveats"] == ["both versions reject this input; they differ only in when: the old version raised "
-                                 "ValueError at the call, the new one only while its result is read"], result
+    assert result["caveats"] == [], result
+    # the same check in a function it calls: both versions reject the input, and differ in when (tier B)
+    helper = "def check_signs(xs):\n    if any(x < 0 for x in xs):\n        raise ValueError('negative')\n\n\n"
+    called = check(helper + "def doubled(xs: list[int]):\n    check_signs(xs)\n    return (x * 2 for x in xs)\n",
+                   helper + "def doubled(xs: list[int]):\n    check_signs(xs)\n    yield from (x * 2 for x in xs)\n",
+                   "doubled")
+    assert called["status"] == "counterexample" and called["tier"] == "B", called
+    assert called["caveats"] == ["both versions reject this input; they differ only in when: the old version raised "
+                                 "ValueError at the call, the new one only while its result is read"], called
 
 
 def test_iterable_parameter_gets_iterator_inputs():
@@ -4429,10 +4511,11 @@ def test_a_generator_that_rejects_an_input_with_a_raise_statement_promised_that_
         return iter(xs)
     """
     result = check(old, new, "checked")
-    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    # its own check, in the generator's body (child.Search.raised_here reads where the error was raised while the
+    # result was read): tier A
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
     assert "only while its result was read" in result["counterexample"]["class"], result["counterexample"]
-    assert result["caveats"] == ["both versions reject this input; they differ only in when: the old version raised "
-                                 "TypeError only while its result was read, the new one at the call"], result
+    assert result["caveats"] == [] and result["counterexample"]["old_raised_here"] is True, result
 
 
 def test_a_recursion_error_raised_on_purpose_is_a_deliberate_rejection():
@@ -4488,10 +4571,10 @@ def test_an_exit_through_a_subclass_with_another_status_is_a_counterexample():
     """
     new = old.replace("sys.exit(2)", "raise UsageExit(1)")
     result = check(old, new, "main")
-    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    # the old version's own sys.exit, on a declared argument: tier A (engine.rejection_caveat)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
     assert result["counterexample"]["class"] == "exit status differs: 2 -> 1", result["counterexample"]
-    assert result["caveats"] == ["both versions reject this input; they differ only in how (exception SystemExit -> "
-                                 "UsageExit; exit status 2 -> 1)"], result
+    assert result["caveats"] == [] and result["counterexample"]["old_raised_here"] is True, result
 
 
 def test_exit_codes_are_compared_as_the_status_the_process_exits_with():
