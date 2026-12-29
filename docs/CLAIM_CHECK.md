@@ -818,18 +818,20 @@ Limits; nothing is guessed when the declared install failed); the report names t
 `$RUNNER_TEMP/claim-check/guessed.json` lists each with the modules it provides. The check reads that file
 (`--guessed`), so a counterexample whose runs imported one of them is tier B at most, with a caveat that
 names it. `install: none` skips both, and any other
-value is a command to run instead of both, in a copy of those files. Every pip install of the action (the
-checker's own, and both installs of `install: auto`) gets PyTorch's index of builds for the CPU alone,
+value is a command to run instead of both, in a copy of those files. A pip install of `install: auto` that
+names torch, torchvision or torchaudio gets PyTorch's index of builds for the CPU alone,
 `https://download.pytorch.org/whl/cpu`, as an extra index (`torch-index: cpu`, the default; `torch-index:
 pypi` turns it off). torch from PyPI is the build for GPUs, with CUDA libraries that code under test
 never uses (29 wheels, 3.1 GB for torch 2.16.0) and that can fill a runner's disk; from that index torch is
 one wheel of 223 MB. The build for GPUs does not load in the checker's sandbox at all: its libraries do not
-fit in the 2 GiB of address space a run gets, while the CPU build does. PyPI stays the main index and pip
-takes each package's newest version from either, so a
-pin such as `torch==2.16.0` gets `2.16.0+cpu`, the same version built for the CPU, and a package that
-PyTorch's index also serves (30 general ones, such as jinja2, numpy, pillow, requests and setuptools)
-comes from PyTorch's server when it has that package's newest version: the installs trust that server as well as PyPI. Before it installs the project's
-dependencies the action checks that the index answers, and installs without it when it does not, rather
+fit in the 2 GiB of address space a run gets, while the CPU build does. A pin such as `torch==2.16.0` gets
+`2.16.0+cpu`, the same version built for the CPU. pip takes each package's newest version from any index it
+reads, so a package that PyTorch's index also serves (30 general ones, such as jinja2, numpy, pillow,
+requests and setuptools) can come from PyTorch's server in such an install. No other install gets the extra
+index: not the checker's own, not one that does not name torch (a project that gets torch only through
+another package gets the build from PyPI), and not one where the workflow configured an index of its own
+(`PIP_INDEX_URL`, `PIP_EXTRA_INDEX_URL`, an index option in a requirement file, or pip's configuration).
+Before such an install the action checks that the index answers, and installs without it when it does not, rather
 than wait for pip to retry every package there; a custom `install` command gets no extra index. It refuses to run under
 `pull_request_target`, which would put a write token and secrets within the code's reach. The check runs
 through sudo where the runner allows it, as GitHub-hosted runners do, so that the code under test runs in

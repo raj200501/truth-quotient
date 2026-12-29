@@ -56,7 +56,8 @@ requirements, read from the package index's metadata two levels deep, for the ru
 Installing is up to the callers: from wheels only (`install_wheels` leaves out what has none), so that
 no package's code runs while it is installed, into a folder that only the sandbox imports, in two groups
 (`stages`): what the changed files import themselves, then the rest.  Both callers give pip PyTorch's index of
-builds for the CPU alone as an extra index (`TorchIndex`), when it answers, so that torch comes without CUDA.
+builds for the CPU alone as an extra index (`TorchIndex`) for an install that names torch, torchvision or
+torchaudio, when no index was configured and the index answers, so that torch comes without CUDA.
 """
 import ast
 import configparser
@@ -67,6 +68,7 @@ import json
 import os
 import posixpath
 import re
+import sys
 import time
 from collections import deque
 
@@ -2911,24 +2913,139 @@ def index_answers(url, timeout=PROBE_SECONDS):
     return ""
 
 
+TORCH_PROJECTS = frozenset({"torch", "torchvision", "torchaudio"})   # what PyTorch's index is given for
+_REQUIREMENT_FILE = re.compile(r"(-r|--requirement)(?:[ =]\s*|(?=[^-\s]))?(\S*)")
+_INDEX_OPTION = re.compile(r"(-i|--index-url|--extra-index-url)(?![\w-])")
+# A requirement on torch, torchvision or torchaudio as a project's build files write one (a quoted string).
+_TORCH_IN_FILE = re.compile(r"""["']\s*(torch|torchvision|torchaudio)\s*(?:[<>=!~;\[,@ ]|["'])""", re.IGNORECASE)
+_TORCH_LINE = re.compile(r"(?im)^\s*(torch|torchvision|torchaudio)\s*(?:[<>=!~;\[]|$)")
+
+
+def _requirement_files(items, root):
+    """The requirement strings in pip's arguments or a requirement file's lines `items`, and the index options they
+    give (-i, --index-url, --extra-index-url): (requirements, whether an index option was given).  Requirement and
+    constraint files they name are read too, relative to `root`, a few levels deep."""
+    found, indexed, seen = [], False, set()
+
+    def walk(lines, folder, depth):
+        nonlocal indexed
+        lines = [str(line).split(" #")[0].strip() for line in lines]
+        index = 0
+        while index < len(lines):
+            line = lines[index]
+            if _INDEX_OPTION.match(line):
+                indexed = True
+            match = _REQUIREMENT_FILE.fullmatch(line) or _REQUIREMENT_FILE.match(line)
+            if match and line.startswith("-"):
+                name = match.group(2)
+                if not name and index + 1 < len(lines):
+                    index += 1
+                    name = lines[index]
+                path = os.path.join(folder or ".", name)
+                if depth < 5 and name and path not in seen:
+                    seen.add(path)
+                    try:
+                        with open(path, encoding="utf-8", errors="replace") as handle:
+                            walk(handle.read(1 << 20).splitlines(), os.path.dirname(path), depth + 1)
+                    except OSError:
+                        pass
+            elif line and not line.startswith("#"):
+                found.append(line)
+            index += 1
+
+    walk(list(items), root, 0)
+    return found, indexed
+
+
+def wants_torch(requirements, root=None):
+    """Whether an install of `requirements` (pip's arguments: requirement strings, "-r FILE", or "." for the project
+    in `root`) names torch, torchvision or torchaudio itself.  A project that gets torch only through another
+    package does not: the index is given for the packages an install names."""
+    found, _ = _requirement_files(requirements, root)
+    for item in found:
+        if requirement_name(item) in TORCH_PROJECTS:   # (canonical, or None for an option, a path or a URL)
+            return True
+        folder = os.path.join(root or ".", item)
+        if item in (".", "./") or (requirement_name(item) is None and os.path.isdir(folder)):
+            for name in ("pyproject.toml", "setup.cfg", "setup.py"):
+                try:
+                    with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as handle:
+                        text = handle.read(1 << 20)
+                except OSError:
+                    continue
+                # (setup.cfg lists install_requires one to a line, unquoted)
+                if _TORCH_IN_FILE.search(text) or (name == "setup.cfg" and _TORCH_LINE.search(text)):
+                    return True
+    return False
+
+
+def pip_config_files(environment):
+    """The configuration files pip reads in `environment`, as pip finds them: $PIP_CONFIG_FILE (os.devnull: none at
+    all), the global, user and site files."""
+    named = environment.get("PIP_CONFIG_FILE")
+    if named == os.devnull:
+        return []
+    home = environment.get("HOME") or os.path.expanduser("~")
+    xdg = environment.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+    files = [os.path.join(d, "pip", "pip.conf") for d in (environment.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(os.pathsep) if d]
+    files += ["/etc/pip.conf", os.path.join(home, ".pip", "pip.conf"), os.path.join(xdg, "pip", "pip.conf"),
+              os.path.join(home, "Library", "Application Support", "pip", "pip.conf"),
+              os.path.join(sys.prefix, "pip.conf")]
+    return files + ([named] if named else [])
+
+
+def configured_index(pip_options=(), environment=None, requirements=(), root=None):
+    """Why the install already has an index of its own choosing, or "": PIP_INDEX_URL or PIP_EXTRA_INDEX_URL in
+    `environment` (os.environ by default), an index option among `pip_options` or in a requirement file the install
+    reads, or index-url or extra-index-url in a pip configuration file.  PyTorch's index is then not added: it would
+    serve every package next to the index the workflow chose (pip takes the newest version from any index)."""
+    environment = os.environ if environment is None else environment
+    for name in ("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL"):
+        if (environment.get(name) or "").strip():
+            return f"{name} is set"
+    if any(_INDEX_OPTION.match(str(option)) for option in pip_options):
+        return "the install names an index"
+    if _requirement_files(requirements, root)[1]:
+        return "a requirement file names an index"
+    for path in pip_config_files(environment):
+        parser = configparser.RawConfigParser()
+        try:
+            parser.read(path, encoding="utf-8")
+        except (configparser.Error, OSError, UnicodeError):
+            continue
+        for section in parser.sections():
+            if any(parser.has_option(section, key) for key in ("index-url", "index_url", "extra-index-url", "extra_index_url")):
+                return f"pip's configuration names an index ({path})"
+    return ""
+
+
 class TorchIndex:
-    """The extra index (TORCH_INDEXES[setting]) that the installs of one project's dependencies give pip.  PyPI stays
-    the main index, and pip takes each project's newest version from either index, so torch comes from PyTorch's
-    builds for the CPU alone (torch==2.16.0 is satisfied by 2.16.0+cpu, the same version with a local label) instead
-    of the build for GPUs with its CUDA libraries.  Whether the index answers (index_answers) is checked once,
-    before the first pip call that reads an index; when it does not, every call goes without it, exactly as with
-    "pypi", rather than wait for pip's retries.  record() says what was done."""
+    """The extra index (TORCH_INDEXES[setting]) that an install of a project's dependencies gives pip when it names
+    torch, torchvision or torchaudio (wants_torch), so that torch comes from PyTorch's builds for the CPU alone
+    (torch==2.16.0 is satisfied by 2.16.0+cpu, the same version with a local label) instead of the build for GPUs
+    with its CUDA libraries.  pip takes each project's newest version from any index it reads, so the index is given
+    to no other install, and to none where the workflow configured an index of its own (configured_index).  Whether
+    the index answers (index_answers) is checked once, before the first pip call that would get it; when it does
+    not, every call goes without it, exactly as with "pypi", rather than wait for pip's retries.  record() says what
+    was done."""
 
     def __init__(self, setting, check=None):
         if setting not in TORCH_INDEXES:
             raise ValueError(f"the torch index is one of {', '.join(TORCH_INDEXES)}, not {setting!r}")
         self.setting, self.url, self.check = setting, TORCH_INDEXES[setting], check or index_answers
         self.why, self.used = None, False   # why: None until checked, then "" (it answers) or why it does not
+        self.configured = ""   # why an install went without it: the workflow configured an index (configured_index)
 
-    def options(self, pip_options=(), environment=None):
-        """The options to add to a pip call that has `pip_options` and runs with `environment` (os.environ by
-        default): none when pip reads no index there (reads_no_index), so that nothing is fetched for it."""
-        if not self.url or reads_no_index(pip_options, environment):
+    def options(self, pip_options=(), environment=None, requirements=(), root=None):
+        """The options to add to a pip call that has `pip_options`, runs with `environment` (os.environ by default)
+        and installs `requirements` (pip's arguments; requirement files and "." are read relative to `root`): the
+        extra index only when they name torch, torchvision or torchaudio, pip reads an index there
+        (reads_no_index), and no index was configured; otherwise none, and nothing is fetched for it."""
+        if not self.url or reads_no_index(pip_options, environment) or not wants_torch(requirements, root):
+            return []
+        configured = configured_index(pip_options, environment, requirements, root)
+        if configured:
+            self.configured = configured
             return []
         if self.why is None:
             self.why = self.check(self.url)
@@ -2938,11 +3055,14 @@ class TorchIndex:
         return ["--extra-index-url", self.url]
 
     def record(self):
-        """{"torch_index": the setting, "torch_index_used": whether a pip call got the extra index, and
-        "torch_index_unreachable": why not, when the index did not answer}."""
+        """{"torch_index": the setting, "torch_index_used": whether a pip call got the extra index,
+        "torch_index_unreachable": why not, when the index did not answer, and "torch_index_configured": why not,
+        when the workflow configured an index of its own}."""
         out = {"torch_index": self.setting, "torch_index_used": self.used}
         if self.why:
             out["torch_index_unreachable"] = self.why
+        if self.configured:
+            out["torch_index_configured"] = self.configured
         return out
 
 

@@ -80,18 +80,19 @@ install record keeps the largest size measured (peak_bytes).
 PyTorch (--torch-index cpu, the default).  torch from PyPI is the build for GPUs, which requires CUDA
 libraries: 29 wheels and 3.1 GB for torch 2.16.0 on Python 3.13, of no use to code that runs on the CPU, and
 it does not load in the sandbox at all: its libraries do not fit in the 2 GiB of address space a run gets
-(the CPU build loads there).  So every pip install of the runner (each pull request's, and the checker's
-own) gets PyTorch's index of builds for the CPU alone as an extra index (--extra-index-url
-https://download.pytorch.org/whl/cpu, deps.TorchIndex), where torch 2.16.0 is one wheel of 223 MB.  PyPI
-stays the main index and pip takes each project's newest version from either: an unpinned torch, a range or
-a pin (torch==2.16.0 is satisfied by 2.16.0+cpu, the same version with a local label) all get the CPU build,
-and so does torchvision; numpy, pillow, sympy, networkx, jinja2, filelock and fsspec resolved to the same
-versions with and without it.  Before the first pip call of an install that reads an index (not one with
---no-index or PIP_NO_INDEX), the runner checks that the index answers, its pages and the host of its files;
-when it does not, the install goes on without it, exactly as with --torch-index pypi, rather than wait for
-pip, which would retry every project's page there five times (about 8 seconds a project) and only then go
+(the CPU build loads there).  So a pip install of a pull request's packages that names torch, torchvision or
+torchaudio gets PyTorch's index of builds for the CPU alone as an extra index (--extra-index-url
+https://download.pytorch.org/whl/cpu, deps.TorchIndex), where torch 2.16.0 is one wheel of 223 MB: an unpinned
+torch, a range or a pin (torch==2.16.0 is satisfied by 2.16.0+cpu, the same version with a local label) all get
+the CPU build.  pip takes each project's newest version from any index it reads, so no other install gets it:
+not the checker's own, not one that names no torch (torch that comes only through another package comes from
+PyPI), and not one whose environment configured an index (PIP_INDEX_URL, PIP_EXTRA_INDEX_URL, an index option,
+pip's configuration).  Before the first such pip call (not one with --no-index or PIP_NO_INDEX), the runner
+checks that the index answers, its pages and the host of its files; when it does not, the install goes on without
+it, exactly as with --torch-index pypi, rather than wait for pip, which would retry every project's page there
+five times (about 8 seconds a project) and only then go
 on, with a warning.  The record keeps the setting (torch_index), whether a pip call got the extra index
-(torch_index_used) and why not (torch_index_unreachable), and, for each distribution installed, the URL pip
+(torch_index_used) and why not (torch_index_unreachable, torch_index_configured), and, for each distribution installed, the URL pip
 installed it from, from pip's --report (installed_from).  --torch-index pypi gives pip PyPI alone.
 
 The runner refuses to start with --install auto unless the sandbox runs code as the unprivileged user,
@@ -160,14 +161,15 @@ def pick(results_order, limit):
 
 def engine_environment(work, index=None):
     """The checker's bare virtual environment (made once, then reused): the path of its python.  `index`: the
-    deps.TorchIndex its install gives pip, as every install of the runner does."""
+    deps.TorchIndex of the run, whose options go to an install that names torch only (deps.TorchIndex): the
+    checker's own packages never get it."""
     venv = os.path.join(work, "engine-venv")
     python = os.path.join(venv, "bin", "python")
     if not os.path.exists(os.path.join(venv, "ready")):
         shutil.rmtree(venv, ignore_errors=True)
         subprocess.run([sys.executable, "-m", "venv", venv], check=True)
         subprocess.run([python, "-m", "pip", "install", "-q", "--disable-pip-version-check",
-                        *(index.options() if index else ()), *ENGINE_PACKAGES], check=True)
+                        *(index.options(requirements=ENGINE_PACKAGES) if index else ()), *ENGINE_PACKAGES], check=True)
         open(os.path.join(venv, "ready"), "w").close()
     return python
 
@@ -577,7 +579,7 @@ def install(pr, work, setting, paths=(), torch_index="cpu"):
             # at a time download a shared dependency again.
             command = [*drop, sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
                        "--no-input", "--no-cache-dir", "--only-binary=:all:", *resume_option(), "--report", report,
-                       *index.options(options, environment), "--target", target, *options, *wanted]
+                       *index.options(options, environment, wanted), "--target", target, *options, *wanted]
             left = action.INSTALL_SECONDS - (time.monotonic() - started)
             if left < 5:
                 raise subprocess.TimeoutExpired(command, 0)

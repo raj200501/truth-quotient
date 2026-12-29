@@ -675,14 +675,18 @@ def local_index():
     return f"http://127.0.0.1:{server.server_address[1]}", seen, stop
 
 
-def test_the_install_of_what_the_project_declares_gets_pytorchs_index_unless_told_not_to(tmp_path, monkeypatch):
+def test_the_install_of_what_the_project_declares_gets_pytorchs_index_only_for_torch(tmp_path, monkeypatch):
+    # pip takes each package's newest version from any index it reads, so PyTorch's index goes only to an install
+    # that names torch, torchvision or torchaudio, and never over an index the workflow configured.
     root = tmp_path / "base"
     root.mkdir()
-    (root / "requirements.txt").write_text("attrs\n")
+    (root / "requirements.txt").write_text("torch==2.16.0\nattrs\n")
     ran = []
     monkeypatch.setattr(action.subprocess, "run",
                         lambda command, **kwargs: ran.append(command) or subprocess.CompletedProcess(command, 0, "", ""))
-    monkeypatch.delenv("PIP_NO_INDEX", raising=False)
+    for name in ("PIP_NO_INDEX", "PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("PIP_CONFIG_FILE", os.devnull)
     checked = []
 
     def index(setting, answer=""):
@@ -701,16 +705,50 @@ def test_the_install_of_what_the_project_declares_gets_pytorchs_index_unless_tol
     action.install_dependencies("auto", str(root), index("cpu"))
     assert "--extra-index-url" not in ran[-1] and checked == []
     monkeypatch.delenv("PIP_NO_INDEX")
-    action.install_dependencies("pip install -r requirements.txt", str(root), index("cpu"))  # the workflow's own command
-    assert ran[-1] == ["bash", "-c", "pip install -r requirements.txt"] and checked == []
+    # An index the workflow configured: an environment variable, a requirement file, pip's configuration.
+    for name in ("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL"):
+        monkeypatch.setenv(name, "https://mirror.example.invalid/simple")
+        configured = index("cpu")
+        action.install_dependencies("auto", str(root), configured)
+        assert "--extra-index-url" not in ran[-1] and checked == [], ran[-1]
+        assert configured.record()["torch_index_configured"] == f"{name} is set"
+        monkeypatch.delenv(name)
+    (root / "base.txt").write_text("--index-url https://mirror.example.invalid/simple\ntorch\n")
+    (root / "requirements.txt").write_text("-r base.txt\n")
+    action.install_dependencies("auto", str(root), index("cpu"))
+    assert "--extra-index-url" not in ran[-1] and checked == [], ran[-1]
+    (root / "requirements.txt").write_text("torchvision\n")
+    config = tmp_path / "pip.conf"
+    config.write_text("[global]\nindex-url = https://mirror.example.invalid/simple\n")
+    monkeypatch.setenv("PIP_CONFIG_FILE", str(config))
+    action.install_dependencies("auto", str(root), index("cpu"))
+    assert "--extra-index-url" not in ran[-1] and checked == [], ran[-1]
+    monkeypatch.setenv("PIP_CONFIG_FILE", os.devnull)
+    # A project that does not name torch gets no extra index, nor does the index get checked.
+    (root / "requirements.txt").write_text("attrs\n")
+    action.install_dependencies("auto", str(root), index("cpu"))
+    assert ran[-1] == [sys.executable, "-m", "pip", "install", action.PIP_QUIET, "-r", "requirements.txt"] and checked == []
+    action.install_dependencies("pip install torch", str(root), index("cpu"))  # the workflow's own command
+    assert ran[-1] == ["bash", "-c", "pip install torch"] and checked == []
     (root / "requirements.txt").unlink()
+    (root / "pyproject.toml").write_text('[project]\nname = "x"\ndependencies = ["attrs", "torchaudio>=2"]\n')
+    action.install_dependencies("auto", str(root), index("cpu"))
+    assert ran[-1] == [sys.executable, "-m", "pip", "install", action.PIP_QUIET, "--extra-index-url", url, "attrs",
+                       "torchaudio>=2"]
     (root / "pyproject.toml").write_text('[project]\nname = "x"\ndependencies = ["attrs"]\n')
     action.install_dependencies("auto", str(root), index("cpu"))
-    assert ran[-1] == [sys.executable, "-m", "pip", "install", action.PIP_QUIET, "--extra-index-url", url, "attrs"]
+    assert ran[-1] == [sys.executable, "-m", "pip", "install", action.PIP_QUIET, "attrs"]
+    # A project installed by its build: its build files are read for a requirement on torch.
+    (root / "pyproject.toml").write_text('[build-system]\nrequires = ["setuptools"]\n')
+    (root / "setup.py").write_text('from setuptools import setup\nsetup(install_requires=["torch>=2"])\n')
+    action.install_dependencies("auto", str(root), index("cpu"))
+    assert ran[-1] == [sys.executable, "-m", "pip", "install", action.PIP_QUIET, "--extra-index-url", url, "."]
 
 
 def test_the_install_of_imports_nobody_declares_gets_pytorchs_index_and_goes_on_without_it_when_it_does_not_answer(
         tmp_path, monkeypatch):
+    # (PyTorch's index goes only to an install that names torch, where no index is configured: the guess here is
+    # tinydep-cc, from a local stand-in for PyPI, so both rules are set aside for the parts that use the index.)
     wheels = tmp_path / "wheels"
     wheels.mkdir()
     hand_wheel(str(wheels))
@@ -732,6 +770,14 @@ def test_the_install_of_imports_nobody_declares_gets_pytorchs_index_and_goes_on_
     monkeypatch.setattr(action.subprocess, "run", spy)
     folders = []
     try:
+        index = deps.TorchIndex("cpu")
+        note, folder = action.install_inferred(str(base), ["pkg/mod.py"], 600, index=index)
+        folders.append(folder)
+        assert folder and torch_seen == [] and "--extra-index-url" not in commands[-1], torch_seen   # no torch named
+        assert index.record() == {"torch_index": "cpu", "torch_index_used": False}
+        del main_seen[:]
+        monkeypatch.setattr(deps, "wants_torch", lambda *args, **kwargs: True)
+        monkeypatch.setattr(deps, "configured_index", lambda *args, **kwargs: "")
         index = deps.TorchIndex("cpu")
         note, folder = action.install_inferred(str(base), ["pkg/mod.py"], 600, index=index)
         folders.append(folder)
@@ -780,10 +826,11 @@ def test_the_torch_index_input_reaches_the_install(tmp_path, monkeypatch):
         assert out["verdict"] == "contradicted" and asked[-1] == expected, (out, asked)
 
 
-def test_action_yml_gives_every_install_the_torch_index_the_code_names():
+def test_action_yml_gives_the_torch_index_to_the_check_step_alone():
     text = open(os.path.join(ROOT, "action.yml"), encoding="utf-8").read()
     assert re.search(r"\n  torch-index:\n    description: >-\n(?:      .+\n)+    default: cpu\n", text), "the input"
-    # The checker's own install (in the workflow file, before the checker exists) and the check step's.
-    assert f"CC_EXTRA_INDEX: ${{{{ inputs.torch-index != 'pypi' && '{deps.TORCH_INDEXES['cpu']}' || '' }}}}" in text
-    assert 'install --disable-pip-version-check --quiet ${CC_EXTRA_INDEX:+--extra-index-url "$CC_EXTRA_INDEX"} "' in text
+    # The checker's own install (in the workflow file, before the checker exists) uses the workflow's index alone: an
+    # extra index would serve its build backend and every package it installs.
+    assert "CC_EXTRA_INDEX" not in text and "extra-index-url" not in text.split("- name: Install Claim Check")[1].split("- name:")[0]
+    assert 'install --disable-pip-version-check --quiet "${GITHUB_ACTION_PATH}[claimcheck]"' in text
     assert "CC_TORCH_INDEX: ${{ inputs.torch-index }}" in text
