@@ -3072,6 +3072,20 @@ def test_the_runs_and_the_repro_script_see_the_same_temporary_and_configuration_
     assert run.returncode == 1 and "note: TMPDIR, XDG_CACHE_HOME removed from the environment" in run.stdout, run.stdout
 
 
+def test_a_repro_script_removes_the_login_names_the_sandbox_never_sets(tmp_path):
+    # The sandbox sets no USER or LOGNAME, so getpass.getuser() reads the password database there.  A script run in
+    # an ordinary shell, where USER is set, removes them too, so the difference the check found shows there as well.
+    old = "import getpass\n\ndef owner(prefix: str) -> str:\n    return prefix + getpass.getuser()\n"
+    new = "import os\n\ndef owner(prefix: str) -> str:\n    return prefix + os.environ.get('USER', '')\n"
+    result = check(old, new, "owner")
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    script = tmp_path / "repro.py"
+    script.write_text(result["repro"]["script"])
+    env = dict(os.environ, USER="someone", LOGNAME="someone")
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=120)
+    assert run.returncode == 1 and "LOGNAME, USER" in run.stdout and "removed from the environment" in run.stdout, run.stdout
+
+
 # -- the null device ---------------------------------------------------------------------------------------------
 
 NULL_SINK = '''

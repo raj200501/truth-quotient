@@ -381,7 +381,8 @@ never from anything a run does:
   import path, where a script in `/tmp` started the checker) is left out, and the run reads its own empty
   one there. No variable points into the private folders: `tempfile`, and the packages that look for a
   temporary folder, find the private `/tmp` by themselves (matplotlib keeps its configuration in a folder
-  it makes there), and a repro script removes `TMPDIR`, `TEMP`, `TMP`, the XDG folders and `MPLCONFIGDIR`
+  it makes there), and a repro script removes `TMPDIR`, `TEMP`, `TMP`, the XDG folders, `MPLCONFIGDIR` and the login names
+  (`LOGNAME`, `USER`, `LNAME`, `USERNAME`, which the sandbox does not set either)
   before it runs the code, and says so, so that the user's run sees what the search and the confirming
   runs saw. `HOME` stays `/nonexistent`, as the password database has it. The file-size limit is then
   64 MiB. Landlock

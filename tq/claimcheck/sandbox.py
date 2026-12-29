@@ -991,11 +991,12 @@ def environment(hash_seed, path=(), private=None):
     return env
 
 
-# Variables that tell programs where to keep temporary files, caches and configuration.  The sandbox sets none of them
-# (see environment), so a repro script removes them before it runs the code, and says so: the user's run then sees
-# what the search and the confirming runs saw.
+# Variables that tell programs where to keep temporary files, caches and configuration, and who the user is (the ones
+# getpass.getuser reads before it falls back to the password database).  The sandbox sets none of them (see
+# environment), so a repro script removes them before it runs the code, and says so: the user's run then sees what
+# the search and the confirming runs saw.
 REPRO_UNSET = ("TMPDIR", "TEMP", "TMP", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
-               "XDG_RUNTIME_DIR", "MPLCONFIGDIR")
+               "XDG_RUNTIME_DIR", "MPLCONFIGDIR", "LOGNAME", "USER", "LNAME", "USERNAME")
 
 
 def _stop(process, cgroup):
