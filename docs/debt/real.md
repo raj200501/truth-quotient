@@ -240,6 +240,13 @@ Three things came out of it. sympy lost a comment above code that never runs; no
 
 It showed that a link in a folder was followed: ansible has 300 such links, and a link that leads out of the folder had `--write` change a file outside of it. Links are left alone now.
 
+## Sixteen more releases, compared
+
+*29 Dec 2026.* `--against` on updates that people made: rdflib 5 → 6, waitress 1.4.4 → 2.1.2, Twisted 20.3 → 21.2, Babel 2.8 → 2.9.1, tablib 2 → 3, tornado 6.0.4 → 6.1, dnspython 2.0 → 2.1, passlib 1.7.2 → 1.7.4, SQLObject 3.8 → 3.10, kombu 4.6.11 → 5.2.4, Markdown 3.1 → 3.4.1, python-dateutil 2.8.0 → 2.8.2, astroid 2.4.2 → 2.8, peewee 3.13.3 → 3.15, SCons 4.0.1 → 4.4 and beautifulsoup4 4.9.1 → 4.11.1. It proves 3,367 changed functions the same, 2,518 of them in Twisted.
+
+- **Their own tests.** For twelve of them we put only the proved functions into the old release, 3,019 in all, and ran its tests: 15,422 outcomes. Three tests differ: one asks a server on the internet, and the other two come and go with the old release alone. All others are the same.
+- **Planted mistakes.** Of 308,801, no harmful one passes. 232 take back what was refused, such as a function that returned nothing, returns something in the new release, and returns nothing again with the mistake.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
