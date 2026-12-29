@@ -348,7 +348,7 @@ def outside(text, names):
                 if isinstance(other, ast.arg):
                     other.annotation = None
             node.body, node.returns = [], None
-    return ast.dump(tree)
+    return tree
 
 
 def same_outside(trees, texts, functions):
@@ -508,6 +508,30 @@ def changes(old, new, most=3):
     return f". Changed: {'; '.join(out[:most])}{more}" if out else ""
 
 
+def rest_of_file(texts, both):
+    """A record for what is outside the functions that both files have, or None if that is the same."""
+    trees = [outside(t, both) for t in texts]
+    for n in (n for t in trees for n in ast.walk(t) if isinstance(n, ast.Constant)):
+        n.kind = None   # u"x" is "x"
+    if ast.dump(trees[0]) == ast.dump(trees[1]):
+        return None
+    record = {"function": "(the rest of the file)", "assumes": []}
+    why = "something outside the functions that both files have changed" + changes(*trees)
+    notes = [{}, {}]
+    for tree, found in zip(trees, notes):
+        homes = [("the file", tree)]
+        for name, home in homes:   # it grows
+            homes += [(f"class {c.name}", c) for c in home.body if isinstance(c, ast.ClassDef)]
+            if ast.get_docstring(home, False) is not None:
+                found.setdefault(name, []).append(ast.dump(home.body.pop(0)))
+    if ast.dump(trees[0]) != ast.dump(trees[1]):
+        return {**record, "verdict": "not covered", "why": why}
+    said = " and ".join(n for n in dict.fromkeys([*notes[0], *notes[1]]) if notes[0].get(n) != notes[1].get(n))
+    if any("__doc__" in t for t in texts):
+        return {**record, "verdict": "not covered", "why": f"the docstring of {said} changed, and something in the file reads a docstring"}
+    return {**record, "verdict": "proved", "why": "", "bounded": "not needed: the same code", "assumes": [f"nothing reads the docstring of {said}, which changed"]}
+
+
 def against(old_path, new_path, only, checker, say):
     """A record for each function that differs between two files, and one if anything else does."""
     texts, (old, new) = both_read(old_path, new_path)
@@ -531,10 +555,11 @@ def against(old_path, new_path, only, checker, say):
                 record = second
         records.append(record)
         say(record)
-    both = [n for n in a if n in b]
-    if not only and outside(texts[0], both) != outside(texts[1], both):
-        records.append({"function": "(the rest of the file)", "verdict": "not covered", "why": "something outside the functions that both files have changed"})
-        say(records[-1])
+    if not only:
+        record = rest_of_file(texts, [n for n in a if n in b])
+        if record:
+            records.append(record)
+            say(record)
     return records
 
 

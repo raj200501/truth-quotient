@@ -191,6 +191,31 @@ To check, we put only the proved changes into the packages, 2,179 of flynt's (as
 
 At first the comparison with flynt's version didn't end in 9 minutes: the tool started TLC for each function that it refused. Python shows a difference before that, so TLC is now only asked where Python finds none, and it takes 2 minutes.
 
+## Changes that black, autoflake and autopep8 made
+
+*29 Dec 2026.* Three more, on the same packages. A line for "the rest of a file" counts as a file:
+
+| | Functions | Proved | Not proved | Not covered | Files | Proved |
+|---|---|---|---|---|---|---|
+| black 26.12.0 | 779 | 779 | 0 | 0 | 446 | 427 |
+| autoflake 2.4.0 | 168 | 121 | 4 | 43 | 289 | 0 |
+| autopep8 2.4.0 (`-a -a`, only the rules that change code) | 267 | 178 | 80 | 9 | 22 | 0 |
+
+black only changes the layout, and the indent of docstrings. The 19 files that are left read a docstring themselves, as those with `docopt(__doc__)` do.
+
+autoflake ran with `--remove-all-unused-imports --remove-unused-variables`, and breaks much:
+
+- An import that a file doesn't use can be there for others. Without them `import paramiko` fails, and so do all tests of Jinja2, Werkzeug and boto. The tool never proves that an import can go, and lists those that did.
+- boto has `content = ..` and then `return self.template % vars()`. autoflake takes `content = ` away, as nothing seems to read it, and the function fails with `KeyError: 'content'`. The tool refuses this too.
+
+autopep8 makes `assert type(e) == LookupError, "text"` into `assert isinstance(e, LookupError,) "text"`, which isn't Python. In nltk it makes `type(self) == type(other)` into `isinstance(self, type(other))`, so that an object can be
+equal to one of a class above it. That is refused.
+
+With only the proved changes of autoflake and autopep8 put in, 299 functions, the 6,647 test outcomes stay the same. So they do with all that black changed.
+
+Two things in the tool are new. `x = f()` and `f()` are the same if nothing reads x, on condition that it makes no difference when the value is thrown away. And for what is outside the functions it now says what changed,
+and if that is only a docstring, it is proved on condition that nothing reads it.
+
 ## Changes that Ruff made
 
 *29 Dec 2026.* Ruff 0.16.9 rewrote the 12 older packages, tests included, with its rules SIM, RET, UP, PIE, C4, RUF and a few of PL and E, for Python 3.11. Then `--against` judged the functions that changed:

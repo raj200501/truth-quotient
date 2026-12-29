@@ -890,7 +890,7 @@ def test_what_is_outside_a_function(before, after, same):
     trees = [ast.parse(t) for t in texts]
     kept = [ast.dump(t) for t in trees]
     assert cli.same_outside(trees, texts, [tidy.functions(t)["C.f"] for t in trees]) == same
-    assert (cli.outside(texts[0], ["C.f"]) == cli.outside(texts[1], ["C.f"])) == same   # the plain way
+    assert (ast.dump(cli.outside(texts[0], ["C.f"])) == ast.dump(cli.outside(texts[1], ["C.f"]))) == same   # the plain way
     assert [ast.dump(t) for t in trees] == kept
 
 
@@ -936,3 +936,49 @@ def test_a_text_that_is_added_up_is_a_question_and_no_proof(tmp_path):
     one, two = cli.against(str(tmp_path / "a.py"), str(tmp_path / "b.py"), None, checker, lambda r: None)
     assert one["verdict"] == "not proved" and one["why"].startswith("the same if these are plain texts: g(a).")
     assert two["verdict"] == "proved" and two["assumes"] == ["a is no tuple"]
+
+
+@pytest.mark.parametrize("old, new, assumed", [
+    ("x = g(a); h(b)", "g(a); h(b)", 1),
+    ("x = 1; h(b)", "h(b)", 0),
+    ("try: g(a)\n        except E as x: h(b)", "try: g(a)\n        except E: h(b)", 0),
+])
+def test_a_variable_that_nothing_reads(old, new, assumed):
+    same, given = modernized(method(old), method(new))
+    assert same and len(given) == assumed
+
+
+@pytest.mark.parametrize("old, new", [
+    ("x = g(a); h(b)", "h(b)"),   # the call is gone
+    ("x = g(a); h(x)", "g(a); h(x)"),
+    ("x = g(a); return lambda: x", "g(a); return lambda: x"),
+    ("global x; x = g(a)", "global x; g(a)"),
+    ("x = g(a); h(locals())", "g(a); h(locals())"),
+    ("x = 1; x += g(a)", "x += g(a)"),
+    ("x = 1; del x", "del x"),
+    ("self.x = g(a)", "g(a)"),
+    ("x = y = g(a); h(y)", "y = g(b); h(y)"),
+    ("class E:\n            x = g(a)\n        h(E)", "class E:\n            g(a)\n        h(E)"),
+    ("try: g(a)\n        except E as x: h(x)", "try: g(a)\n        except E: h(x)"),
+])
+def test_a_variable_that_may_be_read(old, new):
+    assert not modernized(method(old), method(new))[0]
+
+
+@pytest.mark.parametrize("before, after, verdict, said", [
+    ("'''one'''\n", "'''two'''\n", "proved", "nothing reads the docstring of the file, which changed"),
+    ("    'three'\n", "    'four'\n", "proved", "nothing reads the docstring of class C, which changed"),
+    ("'''one'''\n", "", "proved", "of the file"),
+    ("    'three'\n", "    'four'\n    y = 1\n", "not covered", 'became """four"""; nothing became y = 1'),
+    ("import a\n", "", "not covered", "Changed: import a became nothing"),
+])
+def test_what_changed_outside_the_functions(before, after, verdict, said):
+    text = "'''one'''\nimport a\n\n\nclass C:\n    'three'\n    x = 1\n\n    def f(self):\n        return 1\n"
+    assert before in text
+    r = cli.rest_of_file([text, text.replace(before, after)], ["C.f"])
+    assert r["verdict"] == verdict and said in " ".join([r["why"], *r["assumes"]])
+    if verdict == "proved":   # such as docopt(__doc__)
+        more = [t + "print(__doc__)\n" for t in (text, text.replace(before, after))]
+        assert cli.rest_of_file(more, ["C.f"])["verdict"] == "not covered"
+    assert cli.rest_of_file([text, text.replace("return 1", "return 2")], ["C.f"]) is None
+    assert cli.rest_of_file(["x = u'a'\n", 'x = "a"\n'], []) is None

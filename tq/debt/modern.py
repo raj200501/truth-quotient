@@ -351,6 +351,29 @@ def returned_directly(f, leave=()):
     return f
 
 
+def unread(f, others):
+    """`x = v` as `v`, and `except E as x` as `except E`, where no part of the function reads x; and what that assumes.
+    `others`: dumps of statements that the other version has too."""
+    names = [n for n in ast.walk(f) if isinstance(n, ast.Name)]
+    kept = {n.id for n in names if not isinstance(n.ctx, ast.Store)} | {a.arg for a in ast.walk(f) if isinstance(a, ast.arg)}
+    kept |= {n for x in ast.walk(f) if isinstance(x, (ast.Global, ast.Nonlocal)) for n in x.names}
+    kept |= {x.target.id for x in ast.walk(f) if isinstance(x, ast.AugAssign) and isinstance(x.target, ast.Name)}
+    if kept & {"locals", "vars", "eval", "exec", "dir"} or any(isinstance(x, ast.ClassDef) for x in ast.walk(f)):
+        return []
+    assumed = []
+    for part in ast.walk(f):
+        for field in ("body", "orelse", "finalbody"):
+            block = getattr(part, field, None)
+            for i, s in enumerate(block if isinstance(block, list) else ()):
+                if isinstance(s, ast.Assign) and len(s.targets) == 1 and isinstance(s.targets[0], ast.Name) and s.targets[0].id not in kept and ast.dump(s) not in others:
+                    block[i] = ast.Pass() if isinstance(s.value, ast.Constant) else ast.Expr(s.value)
+                    if not isinstance(s.value, ast.Constant):
+                        assumed.append(f"it makes no difference if {ast.unparse(s.value)} is thrown away at once, and not at the end")
+        if isinstance(part, ast.ExceptHandler) and part.name and part.name not in kept:
+            part.name = None
+    return assumed
+
+
 SCOPE = ("locals", "vars", "eval", "exec", "dir", "super", "__class__")
 
 
@@ -447,8 +470,10 @@ def alike(old, new, rebound, methods):
     old, new = (Unhinted().visit(f) for f in (old, new))
     sets = [{ast.dump(n) for n in ast.walk(f) if isinstance(n, ast.Assign)} for f in (old, new)]
     old, new = (returned_directly(f, other) for f, other in zip((old, new), reversed(sets)))
+    sets = [{ast.dump(n) for n in ast.walk(f) if isinstance(n, ast.Assign)} for f in (old, new)]
+    unused = [a for f, other in zip((old, new), reversed(sets)) for a in unread(f, other)]
     sets = [{ast.dump(n) for n in ast.walk(f) if isinstance(n, (ast.Return, ast.For))} for f in (old, new)]
-    first = [a for f, other in zip((old, new), reversed(sets)) for a in written_out(f, set(rebound), other)]
+    first = unused + [a for f, other in zip((old, new), reversed(sets)) for a in written_out(f, set(rebound), other)]
     has = [{ast.dump(n) for n in ast.walk(f) if isinstance(n, ast.expr)} for f in (old, new)]
     texts = [{d for d in dumps if d.startswith(("JoinedStr(", "Constant(value='", 'Constant(value="'))} for dumps in has]
     first = list(dict.fromkeys(first))
