@@ -347,7 +347,10 @@ keeps a write or a socket made by accident from changing the comparison, and is 
 Always, the process has a session of its own, no_new_privs, no inherited environment, and limits on CPU
 time, address space, file size (zero: no file it writes can get content), open files (1024) and core
 dumps, and the checker reads at most 64 MiB of what it writes: past that it stops the run, and the
-answer is unknown ("the run wrote more than 64 MiB of output"). As root on Linux (the GitHub Action runs the check through sudo where the runner allows it), it
+answer is unknown ("the run wrote more than 64 MiB of output"). What a run gives as its result is read
+as untrusted: one that is not a JSON object, nests too deeply or holds more than a million values gives
+that function unknown with the reason, and the checker's failure on one function costs only that
+function its result. As root on Linux (the GitHub Action runs the check through sudo where the runner allows it), it
 also gets the layers the host allows, which the checker finds once, with probe runs of its own code,
 never from anything a run does:
 

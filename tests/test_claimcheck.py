@@ -2668,6 +2668,41 @@ def seccomp_verdict(program, arch, nr, args=()):
         pc += 1
 
 
+def test_a_result_from_the_sandbox_is_read_as_untrusted_and_bounded():
+    # The code under test runs in the process whose result the checker reads, so it can write anything there: a
+    # result that is not a JSON object, or one that nests too deeply or holds so many values that the checker would
+    # build gigabytes of objects from 64 MiB, gives that function "unknown" with a reason, never a crash.
+    assert sandbox.parse_result('{"status": "no_difference", "notes": ["a,[{"]}') == {"status": "no_difference",
+                                                                                       "notes": ["a,[{"]}
+    for text, why in (("[1]", "a JSON list, not an object"), ("{", "not JSON"), ("[" * 100000 + "]" * 100000, "nests"),
+                      ('{"pad": [' + "[]," * (sandbox.RESULT_VALUES + 1) + "[]]}", "more than")):
+        with pytest.raises(sandbox.Unreadable, match=why):
+            sandbox.parse_result(text)
+    result = sandbox._job_result(b"[1]", 0, True)
+    assert result["status"] == "unknown" and "could not be read: it is a JSON list" in result["reason"], result
+    assert sandbox._job_result(b"", 1, False)["reason"] == "the sandbox process exited (1) without a result"
+    forged = sandbox.run_script('import json\nprint("CLAIMCHECK-RESULT {")', seconds=20)
+    assert forged["ran"] is False and "result line could not be read" in forged["reason"], forged
+
+
+def test_one_functions_unusable_result_does_not_cost_the_others_theirs(monkeypatch):
+    # A forged result for f (a list where the checker expects an object, past the sandbox's own check) costs f its
+    # result; g, in the same file, still gets its counterexample.
+    real = engine.sandbox.run_job
+
+    def run_job(job, **kwargs):
+        if job["target_new"]["qualname"] == "f":
+            return {"status": "counterexample", "counterexample": 5, "layers": {}}
+        return real(job, **kwargs)
+
+    monkeypatch.setattr(engine.sandbox, "run_job", run_job)
+    old = "def f(x: int) -> int:\n    return x + 1\n\n\ndef g(x: int) -> int:\n    return x * 2\n"
+    new = "def f(x: int) -> int:\n    return x + 2\n\n\ndef g(x: int) -> int:\n    return x * 3\n"
+    results = {r["qualname"]: r for r in engine.check_file(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", budget=BUDGET)}
+    assert results["f"]["status"] == "unknown" and results["f"]["reason"].startswith("the checker failed on this function")
+    assert results["g"]["status"] == "counterexample", results["g"]
+
+
 def test_the_seccomp_filter_refuses_the_same_calls_by_every_entry_it_covers():
     # io_uring, userfaultfd and perf_event_open, and sockets of any family but Unix, IPv4, IPv6 and netlink (AF_VSOCK
     # reaches a virtual machine's host past the network namespace), on each architecture's numbers: x86_64's and

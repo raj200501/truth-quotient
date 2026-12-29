@@ -7,7 +7,8 @@ means to can get past it, so it holds against nothing on its own.
 Always: a process of its own, in a session of its own, with no_new_privs, no inherited environment, and limits on
 CPU time, address space, file size (zero: no file can be given content), open files (1024) and core dumps.  The
 checker reads a run's output and standard error in pieces and at most OUTPUT_BYTES of the two: past that it stops
-the run (see _talk), so what a run writes cannot fill the checker's memory.
+the run (see _talk); of what it reads, the checker builds at most RESULT_VALUES JSON values (see parse_result), so
+what a run writes cannot fill the checker's memory.
 
 As root on Linux, the layers this host allows, found once per checker process by trusted probe runs that run the
 checker's own code and nothing else (layers_here), never by anything a run does:
@@ -1316,14 +1317,47 @@ def run_job(job, seconds=60, memory_mb=2048, drop=True):
     return result
 
 
+# The most JSON values (containers, items, keys) the checker builds from what one sandbox process wrote.  The output
+# cap (OUTPUT_BYTES) bounds the bytes read, not the objects made from them: 60 MiB of "[]," would become some 20
+# million lists, over a gigabyte of the checker's memory.  A genuine result holds far fewer.
+RESULT_VALUES = 1_000_000
+_STRINGS = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"')
+
+
+class Unreadable(ValueError):
+    """What a sandbox process wrote as its result is not one the checker accepts (see parse_result)."""
+
+
+def parse_result(text):
+    """The JSON object `text` holds, read as untrusted: the code under test runs in that process and can write
+    anything there.  Raises Unreadable, with why, for text that is not JSON, nests deeper than the parser goes, holds
+    more than RESULT_VALUES values, or is not an object."""
+    values = _STRINGS.sub("", text)
+    count = values.count(",") + values.count("[") + values.count("{")
+    if count > RESULT_VALUES:
+        raise Unreadable(f"it holds more than {RESULT_VALUES:,} values")
+    try:
+        data = json.loads(text)
+    except RecursionError:
+        raise Unreadable("it nests too deeply") from None
+    except ValueError as error:
+        raise Unreadable(f"it is not JSON ({str(error)[:80]})") from None
+    if not isinstance(data, dict):
+        raise Unreadable(f"it is a JSON {type(data).__name__}, not an object")
+    return data
+
+
 def _job_result(out, code, drop, err=b""):
-    """The result the search's process wrote; when it wrote none, an "unknown" result that says why, with the end of
-    the process's standard error in "stderr_tail" (see stderr_tail)."""
+    """The result the search's process wrote; when it wrote none, or one the checker does not accept (see
+    parse_result), an "unknown" result that says why, with the end of the process's standard error in "stderr_tail"
+    (see stderr_tail)."""
     if out is not None:
+        text = out.decode("utf-8", "replace")
         try:
-            return json.loads(out.decode("utf-8", "replace"))
-        except json.JSONDecodeError:
-            pass
+            return parse_result(text)
+        except Unreadable as error:
+            if text.strip():
+                return _with_tail({"status": "unknown", "reason": f"the sandbox process's result could not be read: {error}"}, err)
     return _with_tail({"status": "unknown", "reason": _no_result(out, code, drop)}, err)
 
 
@@ -1415,7 +1449,10 @@ def run_script(script, seconds=60, hash_seed=0, memory_mb=2048, drop=True, path=
         return _with_tail({"ran": False, "reason": code, "layers": layers}, err)
     for line in reversed(out.decode("utf-8", "replace").splitlines()):
         if line.startswith("CLAIMCHECK-RESULT "):
-            data = json.loads(line[len("CLAIMCHECK-RESULT "):])
+            try:
+                data = parse_result(line[len("CLAIMCHECK-RESULT "):])
+            except Unreadable as error:
+                return _with_tail({"ran": False, "reason": f"its result line could not be read: {error}", "layers": layers}, err)
             data["ran"] = True
             data["layers"] = layers
             return data

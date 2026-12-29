@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import time
+import traceback
 
 from . import fixture, functions, infer, repro, sandbox
 from .guessed import UNKNOWN as GUESSED_UNKNOWN, attribute as attribute_guessed, caveat as guessed_caveat
@@ -922,8 +923,16 @@ def check_file(old_tree, new_tree, path, budget=None, sources=(), claim="", sand
                         "reason": change.get("reason")})
             continue
         if change["status"] in ("modified", "renamed", "affected"):
-            out.append(check_change(old_tree, new_tree, path, change, budget, sources or (old_source, new_source), claim,
-                                    sandboxed, real_packages=real_packages, extra_paths=extra_paths, guessed=guessed))
+            try:
+                out.append(check_change(old_tree, new_tree, path, change, budget, sources or (old_source, new_source), claim,
+                                        sandboxed, real_packages=real_packages, extra_paths=extra_paths, guessed=guessed))
+            except Exception as error:
+                # One function's failure (a result from the sandbox the checker cannot use, which the code under test
+                # can forge) costs that function its result, not every other function's: it is unknown, and says why.
+                traceback.print_exc(file=sys.stderr)
+                out.append({"path": path, "qualname": change.get("qualname"), "new_qualname": change.get("new_qualname"),
+                            "change": change["status"], "status": "unknown",
+                            "reason": f"the checker failed on this function ({type(error).__name__})"})
         else:
             out.append({"path": path, "qualname": change.get("qualname"), "change": change["status"], "status": "not_compared",
                         "reason": change.get("reason") or change["status"]})
