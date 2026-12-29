@@ -179,6 +179,15 @@ def read_names(function):
     return sorted(n.id for n in names if listed or n.id in read)
 
 
+def endless(function):
+    """The text of a function, with `while 1` and the like in one spelling"""
+    function = copy.deepcopy(function)
+    for n in ast.walk(function):
+        if isinstance(n, ast.While) and isinstance(n.test, ast.Constant):
+            n.test = ast.Constant(bool(n.test.value))
+    return ast.unparse(function)
+
+
 def without_unread(function):
     """The function without setting what nothing reads: to do that at another time, or not, makes no difference."""
     function = copy.deepcopy(function)
@@ -225,6 +234,8 @@ def attack(pair, most=12, statements=True):
                 ast.fix_missing_locations(bad)
                 if what == "another name" and read_names(bad) == read_names(good):
                     continue   # that of a variable that nothing reads
+                if what == "another number" and endless(bad) == endless(good):
+                    continue   # while 2
                 count["mistakes planted"] += 1
                 if judge(*((one, bad) if side else (bad, two)), taken, methods, rebound):
                     if what == "statements" and (check_flow.apart(runs, bad) is None or check_flow.apart(check_flow.runs(without_unread(good)), without_unread(bad)) is None):
@@ -249,6 +260,11 @@ EXAMPLES = [   # each rule of modern.py, before and after
     ("x = g(a, b)\n        h(b)", "y = g(a, b)\n        h(b)"),
     ("return super(C, self).f(a, b)", "return super().f(a, b)"),
     ("return g(set([a, b, 1]))", "return g({a, b, 1})"),
+    ("self.assertEquals(a, b)", "self.assertEqual(a, b)"),
+    ("return g(set([h(x) for x in a if b]))", "return g({h(x) for x in a if b})"),
+    ("return g(list(h(x) for x in a))", "return g([h(x) for x in a])"),
+    ("return g(sorted(list(a), key=b))", "return g(sorted(a, key=b))"),
+    ("while 1: g(a)", "while True: g(a)"),
     ("return g(dict(a=a, b=b))", "return g({'a': a, 'b': b})"),
     ("return a.get(b, None)", "return a.get(b)"),
     ("return g('x y z'.split())", "return g(['x', 'y', 'z'])"),
@@ -270,6 +286,7 @@ BREAKAGES = [   # (what modern.py says, what it says when broken)
     ("values[-1] = ast.Constant(values[-1].value + x.value)", "pass"),
     ('ord("r") if x.func.id == "repr" else ord("s")', "-1"),
     ("block[i] = ast.Pass() if isinstance(s.value, ast.Constant) else ast.Expr(s.value)", "block[i] = ast.Pass()"),
+    ("ast.SetComp(one.elt, one.generators)", "ast.SetComp(one.elt, one.generators[:0] or [ast.comprehension(one.generators[0].target, one.generators[0].iter, [], 0)])"),
     ("for x in e.type.elts}", "for x in e.type.elts[:1]}"),
     ('said(kind == "all")', "said(False)"),
     ("else ast.If(ast.UnaryOp(ast.Not(), e.elt)", "else ast.If(e.elt"),

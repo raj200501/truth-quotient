@@ -10,6 +10,8 @@ import re
 import string
 
 SAME_ERRORS = ("IOError", "EnvironmentError")   # in Python 3, other names of OSError
+UNITTEST = {"assertEquals": "assertEqual", "assertNotEquals": "assertNotEqual", "assertAlmostEquals": "assertAlmostEqual", "assertNotAlmostEquals": "assertNotAlmostEqual",
+            "assertRegexpMatches": "assertRegex", "assertNotRegexpMatches": "assertNotRegex", "assertRaisesRegexp": "assertRaisesRegex", "assert_": "assertTrue"}
 QUIET = "turning values into text doesn't fail and has no effects of its own"
 ORDER = "nothing depends on the order in which a set gives its members, as set([..]) and {..} can differ there"
 DOUBTED = " is a plain str"   # Not enough for a proof: web.py adds texts to its queries, and Jinja2 to Markup, and an f-string of those is something else
@@ -236,6 +238,8 @@ class Modern(ast.NodeTransformer):
             return plainer(e, self.rebound)
         if isinstance(e, ast.Name) and e.id in SAME_ERRORS and isinstance(e.ctx, ast.Load) and not self.rebound & {e.id, "OSError", "*"}:
             return ast.Name("OSError", ast.Load()), []
+        if isinstance(e, ast.Attribute) and e.attr in UNITTEST and isinstance(e.ctx, ast.Load):
+            return ast.Attribute(e.value, UNITTEST[e.attr], e.ctx), [f"{ast.unparse(e.value)}.{e.attr} is that of unittest up to Python 3.11, another name of {UNITTEST[e.attr]}"]
         if not isinstance(e, ast.Call):
             return None
         if isinstance(e.func, ast.Attribute) and e.func.attr == "format" and isinstance(e.func.value, ast.Constant) and isinstance(e.func.value.value, str):
@@ -261,6 +265,17 @@ class Modern(ast.NodeTransformer):
         if e.func.id == "set" and not e.keywords and len(e.args) == 1 and isinstance(e.args[0], (ast.List, ast.Tuple)) and e.args[0].elts \
                 and not any(isinstance(x, ast.Starred) for x in e.args[0].elts):
             return ast.Set(e.args[0].elts), [ORDER]
+        one = e.args[0] if len(e.args) == 1 and not e.keywords else None
+        gone = [f"no StopIteration comes out of {ast.unparse(one)}, as that is a RuntimeError in it"] if isinstance(one, ast.GeneratorExp) else []
+        waits = any(isinstance(n, (ast.Await, ast.Yield, ast.YieldFrom, ast.NamedExpr)) or getattr(n, "is_async", 0) for n in ast.walk(one)) if one else True
+        if e.func.id == "set" and isinstance(one, (ast.ListComp, ast.GeneratorExp)) and not waits:
+            return ast.SetComp(one.elt, one.generators), [ORDER, *gone]
+        if e.func.id == "list" and isinstance(one, ast.GeneratorExp) and not waits:
+            return ast.ListComp(one.elt, one.generators), gone
+        if e.func.id in ("sorted", "list", "tuple") and e.args and isinstance(e.args[0], ast.Call) and isinstance(e.args[0].func, ast.Name) \
+                and e.args[0].func.id == "list" and len(e.args[0].args) == 1 and not e.args[0].keywords and not isinstance(e.args[0].args[0], ast.Starred) \
+                and "list" not in self.rebound:
+            return ast.Call(e.func, [e.args[0].args[0], *e.args[1:]], e.keywords), []   # they make a list of it anyway
         if e.func.id == "dict" and not e.args and all(k.arg for k in e.keywords):
             return ast.Dict([ast.Constant(k.arg) for k in e.keywords], [k.value for k in e.keywords]), []
         if e.func.id == "open" and len(e.args) == 2 and isinstance(e.args[1], ast.Constant) and e.args[1].value in ("r", "rt"):
@@ -281,6 +296,8 @@ class Modern(ast.NodeTransformer):
         self.inner -= inner
         if isinstance(e, ast.JoinedStr):
             return one_text(e)
+        if isinstance(e, ast.While) and isinstance(e.test, ast.Constant) and e.test.value:
+            e.test = ast.Constant(True)
         if isinstance(e, ast.With):
             return self.suppressed(e)
         if isinstance(e, ast.ClassDef) and [ast.dump(b) for b in e.bases] == ["Name(id='object', ctx=Load())"] and not self.rebound & {"object", "*"}:

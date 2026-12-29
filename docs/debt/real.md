@@ -175,6 +175,8 @@ directly, and in 37 `any`, `all`, `bool` or a loop that yields changed. All of t
 | pyupgrade | 2,833 | 2,298 | 461 | 74 |
 | flynt | 3,117 | 2,323 | 792 | 2 |
 
+With what was added [for 2to3](#changes-that-2to3-made), 2,486 of pyupgrade's functions are proved.
+
 Both make mistakes, which the tool refused or, in the last case, reported as not covered:
 
 - pyupgrade writes `a, b = [x for x in y]` as `a, b = (*y)`, which isn't Python. A test file of nltk can't be read after it.
@@ -215,6 +217,20 @@ With only the proved changes of autoflake and autopep8 put in, 299 functions, th
 
 Two things in the tool are new. `x = f()` and `f()` are the same if nothing reads x, on condition that it makes no difference when the value is thrown away. And for what is outside the functions it now says what changed,
 and if that is only a docstring, it is proved on condition that nothing reads it.
+
+## Changes that 2to3 made
+
+*29 Dec 2026.* `2to3` of Python 3.11, with all its rules and `idioms`, on the same packages. It is for code that only runs on Python 2, and these run on Python 3 already, so this is no fair use of it: nearly all tests of
+Jinja2, Werkzeug, nltk and web.py fail after it. It is a good test of ours, though. Of 1,388 functions that changed, 611 are proved, 702 not, and 75 are not covered.
+
+With only the proved ones put in (601; for 10 others that is not simple), the 6,647 test outcomes stay the same.
+
+Refused, and rightly: `print("x", a)` as `print(("x", a))`, which prints a tuple; `"\ufeff"` as `"\\ufeff"`, six characters and not one; and `type(x) is T` as `isinstance(x, T)`.
+
+Refused with care: `for k in d.keys()` as `for k in list(d.keys())`, about a third of what is left. That is the same only if the loop doesn't change `d`.
+
+New since then: the old names of `unittest` (`assertEquals` for `assertEqual`), which are gone in Python 3.12, `while 1`, `set([.. for ..])` as `{.. for ..}`, and `sorted(list(x))` as `sorted(x)`.
+Before these, 401 functions were proved.
 
 ## Changes that Ruff made
 

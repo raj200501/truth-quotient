@@ -982,3 +982,32 @@ def test_what_changed_outside_the_functions(before, after, verdict, said):
         assert cli.rest_of_file(more, ["C.f"])["verdict"] == "not covered"
     assert cli.rest_of_file([text, text.replace("return 1", "return 2")], ["C.f"]) is None
     assert cli.rest_of_file(["x = u'a'\n", 'x = "a"\n'], []) is None
+
+
+@pytest.mark.parametrize("old, new, assumed", [
+    ("self.assertEquals(a, b)", "self.assertEqual(a, b)", 1),
+    ("while 1: g(a)", "while True: g(a)", 0),
+    ("g(set([x.y for x in a]))", "g({x.y for x in a})", 1),
+    ("g(set(x.y for x in a))", "g({x.y for x in a})", 2),
+    ("g(list(x.y for x in a))", "g([x.y for x in a])", 1),
+    ("g(sorted(list(a.values()), key=b))", "g(sorted(a.values(), key=b))", 0),
+])
+def test_what_2to3_writes(old, new, assumed):
+    same, given = modernized(method(old), method(new))
+    assert same and len(given) == assumed
+
+
+@pytest.mark.parametrize("old, new", [
+    ("self.assertEquals(a, b)", "self.assertTrue(a, b)"),   # a mistake that is made: b is only the message then
+    ("self.assertNotEquals(a, b)", "self.assertEqual(a, b)"),
+    ("while a: g(a)", "while True: g(a)"),
+    ("while 0: g(a)", "while True: g(a)"),
+    ("g(set([x.y for x in a]))", "g([x.y for x in a])"),
+    ("for x in list(a.items()): g(x)", "for x in a.items(): g(x)"),   # not if g changes a
+    ("g(len(list(a)))", "g(len(a))"),
+    ("g(list(a))", "g(a)"),
+    ("print('x', a)", "print(('x', a))"),   # 2to3 without a future import
+    ("g(type(a) is E)", "g(isinstance(a, E))"),
+])
+def test_what_2to3_gets_wrong_or_may(old, new):
+    assert not modernized(method(old), method(new))[0]

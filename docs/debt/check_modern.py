@@ -33,6 +33,7 @@ class Thing:
     def __getattr__(self, name):
         if name.startswith("__"):
             raise AttributeError(name)
+        name = modern.UNITTEST.get(name, name)
         log.append(("attribute", self._path, name))
         return Thing(f"{self._path}.{name}")
 
@@ -110,7 +111,7 @@ def run(e):
     """(the result, what happened in which order) of an expression; None if the stand-ins can't do it"""
     log.clear()
     try:
-        got = eval(compile(ast.fix_missing_locations(ast.Expression(Joined().visit(copy.deepcopy(e)))), "", "eval"), {"__builtins__": {}}, Names())   # noqa: S307
+        got = eval(compile(ast.fix_missing_locations(ast.Expression(Joined().visit(copy.deepcopy(e)))), "", "eval"), {"__builtins__": Names()}, Names())   # noqa: S307
     except Exception:
         return None
     address = re.compile(r" at 0x[0-9a-f]+")   # of lambdas and generators, which are new each time
