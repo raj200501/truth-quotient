@@ -1126,3 +1126,14 @@ def test_one_function_that_is_too_deep_does_not_stop_the_run(tmp_path, tools, ca
     assert cli.main([str(tmp_path), "--json", str(tmp_path / "out.json"), *tools]) == 2
     assert "a.py" in capsys.readouterr().err
     assert {os.path.basename(x["file"]) for x in json.loads((tmp_path / "out.json").read_text())} == {"b.py"}
+
+
+@pytest.mark.parametrize("body", [
+    '    """doc"""\n    pass  # pragma: no cover\n',
+    "    a()\n    return  # done\n",
+    "    for x in a:\n        b(x)\n        continue  # the next one\n",
+])
+def test_a_line_with_a_comment_is_not_taken_away(body):
+    assert tidy.tidy(HEAD + body, "f", set(), 100) == (HEAD + body, [])
+    bare = HEAD + re.sub("  # .*", "", body)
+    assert tidy.tidy(bare, "f", set(), 100)[1] != []

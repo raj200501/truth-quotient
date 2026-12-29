@@ -113,15 +113,15 @@ def edits(source, function, rebound, width):
             pad = source.lines[s.lineno - 1][:len(source.lines[s.lineno - 1]) - len(source.lines[s.lineno - 1].lstrip())]
             if not source.alone(s):
                 continue
-            rest = block[i + 1:]
+            rest, noted = block[i + 1:], source.commented(s.lineno, s.end_lineno)   # a comment on its line would go with it
             if isinstance(s, JUMPS) and rest and all(source.alone(r) for r in rest):
                 if not source.commented(rest[0].lineno, rest[-1].end_lineno):
                     yield "statements that never run", s.end_lineno + 1, rest[-1].end_lineno, []
-            if isinstance(s, ast.Pass) and (len(block) > 1):
+            if isinstance(s, ast.Pass) and len(block) > 1 and not noted:
                 yield "pass for nothing", s.lineno, s.lineno, []
-            if isinstance(s, ast.Return) and s.value is None and owner is function and not rest and len(block) > 1:
+            if isinstance(s, ast.Return) and s.value is None and owner is function and not rest and len(block) > 1 and not noted:
                 yield "a return at the end for nothing", s.lineno, s.lineno, []
-            if isinstance(s, ast.Continue) and isinstance(owner, (ast.For, ast.AsyncFor, ast.While)) and part == "body" and not rest and len(block) > 1:
+            if isinstance(s, ast.Continue) and isinstance(owner, (ast.For, ast.AsyncFor, ast.While)) and part == "body" and not rest and len(block) > 1 and not noted:
                 yield "a continue at the end for nothing", s.lineno, s.lineno, []
             if not isinstance(s, ast.If) or is_elif(source, s):
                 continue

@@ -220,6 +220,12 @@ It also found two ways to stop a whole run: a number like 9223372036854775807, w
 
 It showed what the tool could not read. A file with `# coding: latin-1`, or with a byte-order mark as editors on Windows write it, was skipped. Both work now, and keep their encoding. And one function with code nested very deeply, such as 1,500 `elif`, stopped the whole run; now only its file is left alone.
 
+## What writing does to the files
+
+*29 Dec 2026.* A proof is about what a function does, not about the file that it is in. So `docs/debt/check_write.py` looks at the files: it runs `tq debt --write` on a copy, twice. In 10,373 files (3.7 million lines, some packages in there more than once) it changed 1,180, with 3,753 functions. Nothing was different outside these functions, every file still compiled if it did before, and a second run found nothing more to do.
+
+But 5 files had lost a comment. `pass  # pragma: no cover` was taken away as a line that does nothing, and the comment with it, though a coverage tool reads that one. The same could happen to a `return` or `continue` at the end. Such a line stays now. Run again: 1,178 files changed, no comment lost.
+
 ## Changes that pyupgrade and flynt made
 
 *29 Dec 2026.* Two more tools that rewrite code, on the same packages: pyupgrade 3.22.0 (`--py39-plus`), and flynt 1.0.6 (`-tc -tj`), which makes f-strings of `%` and of texts that are added up.
