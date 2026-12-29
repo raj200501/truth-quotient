@@ -168,6 +168,38 @@ def test_an_install_the_runner_failed_on_says_its_size_is_not_known(monkeypatch,
     assert "a defect of the runner's own" in record["install"]["reason"], record["install"]
 
 
+def test_the_runner_refuses_an_engine_its_records_could_not_name(tmp_path, monkeypatch):
+    runner = load_runner()
+    repo = tmp_path / "checkout"
+    (repo / "tq" / "claimcheck").mkdir(parents=True)
+    (repo / "tq" / "claimcheck" / "engine.py").write_text("x = 1\n")
+    (repo / "other.txt").write_text("a\n")
+    monkeypatch.setattr(runner, "ROOT", str(repo))
+    monkeypatch.setattr(runner, "ENGINE_PATHS", ("tq/claimcheck",))
+    # Not a git checkout (a copy made with git archive): no commit to name.
+    assert runner.engine_version() == (None, None)
+    assert "is not a git checkout" in runner.unversioned(None, None)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    git(str(repo), "add", "-A")
+    git(str(repo), "commit", "-qm", "engine")
+    commit, dirty = runner.engine_version()
+    assert len(commit) == 40 and dirty is False and runner.unversioned(commit, dirty) is None
+    # A change outside the engine's files does not count; a change to one, or a new file git does not track, does.
+    (repo / "other.txt").write_text("b\n")
+    assert runner.engine_version() == (commit, False)
+    (repo / "tq" / "claimcheck" / "new_module.py").write_text("y = 2\n")
+    assert runner.engine_version() == (commit, True)
+    assert "differ from commit" in runner.unversioned(commit, True)
+    # The command refuses before it does anything else, unless given --unversioned.
+    ids, frame = tmp_path / "ids.txt", os.path.join(os.path.dirname(RUNNER), "data", "claim_frame.jsonl")
+    ids.write_text("")
+    monkeypatch.setattr(sys, "argv", ["run_aidev.py", str(ids), str(tmp_path / "out.jsonl"), "--frame", frame,
+                                      "--work", str(tmp_path / "work"), "--install", "none"])
+    with pytest.raises(SystemExit, match="refusing to run: the engine's files .* or pass --unversioned"):
+        runner.main()
+    assert not (tmp_path / "work").exists()
+
+
 def test_the_install_gets_no_credentials(monkeypatch, fixture_pr):
     """The install runs third-party build code: its environment holds the proxy address, nothing secret."""
     runner = load_runner()
@@ -260,7 +292,8 @@ def test_a_whole_run_from_fetch_to_summary(fixture_pr):
     start = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import run_aidev as runner; "
              f"runner.INSTALL_CAP, runner.ROOM_MARGIN = {SMALL_CAP}, 0; runner.main()")     # its workers are forked: the same
     command = [sys.executable, "-c", start, os.path.dirname(RUNNER), paths["ids.txt"], paths["out.jsonl"],
-               "--frame", paths["frame.jsonl"], "--work", paths["work"], "--workers", "3"]
+               "--frame", paths["frame.jsonl"], "--work", paths["work"], "--workers", "3",
+               "--unversioned"]   # the tests may run from a checkout with changes not committed yet
     done = subprocess.run(command, env=environment, capture_output=True, text=True)
     if os.getuid() != 0:
         assert done.returncode != 0 and "refusing to run: the sandbox is not isolated" in done.stderr, done.stderr
@@ -275,7 +308,7 @@ def test_a_whole_run_from_fetch_to_summary(fixture_pr):
         assert [f["status"] for f in record["functions"]] == ["counterexample"], record
         assert record["functions"][0]["stand_ins"] == []
         assert record["made_with"]["engine_commit"] and record["made_with"]["python"] == sys.version.split()[0]
-        assert record["made_with"]["workers"] == 3, record["made_with"]
+        assert record["made_with"]["workers"] == 3 and record["made_with"]["unversioned_allowed"] is True, record["made_with"]
         assert os.path.exists(os.path.join(parent, "repros", record["functions"][0]["repro"]["file"]))
     assert os.listdir(paths["work"]) == ["install.lock"]         # each pull request's own folder is gone
     again = subprocess.run(command, env=environment, capture_output=True, text=True)

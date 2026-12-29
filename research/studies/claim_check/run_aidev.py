@@ -104,8 +104,10 @@ on, with a warning.  The record keeps the setting (torch_index), whether a pip c
 installed it from, from pip's --report (installed_from).  --torch-index pypi gives pip PyPI alone.
 
 The runner refuses to start with --install auto unless the sandbox runs code as the unprivileged user,
-without a network and with no_new_privs, and that user can read the work folder.  Every record names the
-engine commit, Python and Hypothesis it was made with, and how many pull requests ran at once (made_with.workers);
+without a network and with no_new_privs, and that user can read the work folder.  It also refuses when the
+records could not name the engine's commit (the runner does not run from a git checkout) or the engine's files
+(tq/claimcheck and this script) differ from it, untracked files included, unless given --unversioned, which
+made_with then records.  Every record names the engine commit, Python and Hypothesis it was made with, and how many pull requests ran at once (made_with.workers);
 every record and every function's result keep the machine's load averages at their start and end (load_average),
 since how many inputs a function's seconds compare depends on them.  A pull request that a crash of the runner cut
 short is not recorded, so running again takes it up again.  summarize.py turns the records into the
@@ -156,6 +158,7 @@ MEASURE_SECONDS = 5                          # how often the install folder is m
 ROOM_CHECK_SECONDS = 10                      # how often free space is checked while an install waits for room
 ROOM_WAIT_SECONDS = 3600                     # how long an install waits for room before it gives up ("no_room")
 INSIDE = "CLAIMCHECK_PILOT_ENGINE"           # set once the runner runs inside the checker's environment
+ENGINE_PATHS = ("tq/claimcheck", os.path.relpath(os.path.abspath(__file__), ROOT))   # what engine_dirty covers
 PERF = re.compile(r"(^perf(\(.+?\))?!?:)|\b(optimi[sz](e|ed|es|ation)|speed ?up|faster)\b", re.I)
 REFACTOR = re.compile(r"(^(refactor|style|cleanup)(\(.+?\))?!?:)|\b(refactor(ing|ed)?|no (functional|behaviou?r(al)?) changes?|"
                       r"behaviou?r[- ]preserving|clean ?up|simplif(y|ied|ies))\b", re.I)
@@ -852,17 +855,34 @@ def loadavg():
         return None
 
 
+def engine_version():
+    """(the commit of the checkout the runner runs from, whether the engine's files differ from it): (None, None)
+    outside a git checkout, such as a copy made with git archive.  A file of the engine's that git does not track
+    (a module added and not committed) counts as a difference too."""
+    def git(*args):
+        done = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True)
+        return done.stdout.strip() if done.returncode == 0 else None
+    dirty = git("status", "--porcelain", "--untracked-files=normal", "--", *ENGINE_PATHS)
+    return git("rev-parse", "HEAD"), None if dirty is None else bool(dirty)
+
+
+def unversioned(commit, dirty):
+    """Why a run with this engine could not say what it was made with, or None."""
+    if commit is None:
+        return f"{ROOT} is not a git checkout, so the records could not name the engine's commit"
+    if dirty is not False:
+        return f"the engine's files ({', '.join(ENGINE_PATHS)}) differ from commit {commit[:12]}"
+    return None
+
+
 def provenance():
     """What the run was made with; stored in every record.  Which operating-system layers the sandbox had is a
     matter of each sandboxed process, not of the run: every function's result keeps those of the search's process
     ("layers"), every repro run its own, and the record what they were across the pull request ("sandbox_layers")."""
-    def git(*args):
-        done = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True)
-        return done.stdout.strip() if done.returncode == 0 else None
     import hypothesis
-    dirty = git("status", "--porcelain", "--untracked-files=no", "--", "tq/claimcheck", os.path.relpath(__file__, ROOT))
-    return {"engine_commit": git("rev-parse", "HEAD"), "engine_dirty": None if dirty is None else bool(dirty),
-            "python": sys.version.split()[0], "hypothesis": hypothesis.__version__}
+    commit, dirty = engine_version()
+    return {"engine_commit": commit, "engine_dirty": dirty, "python": sys.version.split()[0],
+            "hypothesis": hypothesis.__version__}
 
 
 def layers_seen(functions):
@@ -940,6 +960,9 @@ def arguments(argv=None):
     parser.add_argument("--torch-index", choices=("cpu", "pypi"), default="cpu",
                         help="give every pip install PyTorch's index of builds for the CPU alone as an extra index (cpu) "
                              "or use PyPI alone (pypi)")
+    parser.add_argument("--unversioned", action="store_true",
+                        help="run although the records cannot name the engine's commit (not a git checkout) or the "
+                             "engine's files differ from it; made_with then says so (unversioned_allowed)")
     return parser.parse_args(argv)
 
 
@@ -949,6 +972,9 @@ def main():
         frame = read_frame(args.frame)   # before the checker's environment is made, so a wrong frame stops at once
     except ValueError as error:
         sys.exit(str(error))
+    why = unversioned(*engine_version())
+    if why and not args.unversioned:
+        sys.exit(f"refusing to run: {why}; commit the engine and run from a clean checkout, or pass --unversioned")
     os.makedirs(args.work, exist_ok=True)
     if args.install == "auto" and not os.environ.get(INSIDE):
         from tq.claimcheck import deps
@@ -966,6 +992,8 @@ def main():
     if missing:
         sys.exit(f"{len(missing)} ids are not in the frame: {missing[:5]}")
     made_with = {**provenance(), "workers": args.workers}   # how many pull requests ran at once, which loads the machine
+    if args.unversioned:
+        made_with["unversioned_allowed"] = True
     why = unsafe(os.path.abspath(args.work)) if args.install == "auto" else None
     if why:
         sys.exit(f"refusing to run: {why}")
