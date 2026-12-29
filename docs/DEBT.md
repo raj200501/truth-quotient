@@ -155,7 +155,8 @@ Rattle refused the other 10, and none was proved. Another 103 fell outside the s
 [`debt/check_flow.py`](debt/check_flow.py) does the same for control flow, on the standard library ([log](debt/check_flow.log)). Its judge is an interpreter of
 its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 28,633 one-step
 changes it tells 20,260 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Of the 9,203 pieces that
-do pass, Rattle proves 9,201, and the tool refuses the other two: they make no difference, but have ten conditions each, and from about nine the proof may not finish. The whole run takes about 25 minutes on 4 cores. An earlier run
+do pass, Rattle proves 9,201, and the tool refuses the other two: they make no difference, but have ten conditions each, and from about nine the proof may not finish. The whole run takes about 25 minutes on 4 cores. With two or
+three changes at a time (`--steps`), which could hide each other, 37,136 of 56,738 are told apart, and none of those passes either; Rattle wasn't run there. An earlier run
 of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
 
 [`debt/check_against.py`](debt/check_against.py) attacks `--against` as a whole, with the comparison of spellings, which no proof covers. It plants one mistake, mostly in an

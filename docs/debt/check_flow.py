@@ -1,6 +1,6 @@
 """Try to get a wrong change of control flow past `tq debt`, on real code: the standard library.
 
-  python docs/debt/check_flow.py [--log docs/debt/check_flow.log] [--share 6] [--without-provers]
+  python docs/debt/check_flow.py [--log docs/debt/check_flow.log] [--share 6] [--steps 1] [--without-provers]
 
 For functions that `tq debt` tidies, and for others, it makes one-step changes: and/or swapped, a `not` more or less, branches
 swapped, a statement dropped, doubled, moved in or out of an if, `break` for `continue`.  The judge is an interpreter of its own,
@@ -191,10 +191,22 @@ def changes(function, pick):
             yield new
 
 
+def several(function, pick, steps, times=12):
+    """Changes of so many steps, one on top of the other: together they could hide what each alone would show."""
+    for _ in range(times):
+        new = function
+        for _ in range(steps):
+            ways = list(changes(new, pick))
+            if not ways:
+                return
+            new = pick.choice(ways)
+        yield new
+
+
 COUNTS = ("files", "tidied", "tidied, judged the same", "tidied, but refused", "outside", "changes", "changes told apart", "passed", "told apart yet passed")
 
 
-def attack(path, root, share):
+def attack(path, root, share, steps=1):
     """(the counts, the pieces that pass, what is wrong) for one file.  Its random numbers are its own, whatever the order."""
     warnings.simplefilter("ignore")
     n, left, bad = dict.fromkeys(COUNTS, 0), [], []
@@ -230,7 +242,7 @@ def attack(path, root, share):
             continue
         else:
             before = runs(node)
-        for new in changes(flow.own(node), pick):
+        for new in changes(flow.own(node), pick) if steps == 1 else several(flow.own(node), pick, steps):
             ast.fix_missing_locations(new)
             try:
                 pieces = flow.pieces(flow.own(node), new, rebound)
@@ -253,6 +265,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--log")
     parser.add_argument("--share", type=int, default=6, help="one of so many of the functions that nothing tidies")
+    parser.add_argument("--steps", type=int, default=1, help="so many changes to a function at a time")
     parser.add_argument("--without-provers", action="store_true")
     args = parser.parse_args()
     env, root = os.environ, os.path.dirname(os.__file__)
@@ -260,7 +273,7 @@ def main():
              if not any(part in p for part in (os.sep + "test", "site-packages", "dist-packages"))]
     n, left, bad = dict.fromkeys(COUNTS, 0), [], []
     with multiprocessing.Pool() as pool:
-        for counts, pieces, wrong in pool.imap(functools.partial(attack, root=root, share=args.share), paths, chunksize=4):
+        for counts, pieces, wrong in pool.imap(functools.partial(attack, root=root, share=args.share, steps=args.steps), paths, chunksize=4):
             n = {k: v + counts[k] for k, v in n.items()}
             left += pieces
             bad += wrong
