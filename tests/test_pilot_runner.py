@@ -156,6 +156,18 @@ def test_the_frame_must_be_the_claim_frame(tmp_path):
         runner.read_frame(str(raw))
 
 
+def test_an_install_the_runner_failed_on_says_its_size_is_not_known(monkeypatch, fixture_pr):
+    runner = load_runner()
+
+    def broken(*args):
+        raise RuntimeError("a defect of the runner's own")
+
+    monkeypatch.setattr(runner, "_install", broken)
+    record = run(runner, *fixture_pr, "auto")
+    assert record["install"]["status"] == "error" and record["install"]["peak_bytes"] is None, record["install"]
+    assert "a defect of the runner's own" in record["install"]["reason"], record["install"]
+
+
 def test_the_install_gets_no_credentials(monkeypatch, fixture_pr):
     """The install runs third-party build code: its environment holds the proxy address, nothing secret."""
     runner = load_runner()
@@ -1478,6 +1490,11 @@ def test_an_install_waits_for_room_on_the_disk_and_gives_up_after_an_hour(tmp_pa
     assert sites == [] and info["status"] == "no_room", info
     assert 0.2 <= info["room_wait_seconds"] < 5 and info["free_bytes"] == 7 * 4096 and info["needed_bytes"] == needed, info
     assert started == [] and not os.path.exists(tmp_path / "install"), started
+    assert info["peak_bytes"] == 0, info                  # every install record keeps the largest size measured
+    # With room, but a base commit that cannot be checked out: copy_failed, also with the size measured.
+    free[:] = [needed // 4096]
+    sites, info = runner.install(pr, str(tmp_path), "auto", paths=["pkg/mod.py"])
+    assert sites == [] and info["status"] == "copy_failed" and info["peak_bytes"] == 0, info
 
 
 def test_installs_hold_a_shared_lock_from_the_room_check_to_their_end(tmp_path, monkeypatch):

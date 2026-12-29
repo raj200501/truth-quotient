@@ -8,8 +8,9 @@ file, and appends one JSON line per PR.  At most MAX_FUNCTIONS per PR: modified
 and renamed functions first (a fixed hash picks them when there are more), then
 "affected" ones (unchanged code that reads a changed module-level name; at most
 10 per file, the rest counted as uncovered) in file and name order.  A PR has
-PR_SECONDS from the start of its fetch; functions not reached by then are
-recorded as unknown.  Repro scripts are written to repros/<id>/ next to the output, under
+PR_SECONDS (15 minutes) for its fetch and its checks together: the clock starts with the fetch and stops while
+its install runs (and while it waits for the install lock or for room on the disk), so the checks get what the
+fetch left.  Functions not reached by then are recorded as unknown.  Repro scripts are written to repros/<id>/ next to the output, under
 the file name their Run line gives.  Re-running resumes.  The checker's inputs come in a fixed order, but how far
 down it a function's 10 seconds reach, how many inputs it compares, and where the shrinking of a counterexample
 stops (so the call shown and its repro script) depend on the machine's load: two runs of the same pull request can
@@ -65,7 +66,8 @@ also runs as a user id that nothing else uses (when the runner is root) and with
 no credentials: PATH, HOME, the proxy address and its certificate only.  The installed packages are
 imported only inside the sandbox (no network, unprivileged user), through engine.INSTALLED and extra
 paths; the runner never imports them, and .pth files in those directories are never run.  A pull
-request's 15 minutes for checks start when its install ends.  --install none checks with stand-ins for
+request's 15 minutes stop while its install runs: what its fetch did not use is left for its checks when the
+install ends.  --install none checks with stand-ins for
 every package outside the standard library, as the dev run of 13 Dec did.
 
 Disk (an engineering run of the pilot's 60 pull requests filled 18 GB with one install: torch with its GPU
@@ -81,7 +83,8 @@ session of its own, and while it runs the runner measures that folder every 5 se
 disk, links not followed): past INSTALL_CAP it kills the call's process group (also when the folder is past
 the cap as the call ends), removes the folder, and records the status "too_large" with the size reached, the
 cap and the command; the pull request then runs with nothing installed, as after a failed install.  Every
-install record keeps the largest size measured (peak_bytes).
+install record keeps the largest size measured (peak_bytes): 0 when the install never started (no room, or
+the copy of the base commit failed before pip ran) and null when an error of the runner's own cut it short.
 
 PyTorch (--torch-index cpu, the default).  torch from PyPI is the build for GPUs, which requires CUDA
 libraries: 29 wheels and 3.1 GB for torch 2.16.0 on Python 3.13, of no use to code that runs on the CPU, and
@@ -547,7 +550,7 @@ def _install(pr, work, setting, paths=(), torch_index="cpu"):
     if waited:
         info["room_wait_seconds"] = round(waited, 1)
     if not room:
-        info.update(status="no_room", free_bytes=free_space(work), needed_bytes=INSTALL_CAP + ROOM_MARGIN)
+        info.update(status="no_room", free_bytes=free_space(work), needed_bytes=INSTALL_CAP + ROOM_MARGIN, peak_bytes=0)
         return [], info
     started = time.monotonic()
     root = os.path.join(work, "install")
@@ -570,7 +573,7 @@ def _install(pr, work, setting, paths=(), torch_index="cpu"):
     except subprocess.TimeoutExpired:
         base, why = None, "the checkout of the base commit took longer than the install's limit"
     if base is None:
-        info.update(status="copy_failed", reason=why, seconds=round(time.monotonic() - started, 1))
+        info.update(status="copy_failed", reason=why, seconds=round(time.monotonic() - started, 1), peak_bytes=guard.peak)
         return [], info
     try:
         found = deps.declared(base)
@@ -762,7 +765,8 @@ def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu", loc
             # What the changed files import is read from the base commit.
             sites, record["install"] = install(pr, work, setting, paths=paths, torch_index=torch_index, lock=lock)
         except Exception:
-            sites, record["install"] = [], {"setting": setting, "status": "error", "reason": traceback.format_exc()[-300:]}
+            sites, record["install"] = [], {"setting": setting, "status": "error", "reason": traceback.format_exc()[-300:],
+                                            "peak_bytes": None}
         # The 15 minutes for checks start when the install ends, after any wait for the install lock or for room on
         # the disk.
         paused = (record["install"].get("lock_wait_seconds", 0) + record["install"].get("room_wait_seconds", 0)
