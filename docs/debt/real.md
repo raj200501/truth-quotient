@@ -230,6 +230,16 @@ It showed what the tool could not read. A file with `# coding: latin-1`, or with
 
 Three things came out of it. sympy lost a comment above code that never runs; now no tidying of control flow is accepted that loses one, whichever rule it comes from. A character such as U+2028 in a string, where Python's `splitlines()` stops but Python's parser doesn't, stopped the whole run. And one file of sympy, with 7,321 lines, took 6½ minutes; it takes 2½ now, with the same result.
 
+## Ansible, Twisted, SCons and fourteen others
+
+*29 Dec 2026.* ansible 2.9.10, Twisted 20.3.0, SCons 4.0.1, pylint 2.5.3, astroid 2.4.2, Whoosh 2.7.4, rdflib 5.0.0, Babel 2.8.0, WebOb 1.8.6, pyasn1 0.4.8, peewee 3.13.3, kombu 4.6.11, configobj 5.0.6, waitress 1.4.4, beautifulsoup4 4.9.1, bottle 0.12.18 and tablib 2.0.0: 2.8 million lines in 18 minutes, with 5,922 functions proved. Eleven of them have tests that we could run, with 22,612 outcomes:
+
+- None changed because of what a function does.
+- pylint and astroid keep code to be judged as test data. `tq debt` tidied that too, and 42 and 2 tests failed. With their own test data, and the rest rewritten, they give the same as before. Leave out folders like that.
+- Some tests of Whoosh and ansible depend on the order in which they run, and one of Twisted and one of astroid come and go. Without running them side by side, those of Whoosh, ansible and Twisted are the same.
+
+It showed that a link in a folder was followed: ansible has 300 such links, and a link that leads out of the folder had `--write` change a file outside of it. Links are left alone now.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

@@ -394,12 +394,15 @@ def same_outside(trees, texts, functions):
                 a.annotation = hint
 
 
-def python_files(paths):
+def python_files(paths, links=False):
+    """Those named, and those in the folders named: without links, only links (True), or both (None).  Writing through a link would
+    change a file that has another name too, or that is not in the folder at all."""
     for path in paths:
         if os.path.isdir(path):
             for folder, folders, files in os.walk(path):
                 folders[:] = sorted(f for f in folders if f not in (".git", "node_modules", "__pycache__", ".venv", "venv"))
-                yield from (os.path.join(folder, f) for f in sorted(files) if f.endswith(".py"))
+                found = [os.path.join(folder, f) for f in sorted(files) if f.endswith(".py")]
+                yield from (f for f in found if links in (None, os.path.islink(f)))
         else:
             yield path
 
@@ -588,7 +591,7 @@ def lined_up(a, b):
 
 def folders_against(old, new, only, checker, say):
     """(a record for each function that differs between two folders, how many files could not be read)"""
-    a, b = ({os.path.relpath(p, top): p for p in python_files([top])} for top in (old, new))
+    a, b = ({os.path.relpath(p, top): p for p in python_files([top], None)} for top in (old, new))
     if not a or not b:
         raise RuntimeError(f"no Python files in {old if not a else new}")
     if not set(a) & set(b):
@@ -601,15 +604,15 @@ def folders_against(old, new, only, checker, say):
             if not only:
                 records.append({"file": path, "function": "(the file)", "verdict": "not covered", "why": f"only in the {'old' if path in a else 'new'} folder"})
             continue
-        with open(a[path], "rb") as one, open(b[path], "rb") as two:
-            if one.read() == two.read():
-                continue
         try:
+            with open(a[path], "rb") as one, open(b[path], "rb") as two:
+                if one.read() == two.read():
+                    continue
             names = [n for n in only or () if all(n in tidy.functions(m.tree) for m in both_read(a[path], b[path])[1])]
             if names or not only:
                 ahead += foreseen_against(a[path], b[path], names)
                 ready.append((path, names))
-        except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError) as error:
+        except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError, OSError) as error:
             print(f"{path}: not read: {error}", file=sys.stderr)
             failed += 1
     if only and not ready:
@@ -680,7 +683,7 @@ def main(argv=None):
             for path in python_files(args.file):
                 try:
                     ahead += foreseen(unix(source(path)[0])[0], args.function, args.width, args.skip or ())
-                except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError):
+                except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError, OSError):
                     pass   # said below
             checker.prepare(ahead)
         for path in () if args.against else python_files(args.file):
@@ -688,7 +691,7 @@ def main(argv=None):
                 raw, encoding = source(path)
                 text, end = unix(raw)
                 Module(text)
-            except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError) as error:
+            except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError, OSError) as error:
                 print(f"{path}: not read: {error}", file=sys.stderr)
                 failed += 1
                 continue
@@ -723,6 +726,9 @@ def main(argv=None):
     verdicts = {r["verdict"] for r in records}
     counts = ", ".join(f"{sum(r['verdict'] == v for r in records)} {v}" for v in ("proved", "different", "not proved", "not covered", "clean") if v in verdicts)
     print(f"\n{counts or 'no function changed'}")
+    linked = [] if args.against else list(python_files([p for p in args.file if os.path.isdir(p)], True))
+    if linked:
+        print("left alone, as they are links to other files: " + ", ".join(linked))
     if odd:
         print("control flow left alone, as the file has tabs, form feeds or mixed line ends: " + ", ".join(odd))
     if long:

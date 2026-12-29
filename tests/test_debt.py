@@ -1170,3 +1170,28 @@ def test_an_edit_in_a_part_of_a_file_is_the_edit_in_the_file():
     assert new == "# first\n" + f + one + "# between\n@d(\n  1)\n" + f + two + text[text.index("\nif x:"):] and len(did) == 1
     assert tidy.tidy(text, "f", set(), 100)[0] == "# first\n" + f + two + text[text.index("# between"):]
     assert tidy.tidy(text, "f#3", set(), 100)[0] == text[:text.index("\nif x:")] + "\nif x:\n" + "".join("    " + line + "\n" for line in (f + two).splitlines()) + "# last\n"
+
+
+def test_a_link_in_a_folder_is_not_written_through(tmp_path, tools, capsys):
+    """It has another name too, or is not in the folder at all.  And one that leads nowhere must not stop the run."""
+    old = "def f(a):\n    if a:\n        return g(1)\n    else:\n        return h(2)\n"
+    new = "def f(a):\n    if a:\n        return g(1)\n    return h(2)\n"
+    folder = tmp_path / "in"
+    folder.mkdir()
+    for path in (tmp_path / "outside.py", folder / "b.py"):
+        path.write_text(old)
+    for name, to in (("a.py", "nowhere.py"), ("c.py", "b.py"), ("d.py", "../outside.py")):
+        (folder / name).symlink_to(to)
+    out = tmp_path / "out.json"
+    assert cli.main([str(folder), "--write", "--json", str(out), *tools]) == 0
+    assert [os.path.basename(r["file"]) for r in json.loads(out.read_text())] == ["b.py"]
+    assert (folder / "b.py").read_text() == new and (tmp_path / "outside.py").read_text() == old and (folder / "c.py").is_symlink()
+    assert "links to other files" in capsys.readouterr().out
+    assert cli.main([str(folder / "d.py"), "--write", *tools]) == 0   # named itself, it is what was asked for
+    assert (tmp_path / "outside.py").read_text() == new
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "a.py").write_text(old)
+    (other / "b.py").write_text(old)
+    assert cli.main([str(folder), "--against", str(other), "--json", str(out), *tools]) == 2   # a.py can't be read
+    assert ("b.py", "proved") in [(r["file"], r["verdict"]) for r in json.loads(out.read_text())]

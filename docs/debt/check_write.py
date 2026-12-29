@@ -71,11 +71,11 @@ def main():
     for top in map(pathlib.Path, sys.argv[1:]):
         with tempfile.TemporaryDirectory() as temp:
             copy, out = pathlib.Path(temp, "copy"), pathlib.Path(temp, "out.json")
-            shutil.copytree(top, copy, ignore=lambda folder, names: [n for n in names if pathlib.Path(folder, n).is_file() and not n.endswith(".py")])
+            shutil.copytree(top, copy, symlinks=True, ignore=lambda folder, names: [n for n in names if pathlib.Path(folder, n).is_file() and not n.endswith(".py")])
             proved = write(copy, out)
             for new in sorted(copy.rglob("*.py")):
                 old = top / new.relative_to(copy)
-                if not old.is_file():
+                if new.is_symlink() or not old.is_file():
                     continue
                 files += 1
                 if old.read_bytes() != new.read_bytes():
