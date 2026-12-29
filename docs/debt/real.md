@@ -30,3 +30,29 @@ return True or False and 3 empty `else`. In all 160 files changed, with 2,046 li
 Two files of ply's examples are Python 2 and were not read.
 
 The tests can't show that nothing changed: they may never run a line that did. That is what the proofs are for.
+
+## Older packages
+
+*29 Dec 2026.* The same with 12 packages from 2014 to 2021, only their own folders. Among them is `boto`, which its authors have since retired. It took 4½ minutes. Their tests ran
+with Python 3.11, with stand-ins for a few names that newer Pythons have moved (`collections.Mapping` and the like), and without a few test files that can't start there.
+
+| Package | Year | Functions changed, all proved | Test outcomes compared | Changed |
+|---|---|---|---|---|
+| nltk 3.5 | 2020 | 447 | 335 | 0 |
+| boto 2.49.0 | 2018 | 317 | 1,175 | 0 |
+| web.py 0.62 | 2020 | 68 | 56 | 0 |
+| paramiko 2.7.2 | 2020 | 50 | 334 | 0 |
+| Pygments 2.7.4 | 2021 | 49 | 3,322 | 0 |
+| Werkzeug 0.16.1 | 2020 | 39 | 554 | 0 |
+| Mako 1.1.6 | 2021 | 36 | 470 | 0 |
+| Jinja2 2.11.3 | 2021 | 23 | 750 | 0 |
+| pyserial 3.5 | 2020 | 20 | 46 | 0 |
+| pexpect 4.8.0 | 2020 | 17 | 111 | 0 |
+| xlrd 1.2.0 | 2018 | 16 | 82 | 0 |
+| docopt 0.6.2 | 2014 | 5 | not run | |
+
+In all, 1,087 functions in 409 files, with 4,112 lines out and 3,066 in. By edit: 1,444 times `else` or `elif` after a branch that has already left, 107 nested ifs, 26 needless `pass`,
+26 needless `return`, 19 times `not x in y`, 14 pairs of branches that do the same, 10 ifs that return True or False, 7 empty ifs, 5 times statements that never run and
+3 empty `else`. None of the 1,087 is of the second kind, the rewrites of loops and flags. One rewrite was not covered: a test is asked again on some ways through the function only.
+
+At first Rattle left one right rewrite unproved, `modified` in web.py, as it got 9 tests in one piece. The tool now goes through such parts statement by statement.

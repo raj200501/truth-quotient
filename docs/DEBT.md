@@ -31,6 +31,8 @@ before and after. The changes are small. Most, 512, drop an `else` or `elif` aft
 That one is a matter of taste; `--skip "else after"` leaves it alone, and the same goes for the others by a word of their name. Next are 185 needless
 `pass` statements, 169 of them in one package, and 69 nested ifs. All 602 changes are of control flow: none of these packages had a function that the second kind could rewrite.
 
+On 12 older packages, from 2014 to 2021, it changed 1,087 functions, each proved, and none of the 7,235 test outcomes that we compared changed.
+
 It also left alone what looks dead but isn't. Nine methods of `pycparser` end like this, where removing the last line would make them return
 nothing instead of an empty iterator:
 
@@ -137,9 +139,9 @@ differ only on inputs too long for TLC. Of 162 one-step changes, plain Python te
 Rattle refused the other 10, and none was proved. Another 103 fell outside the subset, so they say nothing about the provers.
 
 [`debt/check_flow.py`](debt/check_flow.py) does the same for control flow, on the standard library ([log](debt/check_flow.log)). Its judge is an interpreter of
-its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 13,785 one-step
-changes it tells 8,986 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Rattle proves every piece
-that does pass: 5,699, of 941 forms. The whole run takes about 20 minutes on 4 cores. An earlier run
+its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 13,787 one-step
+changes it tells 8,983 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Rattle proves every piece
+that does pass: 5,728, of 941 forms. The whole run takes about 15 minutes on 4 cores. An earlier run
 of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
 
 ## Setting it up

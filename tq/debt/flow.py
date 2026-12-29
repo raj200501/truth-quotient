@@ -311,20 +311,16 @@ def narrow(old, new, end, rebound, flags):
         old, new, end = old[:-1], new[:-1], following
     if not old and not new:
         return []
-    if len(old) == len(new):
-        out = []
-        for i, (x, y) in enumerate(zip(old, new)):
-            last = end if i == len(old) - 1 else following
-            if isinstance(x, ast.If) and isinstance(y, ast.If) and dump(x.test) == dump(y.test):
-                parts = [narrow(x.body, y.body, last, rebound, flags), narrow(x.orelse, y.orelse, last, rebound, flags)]
-                more = None if None in parts else parts[0] + parts[1]
-            else:
-                more = matching([x], [y], last, rebound, flags)
-            if more is None:
-                break
-            out += more
+    if old and new:   # the first of each, and then the others
+        x, y, last = old[0], new[0], end if len(old) == len(new) == 1 else following
+        if isinstance(x, ast.If) and isinstance(y, ast.If) and dump(x.test) == dump(y.test):
+            first = [narrow(x.body, y.body, last, rebound, flags), narrow(x.orelse, y.orelse, last, rebound, flags)]
         else:
-            return out
+            first = [matching([x], [y], last, rebound, flags)]
+        if None not in first:
+            others = [] if len(old) == len(new) == 1 else narrow(old[1:], new[1:], end, rebound, flags)
+            if others is not None:
+                return [p for some in first for p in some] + others
     return matching(old, new, end, rebound, flags)
 
 

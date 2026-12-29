@@ -71,7 +71,7 @@ nothing is built.
   reached a verdict and 24 were needed. The most common blocker was code that needs a package the sandbox had only a
   stand-in for ([result](research/studies/claim_check/README.md#pilot-result)).
 - **Old code (research):** [`tq debt`](docs/DEBT.md) cleans up old Python functions and writes only the changes that are proved: TLA+
-  looks for a difference, then Rattle proves there is none. On 11 published packages it tidied 602 functions, and in the ten
+  looks for a difference, then Rattle proves there is none. On 23 published packages it tidied 1,689 functions, and in the 21
   whose tests we could run, no test changed its outcome. Those are small changes of control flow. It can also rewrite loops and flags, but few real functions fit that.
 - **Proof lane (research):** for changes in a proved class, a Lean-checked proof instead of a test. Measured reach is
   small: about 9.5% of the loops agents added in a 49,708-PR sample of AIDev match a proved shape (parse only, under stated assumptions; [below](#b-lean-checked-verification-of-narrow-code-changes-a-separate-research-track)).

@@ -424,3 +424,15 @@ def test_what_is_left_out_for_its_length_is_said():
     text = HEAD + "    if a.is_ready_to_go():\n        if b.is_ready_to_go():\n            c()\n"
     assert cli.too_long(text, None, 40) == ["f"] and cli.too_long(text, None, 100) == []
     assert cli.too_long(text, None, 40, ("nested",)) == [] and cli.too_long(text, ["g"], 40) == []
+
+
+def test_many_ifs_in_a_row_are_proved_one_by_one():
+    ifs = "".join(f"    if a({i}):\n        if b({i}):\n            c({i})\n" for i in range(12))
+    old = HEAD + ifs + "    if a:\n        raise b\n    else:\n        return 1\n"
+    text, did = tidy.tidy(old, "f", set(), 100)
+    assert len(did) == 13
+    found = flow.pieces(one(old), one(text))
+    assert max(len(p.answers) for p in found) == 2 and passes(old, text)
+    for wrong in (text.replace("a(7) and b(7)", "b(7) and a(7)"), text.replace("c(3)", "c(4)")):
+        with pytest.raises(Unsupported, match="tests in one piece"):   # refused: no small pieces show it, and it is too much for one
+            passes(old, wrong)
