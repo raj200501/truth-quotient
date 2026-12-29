@@ -1132,8 +1132,41 @@ def test_one_function_that_is_too_deep_does_not_stop_the_run(tmp_path, tools, ca
     '    """doc"""\n    pass  # pragma: no cover\n',
     "    a()\n    return  # done\n",
     "    for x in a:\n        b(x)\n        continue  # the next one\n",
+    "    return a()\n    # or else, if that breaks:\n    return b()\n",
 ])
 def test_a_line_with_a_comment_is_not_taken_away(body):
     assert tidy.tidy(HEAD + body, "f", set(), 100) == (HEAD + body, [])
-    bare = HEAD + re.sub("  # .*", "", body)
+    bare = HEAD + re.sub(" +# .*\n", "\n", body)
     assert tidy.tidy(bare, "f", set(), 100)[1] != []
+
+
+def test_no_edit_may_lose_a_comment(monkeypatch):
+    """Not even one of a rule that doesn't look for them."""
+    text = HEAD + "    a()  # why\n    b()\n"
+    monkeypatch.setattr(tidy, "edits", lambda source, *_: iter([("a rule", 2, 2, [])] if "a()" in "".join(source.lines) else []))
+    assert tidy.tidy(text, "f", set(), 100) == (text, [])
+    assert tidy.tidy(text.replace("  # why", ""), "f", set(), 100) == (HEAD + "    b()\n", ["a rule"])
+
+
+@pytest.mark.parametrize("odd", "\v\x1c\x1d\x1e\x85\u2028\u2029")
+def test_only_a_line_end_ends_a_line(tmp_path, tools, odd):
+    """str.splitlines() stops at these too, Python doesn't.  One of them in a string stopped the whole run."""
+    text = f"X = 'a{odd}b'\n\n\ndef f(a):\n    s = 'x{odd}y'\n    if a:\n        return g(s)\n    else:\n        return h(s)\n\n\ndef k(xs: list[int]) -> bool:\n    for x in xs:\n        if x == 3:\n            return True\n    return False\n"
+    path = tmp_path / "a.py"
+    path.write_bytes(text.encode())
+    assert cli.main([str(path), "--write", *tools]) == 0
+    new = path.read_bytes().decode()
+    assert new.startswith(text[:text.index("    else:")] + "    return h(s)\n") and "return any(x == 3 for x in xs)" in new
+
+
+def test_an_edit_in_a_part_of_a_file_is_the_edit_in_the_file():
+    """Only the top-level statement with the function is read again for each edit; two of the same name keep their number."""
+    one = "    if a:\n        return 1\n    else:\n        return 2\n"
+    two = "    if a:\n        return 1\n    return 2\n"
+    f = "def f(a):\n"
+    text = "# first\n" + f + one + "# between\n@d(\n  1)\n" + f + one + "\nif x:\n" + "".join("    " + line + "\n" for line in (f + one).splitlines()) + "# last\n"
+    assert list(tidy.functions(ast.parse(text))) == ["f", "f#2", "f#3"]
+    new, did = tidy.tidy(text, "f#2", set(), 100)
+    assert new == "# first\n" + f + one + "# between\n@d(\n  1)\n" + f + two + text[text.index("\nif x:"):] and len(did) == 1
+    assert tidy.tidy(text, "f", set(), 100)[0] == "# first\n" + f + two + text[text.index("# between"):]
+    assert tidy.tidy(text, "f#3", set(), 100)[0] == text[:text.index("\nif x:")] + "\nif x:\n" + "".join("    " + line + "\n" for line in (f + two).splitlines()) + "# last\n"

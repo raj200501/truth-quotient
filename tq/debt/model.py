@@ -40,6 +40,11 @@ class Function:
     only_equal: bool = False                     # nothing but == and != is asked of the items and numbers
 
 
+def source_lines(text):
+    """The lines of a file as Python counts them, with their ends.  splitlines() also stops at characters such as U+2028."""
+    return re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+", text)
+
+
 class Module:
     def __init__(self, text):
         self.text, self.tree = text, ast.parse(text)

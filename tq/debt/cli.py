@@ -27,7 +27,7 @@ import sys
 import tokenize
 
 from . import flow, modern, rattle, rules, tidy, tla
-from .model import Module, Unsupported, constants_read, read, signature
+from .model import Module, Unsupported, constants_read, read, signature, source_lines
 
 RUNNER = """
 import json, sys
@@ -451,7 +451,7 @@ def clean(path, text, only, checker, say, width=100, skip=()):
     for flag in flags:
         module = Module(now)
         at = next(s for s in module.tree.body if isinstance(s, ast.Assign) and rules.sets(s, flag))
-        lines = now.splitlines(keepends=True)
+        lines = source_lines(now)
         rest = "".join(lines[:at.lineno - 1] + lines[at.end_lineno:])
         if at.lineno == at.end_lineno and lines[at.lineno - 1].split("#")[0].count(";") == 0 and re.search(rf"\b{flag}\b", text.replace("".join(lines[at.lineno - 1:at.end_lineno]), "", 1)) \
                 and not re.search(rf"\b{flag}\b", rest):
