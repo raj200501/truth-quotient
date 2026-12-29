@@ -153,14 +153,17 @@ differ only on inputs too long for TLC. Of 162 one-step changes, plain Python te
 Rattle refused the other 10, and none was proved. Another 103 fell outside the subset, so they say nothing about the provers.
 
 [`debt/check_flow.py`](debt/check_flow.py) does the same for control flow, on the standard library ([log](debt/check_flow.log)). Its judge is an interpreter of
-its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 13,787 one-step
-changes it tells 8,983 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Rattle proves every piece
-that does pass: 5,728, of 941 forms. The whole run takes about 15 minutes on 4 cores. An earlier run
+its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 28,633 one-step
+changes it tells 20,260 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Of the 9,203 pieces that
+do pass, Rattle proves 9,201, and the tool refuses the other two: they make no difference, but have ten conditions each, too many for the proof. The whole run takes about 25 minutes on 4 cores. An earlier run
 of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
 
 [`debt/check_against.py`](debt/check_against.py) attacks `--against` as a whole, with the comparison of spellings, which no proof covers. It plants one mistake, mostly in an
 expression, in the old or the new version of functions that Ruff's fixes or a newer release changed. Of 1,458,325, none passes, apart from 488 that take back just what had been refused, and those that Python itself
-defines to be the same. `--self-test` breaks the comparison in 17 ways, one at a time, and the attack notices each.
+defines to be the same. `--self-test` breaks the comparison in 22 ways, one at a time, and the attack notices each.
+
+[`debt/check_lookalikes.py`](debt/check_lookalikes.py) does it by hand: 212 pairs of functions that look alike, alone and beside harmless changes.
+[`debt/check_write.py`](debt/check_write.py) looks at what `--write` does to the files of a folder, on a copy: comments, everything outside the proved functions, and a second run.
 
 ## Setting it up
 
