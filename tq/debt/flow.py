@@ -83,6 +83,15 @@ def scope(function):
     return names, kinds
 
 
+def apart(one, two, most):
+    """Two texts, or if one is longer than `most`, the part of each around where they first differ."""
+    if max(len(one), len(two)) <= most:
+        return [one, two]
+    at = next((i for i, (x, y) in enumerate(zip(one, two)) if x != y), min(len(one), len(two)))
+    start = 0 if at < most * 3 // 4 else at - most // 2
+    return ["..." * (start > 0) + t[start:start + most] + "..." * (len(t) > start + most) for t in (one, two)]
+
+
 class Piece:
     """Two blocks that differ, as two functions of the same answers."""
 
@@ -99,7 +108,7 @@ class Piece:
             f.types.update(params)
 
     def event(self, text, node=None):
-        self.labels.setdefault(text, ast.unparse(node).splitlines()[0][:80] if node else text)
+        self.labels.setdefault(text, ast.unparse(node) if node else text)
         return self.events.setdefault(text, len(self.events))
 
     def function(self, block, name):
@@ -175,10 +184,11 @@ class Piece:
         answer = self.answers.setdefault((text, times), f"o{len(self.answers)}")
         return [("append", "out", ("num", self.event("ask " + text, e)))], ("var", answer), {**asked, text: times + 1}
 
-    def spelled(self, trace):
-        """Events as source, for a person."""
+    def spelled(self, one, two):
+        """Two lists of events as source, for a person.  Long ones are cut, but so that the first pair can be told apart."""
         names = {n: ("asks " if text.startswith("ask ") else "") + self.labels[text] for text, n in self.events.items()}
-        return "; ".join(names[n] for n in trace)
+        first = apart(names[one[0]], names[two[0]], 80) if one and two else [names[t[0]].splitlines()[0][:80] if t else "nothing more" for t in (one, two)]
+        return ["; ".join([f, *(names[n].splitlines()[0][:80] for n in t[1:])]) for f, t in zip(first, (one, two))]
 
     # ---- the same, by running the source itself
 

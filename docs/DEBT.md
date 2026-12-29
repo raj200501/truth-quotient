@@ -12,6 +12,7 @@ python -m tq debt src/                            # files or folders
 python -m tq debt orders.py                       # find old habits, rewrite, check, prove, print the diff
 python -m tq debt orders.py --write               # and change the file, for the functions that are proved
 python -m tq debt old.py --against new.py         # judge a rewrite that a person or an agent made
+python -m tq debt old/ --against new/             # the same for two folders, such as two releases
 ```
 
 `--against` sets a changed docstring or type hint aside, and then lists it under `assumes`. When it can't prove a rewrite, it says where the two versions part.

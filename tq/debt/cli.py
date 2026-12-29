@@ -133,7 +133,7 @@ class Checker:
             result = {**out, "input": call + given, "old": tla.shown(found["old"]), "new": tla.shown(found["new"])}
             if found["old"][0] == "forever":
                 return {**result, "verdict": "not covered", "why": f"the old version is {result['old']} on {call}"}
-            return {**result, "verdict": "different", "why": f"{call}{given}: before {result['old']}, after {result['new']}"}
+            return {**result, "verdict": "different", "why": "{}{}: before {}, after {}".format(call, given, *flow.apart(result["old"], result["new"], 200))}
         out["bounded"] = f"the same on all {len(found['results']):,} inputs with ints from {found['ints']} and lists of up to {found['longest']}"
         crate = "tq_debt_" + hashlib.sha256(name.encode()).hexdigest()[:8]
         try:
@@ -233,7 +233,11 @@ class Checker:
             return a, b
         if mine[0][tuple(a)] != b or mine[1][tuple(a)] != c:
             raise RuntimeError(f"{name}: the translation to TLA+ is wrong: CPython gives other events")
-        return False, f"it does other things, or in another order. Before: {piece.spelled(b)}. After: {piece.spelled(c)}"
+        same = next((i for i, (x, y) in enumerate(zip(b, c)) if x != y), min(len(b), len(c)))
+        first = f" after {same} steps that are the same" if same > 1 else ""
+        same = same if same > 1 else 0
+        before, after = piece.spelled(b[same:], c[same:])
+        return False, f"it does other things, or in another order{first}. Before: {before}. After: {after}"
 
     def keep(self, name, files):
         for parts, text in files.items() if self.evidence else ():
@@ -325,7 +329,10 @@ def outside(text, names):
     tree = ast.parse(text)
     for name, node in tidy.functions(tree).items():
         if name in names:
-            node.body = []
+            for other in ast.walk(node):   # its hints too, as they go with it; what a call of it runs is in its body
+                if isinstance(other, ast.arg):
+                    other.annotation = None
+            node.body, node.returns = [], None
     return ast.dump(tree)
 
 
@@ -394,43 +401,104 @@ def clean(path, text, only, checker, say, width=100, skip=()):
     return now, records
 
 
-def against(old_path, new_path, only, checker, say):
-    """A record for each function that differs between two files, and one if anything else does."""
+def changed(old, new, only=()):
+    """(name, the two versions, what is set aside, the two without it) for each function that both modules have and that changed."""
+    a, b = tidy.functions(old.tree), tidy.functions(new.tree)
+    for name in only or [n for n in a if n in b]:
+        if name in a and name in b and (only or ast.dump(flow.own(a[name])) != ast.dump(flow.own(b[name]))):
+            aside = [what for what, x, y in zip(("docstring", "type hints"), flow.notes(a[name]), flow.notes(b[name])) if x != y]
+            yield name, aside, [flow.without_notes(f) if aside else f for f in (a[name], b[name])]
+
+
+def rebound_in(old, new):
+    return set(old.bound) | set(new.bound) | (flow.ALWAYS_BOOL if "*" in old.top | new.top else set())
+
+
+def both_read(old_path, new_path):
     texts = []
     for path in (old_path, new_path):
         with open(path, encoding="utf-8", newline="") as handle:
             texts.append(handle.read())
-    old, new = map(Module, texts)
+    return texts, [Module(t) for t in texts]
+
+
+def foreseen_against(old_path, new_path, only):
+    """[(piece, function)] that against() will ask about."""
+    out, (old, new) = [], both_read(old_path, new_path)[1]
+    for name, _, versions in changed(old, new, only):
+        try:
+            for piece in flow.pieces(*map(flow.own, versions), rebound_in(old, new)):
+                out.append((piece, name))
+                if piece.traces(0) != piece.traces(1):
+                    break   # the ones after it are not asked about
+        except Unsupported:
+            pass
+    return out
+
+
+def against(old_path, new_path, only, checker, say):
+    """A record for each function that differs between two files, and one if anything else does."""
+    texts, (old, new) = both_read(old_path, new_path)
     a, b = tidy.functions(old.tree), tidy.functions(new.tree)
-    both, records = [n for n in a if n in b], []
-    rebound = set(old.bound) | set(new.bound) | (flow.ALWAYS_BOOL if "*" in old.top | new.top else set())
-    for name in only or both:
+    records = []
+    for name in only or ():
         if name not in a or name not in b:
             raise RuntimeError(f"no function {name} in both files")
-        if not only and ast.dump(flow.own(a[name])) == ast.dump(flow.own(b[name])):
-            continue
+    for name, aside, versions in changed(old, new, only):
         record = checker.check(old, new, name) if name in old.functions and name in new.functions else {"verdict": "not covered", "why": ""}
         if record["verdict"] in ("not covered", "not proved"):
-            one, two = flow.notes(a[name]), flow.notes(b[name])
-            aside = [what for what, x, y in zip(("docstring", "type hints"), one, two) if x != y]
-            second = checker.check_flow(*((flow.without_notes(f) if aside else f) for f in (a[name], b[name])), name, rebound)
+            second = checker.check_flow(*versions, name, rebound_in(old, new))
             if aside and second["verdict"] == "proved":
                 second["assumes"].append(f"nothing reads its {' or '.join(aside)}, which changed")
             if second["verdict"] == "proved" or record["verdict"] == "not covered":
                 record = second
         records.append(record)
         say(record)
+    both = [n for n in a if n in b]
     if not only and outside(texts[0], both) != outside(texts[1], both):
         records.append({"function": "(the rest of the file)", "verdict": "not covered", "why": "something outside the functions that both files have changed"})
         say(records[-1])
     return records
 
 
+def folders_against(old, new, only, checker, say):
+    """(a record for each function that differs between two folders, how many files could not be read)"""
+    a, b = ({os.path.relpath(p, top): p for p in python_files([top])} for top in (old, new))
+    if not a or not b:
+        raise RuntimeError(f"no Python files in {old if not a else new}")
+    records, ahead, ready, failed = [], [], [], 0
+    for path in sorted(set(a) | set(b)):
+        if path not in a or path not in b:
+            if not only:
+                records.append({"file": path, "function": "(the file)", "verdict": "not covered", "why": f"only in the {'old' if path in a else 'new'} folder"})
+            continue
+        with open(a[path], "rb") as one, open(b[path], "rb") as two:
+            if one.read() == two.read():
+                continue
+        try:
+            names = [n for n in only or () if all(n in tidy.functions(m.tree) for m in both_read(a[path], b[path])[1])]
+            if names or not only:
+                ahead += foreseen_against(a[path], b[path], names)
+                ready.append((path, names))
+        except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError) as error:
+            print(f"{path}: not read: {error}", file=sys.stderr)
+            failed += 1
+    if only and not ready:
+        raise RuntimeError(f"no function {' or '.join(only)} in two files that differ")
+    checker.prepare(ahead)
+    for r in records:
+        print(f"-- {r['file']}: {r['why']}")
+    for path, names in ready:
+        print(f"-- {path}", flush=True)
+        records += [{"file": path, **r} for r in against(a[path], b[path], names, checker, say)]
+    return records, failed
+
+
 def main(argv=None):
     env = os.environ.get
     parser = argparse.ArgumentParser(prog="tq debt", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", nargs="+", help="Python files, or folders of them")
-    parser.add_argument("--against", metavar="NEW.py", help="check this version of the file, instead of a rewrite of tq's own")
+    parser.add_argument("--against", metavar="NEW", help="check this version of the file or the folder, instead of a rewrite of tq's own")
     parser.add_argument("--function", action="append", help="only this function (may be repeated)")
     parser.add_argument("--write", action="store_true", help="change the file, for the functions that are proved")
     parser.add_argument("--width", type=int, default=100, help="the longest line to write (100)")
@@ -446,9 +514,11 @@ def main(argv=None):
     parser.add_argument("--root", default=env("TQ_BAZEL_ROOT"), metavar="DIR", help="Bazel's output root ($TQ_BAZEL_ROOT)")
     args = parser.parse_args(argv)
     if args.against and len(args.file) != 1:
-        parser.error("--against goes with one file")
+        parser.error("--against goes with one file or folder")
+    if args.against and os.path.isdir(args.file[0]) != os.path.isdir(args.against):
+        parser.error("--against goes with two files or with two folders")
     if args.against and args.write:
-        parser.error("--write goes with tq's own rewrites; NEW.py is already written")
+        parser.error("--write goes with tq's own rewrites; NEW is already written")
     missing = [what for what, ok in (("Java", shutil.which("java")), ("rustc", shutil.which("rustc")),
                                      ("tla2tools.jar (--tla)", args.tla and os.path.exists(args.tla))) if not ok]
     if missing:
@@ -468,9 +538,11 @@ def main(argv=None):
     try:
         prover = rattle.Prover(args.rattle, args.bazel, args.workspace, args.root) if args.rattle else None
         checker = Checker(args.tla, prover, args.evidence)
-        if args.against:
+        if args.against and many:
+            records, failed = folders_against(args.file[0], args.against, args.function, checker, say)
+        elif args.against:
             records = against(args.file[0], args.against, args.function, checker, say)
-        if many:   # the proofs that all files need, together
+        elif many:   # the proofs that all files need, together
             ahead = []
             for path in python_files(args.file):
                 try:

@@ -73,3 +73,19 @@ Until now `--against` refused any function whose docstring or type hints had cha
 Of the last row we picked out the 113 functions where the statements stayed and only the control flow or the tests changed, and skimmed the changes. Nearly all plainly do something new.
 One looked like tidying: `Synset._needs_root` of nltk 3.6. The tool refuses it, and says where the two part. For adjectives and adverbs it gave `None` before, and `True` since,
 so `path_similarity` of *good* and *bad* went from `None` to 0.33. The release notes have it ("synset similarities work for all pos"), so it was meant. We noticed no mistake, but this was no full review.
+
+### Whole releases
+
+`--against` also takes two folders. On seven of the releases, with all proofs (a line for a file that only one release has, or for the rest of a file, counts as not covered):
+
+| Release | Proved the same | Different | Not proved | Not covered | Time |
+|---|---|---|---|---|---|
+| nltk 3.6 → 3.6.7 | 238 | 1 | 604 | 443 | 2 min 49 s |
+| Werkzeug 1.0.1 → 2.0.3 | 260 | 0 | 296 | 217 | 1 min 50 s |
+| networkx 3.1 → 3.2.1 | 45 | 0 | 115 | 1,077 | 55 s |
+| Jinja2 2.11.3 → 3.1.4 | 327 | 0 | 196 | 172 | 54 s |
+| pyparsing 3.0.9 → 3.1.4 | 53 | 0 | 104 | 97 | 36 s |
+| paramiko 2.12.0 → 3.4.0 | 41 | 0 | 68 | 75 | 23 s |
+| requests 2.25.1 → 2.28.2 | 2 | 0 | 32 | 36 | 9 s |
+
+The one that is different is a help page of nltk with new links. Not proved is mostly new wording or new features: the tool shows for each where the two versions part.

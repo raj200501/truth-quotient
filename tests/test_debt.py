@@ -2,6 +2,7 @@
 real TLC and Rattle are in docs/debt/check.log, from docs/debt/check.py."""
 import ast
 import itertools
+import json
 import os
 
 import pytest
@@ -483,3 +484,65 @@ def test_against_sets_the_docstring_and_type_hints_aside_and_says_so(tmp_path):
         assert a in new and judged(old, new.replace(a, b))[0] == "not covered", b
     inner = "class A:\n    def f(self):\n        def g(x: h()):\n            pass\n        return g\n"
     assert judged(inner, inner.replace(": h()", ""))[0] == "not covered"   # that one runs each time f does
+
+
+def test_two_folders_are_compared(tmp_path, monkeypatch, capsys):
+    class Judge(Trusting):
+        def prepare(self, pieces):
+            self.ahead = [name for _, name in pieces]
+
+        def check_flow(self, old, new, name, rebound):
+            assert name in self.ahead
+            ok = all(p.traces(0) == p.traces(1) for p in flow.pieces(flow.own(old), flow.own(new), rebound))
+            return {"function": name, "verdict": "proved" if ok else "not proved", "why": "", "assumes": []}
+
+    monkeypatch.setattr(cli, "Checker", lambda *a: Judge())
+    monkeypatch.setattr(cli.shutil, "which", lambda name: name)
+    body = "class A:\n    def f(self):\n        if x():\n            return a()\n        else:\n            return b()\n"
+    files = {("same.py",): (body, body), ("p", "tidied.py"): (body, body.replace("        else:\n            return b", "        return b")),
+             ("p", "broken.py"): (body, body.replace("return b()", "return c()")), ("gone.py",): (body, None), ("extra.py",): (None, body),
+             ("hints.py",): (body, body.replace("(self)", "(self) -> int").replace("        else:\n            return b", "        return b")),
+             ("moved.py",): (body, "import os\n" + body), ("old2.py",): (body, body + "print 1\n")}
+    for parts, texts in files.items():
+        for side, text in zip(("old", "new"), texts):
+            path = tmp_path.joinpath(side, *parts)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if text is not None:
+                path.write_text(text)
+    (tmp_path / "tla.jar").write_text("")
+    common = ["--tla", str(tmp_path / "tla.jar"), "--rattle", "", "--json", str(tmp_path / "out.json")]
+    old, new = str(tmp_path / "old"), str(tmp_path / "new")
+    assert cli.main([old, "--against", new, *common]) == 2   # one file could not be read
+    assert "old2.py: not read" in capsys.readouterr().err
+    found = {(r["file"], r["function"]): r["verdict"] for r in json.loads((tmp_path / "out.json").read_text())}
+    tidied, broken = os.path.join("p", "tidied.py"), os.path.join("p", "broken.py")
+    assert found == {("gone.py", "(the file)"): "not covered", ("extra.py", "(the file)"): "not covered", (tidied, "A.f"): "proved",
+                     (broken, "A.f"): "not proved", ("hints.py", "A.f"): "proved", ("moved.py", "(the rest of the file)"): "not covered"}
+    (tmp_path / "new" / "old2.py").unlink()
+    assert cli.main([old, "--against", new, *common]) == 3
+    with pytest.raises(SystemExit):
+        cli.main([old, "--against", str(tmp_path / "new" / "same.py"), *common])
+    (tmp_path / "none").mkdir()
+    assert cli.main([old, "--against", str(tmp_path / "none"), *common]) == 2   # an empty folder is a mistake, not a pass
+    assert cli.main([old, "--against", new, "--function", "nowhere", *common]) == 2
+
+
+def test_the_reason_starts_where_the_two_versions_part(monkeypatch):
+    monkeypatch.setattr(tla, "check", lambda jar, before, after: {
+        "holds": False, "module": "", "config": "", "input": (True,), "old": ("value", piece.traces(0)[(True,)]), "new": ("value", piece.traces(1)[(True,)])})
+    old = HEAD + "    if a:\n        b()\n        c()\n        d()\n    e()\n"
+    [piece] = flow.pieces(one(old), one(old.replace("        d()", "        z()").replace("    e()", "    y()")))
+    proved, why = cli.Checker("", None).piece(piece, "f")
+    assert not proved and why == "it does other things, or in another order after 3 steps that are the same. Before: d(); e(); return None. After: z(); y(); return None"
+
+
+def test_long_texts_are_cut_where_they_can_be_told_apart():
+    assert flow.apart("a", "b", 80) == ["a", "b"]
+    one, two = flow.apart("x" * 500 + "a" + "y" * 500, "x" * 500 + "b" + "y" * 500, 80)
+    assert len(one) == len(two) == 86 and one != two and one.replace("a", "b") == two
+    one, two = flow.apart("x" * 500, "x" * 501, 80)
+    assert one != two
+    old = HEAD + "    a('" + "x" * 300 + "1')\n    b()\n"
+    [piece] = flow.pieces(tidy.functions(ast.parse(old))["f"], tidy.functions(ast.parse(old.replace("x1'", "x2'")))["f"])
+    before, after = piece.spelled(piece.traces(0)[()], piece.traces(1)[()])
+    assert "x1')" in before and "x2')" in after and before.endswith("b(); return None") and len(before) < 120
