@@ -110,7 +110,7 @@
       "value": "[(-1,)]"
      },
      "repro": {
-      "sha256": "d94edc37a35f4d13810907e5dbc8ed090b37d5e15cbf8dd77da9e0c626b66b14",
+      "sha256": "549610366e894463185d4d535e126f79c66071bddce076a720c8dfe3b2cf5c66",
       "runs": [
        {
         "ran": true,
@@ -185,9 +185,10 @@
       0
      ]
     },
-    "seconds": 0.017
+    "seconds": 0.016
    },
    "status": "counterexample",
+   "load_seconds": 0.001,
    "packages": {
     "used": [],
     "failed": {}
@@ -221,7 +222,7 @@
     }
    },
    "monitored": true,
-   "seconds": 1.449,
+   "seconds": 1.146,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -232,6 +233,7 @@
     "landlock_abi": 7,
     "seccomp": true
    },
+   "job_seconds": 0.384,
    "path": "shop/batching.py",
    "qualname": "chunk",
    "new_qualname": "chunk",
@@ -254,7 +256,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "87f39213b92856858c2c4d7826f8261c69274529e25f4c2a3610b72787a252fc",
+    "sha256": "730537e7994b46102fcdd46d6cb78a002c9510d7bc9ffb3e34d4ad45a5a90284",
     "runs": [
      {
       "ran": true,
@@ -366,6 +368,7 @@
     "outcome": "not tried: the call has no arguments"
    },
    "status": "counterexample",
+   "load_seconds": 0.001,
    "packages": {
     "used": [],
     "failed": {}
@@ -393,7 +396,7 @@
     }
    },
    "monitored": true,
-   "seconds": 0.932,
+   "seconds": 0.632,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -404,6 +407,7 @@
     "landlock_abi": 7,
     "seccomp": true
    },
+   "job_seconds": 0.25,
    "path": "shop/client.py",
    "qualname": "default_headers",
    "new_qualname": "default_headers",
@@ -422,7 +426,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "131d4ed38e01ac048859d9dddd05811b2263d1697b3c23e82ae3fc810e946899",
+    "sha256": "5940fc4e0fe16cc62179aa996020cf810d063001aa09bf0d7a04a33a22d411d8",
     "runs": [
      {
       "ran": true,
@@ -493,6 +497,7 @@
     }
    },
    "status": "no_difference",
+   "load_seconds": 0.001,
    "packages": {
     "used": [],
     "failed": {}
@@ -526,7 +531,7 @@
     }
    },
    "monitored": true,
-   "seconds": 6.324,
+   "seconds": 5.039,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -537,6 +542,7 @@
     "landlock_abi": 7,
     "seccomp": true
    },
+   "job_seconds": 5.036,
    "path": "shop/inventory.py",
    "qualname": "total_quantity",
    "new_qualname": "total_quantity",
@@ -623,6 +629,7 @@
     "seconds": 0.0
    },
    "status": "counterexample",
+   "load_seconds": 0.002,
    "packages": {
     "used": [],
     "failed": {}
@@ -699,7 +706,7 @@
     }
    },
    "monitored": true,
-   "seconds": 2.661,
+   "seconds": 2.04,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -710,6 +717,7 @@
     "landlock_abi": 7,
     "seccomp": true
    },
+   "job_seconds": 1.663,
    "path": "shop/stats.py",
    "qualname": "mean",
    "new_qualname": "mean",
@@ -732,7 +740,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "dc5ab9f8ad55b6f737e52d6a905b09ccadd7f3467e9e26ff0a059ac1d9ccb62a",
+    "sha256": "326f32dcd43ef50446aee63b7da794c750c43198386e408c252fc0c2785e759d",
     "runs": [
      {
       "ran": true,
@@ -848,9 +856,10 @@
     "tried": 7,
     "kept": 0,
     "outcome": "no other input tried showed the same difference",
-    "seconds": 0.018
+    "seconds": 0.011
    },
    "status": "counterexample",
+   "load_seconds": 0.001,
    "packages": {
     "used": [],
     "failed": {}
@@ -883,7 +892,7 @@
     }
    },
    "monitored": true,
-   "seconds": 0.77,
+   "seconds": 0.622,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -894,6 +903,7 @@
     "landlock_abi": 7,
     "seccomp": true
    },
+   "job_seconds": 0.257,
    "path": "shop/text.py",
    "qualname": "slugify",
    "new_qualname": "slugify",
@@ -916,7 +926,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "d5c7cc35a92415720118de05c70f8fd5dc20fe1eb2d37dde546a4e6886c15f0d",
+    "sha256": "8ae9b2aea9e8fef7d55aaeb3e26293767095d4a5a620240d4b11aa162cbd19ff",
     "runs": [
      {
       "ran": true,
@@ -1041,7 +1051,7 @@
       "value": "'1969-12-31T20:30:00'"
      },
      "repro": {
-      "sha256": "260f9690ad217dc1b1e808438f3a8753e86bdce6443c14feeb2b530e903d4c99",
+      "sha256": "5f62351707b4848575ea0c2e1241eb03c377a269f8761a6105677bf2955250bc",
       "runs": [
        {
         "ran": true,
@@ -1116,9 +1126,10 @@
       0
      ]
     },
-    "seconds": 0.017
+    "seconds": 0.011
    },
    "status": "counterexample",
+   "load_seconds": 0.001,
    "packages": {
     "used": [],
     "failed": {}
@@ -1151,7 +1162,7 @@
     }
    },
    "monitored": true,
-   "seconds": 1.468,
+   "seconds": 1.016,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -1162,6 +1173,7 @@
     "landlock_abi": 7,
     "seccomp": true
    },
+   "job_seconds": 0.258,
    "path": "shop/timeutil.py",
    "qualname": "to_utc_iso",
    "new_qualname": "to_utc_iso",
@@ -1184,7 +1196,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "8e0ab535c04cd22b946a7f6957089c07c07e6377c8e3f9435d90564ca589317b",
+    "sha256": "4f9156e084f3f9bf21e8d8eebfecb45aa1441e69e01a9aa0969b8c3f7281cb77",
     "runs": [
      {
       "ran": true,
