@@ -1050,3 +1050,42 @@ def test_a_condition_that_is_seen_to_be_false_is_no_condition(old, new):
 def test_a_class_with_its_own_assert_equals():
     top = "class T:\n    def assertEquals(self, a, b): return 2\n\n\n"
     assert not modernized(method("self.assertEquals(a, b)", top), method("self.assertEqual(a, b)", top))[0]
+
+
+BIG = """
+def f(a: int) -> int:
+    if a > 9223372036854775806:
+        return True
+    else:
+        return False
+
+
+def ok(a: bool, b: bool) -> bool:
+    if a:
+        return True
+    else:
+        return False
+"""
+
+
+def test_what_tlc_cant_do_is_not_covered(tmp_path):
+    """One such function must not stop the run for all the others."""
+    jar = os.environ.get("TQ_TLA_JAR")
+    if not jar:
+        pytest.skip("no TLC")
+    path = tmp_path / "a.py"
+    path.write_text(BIG)
+    cli.main([str(path), "--json", str(tmp_path / "out.json")])
+    found = {x["function"]: x["verdict"] for x in json.loads((tmp_path / "out.json").read_text())}
+    assert set(found) == {"f", "ok"}
+    f = read(Module(BIG), "f")
+    with pytest.raises(Unsupported, match="32 bits"):
+        tla.check(jar, f, f)
+
+
+def test_too_many_inputs_are_not_covered():
+    names = "abcdeg"
+    text = f"def f({', '.join(n + ': int' for n in names)}) -> bool:\n    return " + " and ".join(f"{n} > {9 ** i + 5}" for i, n in enumerate(names))
+    f = read(Module(text), "f")
+    with pytest.raises(Unsupported, match="too many inputs"):
+        tla.domain(f, f)

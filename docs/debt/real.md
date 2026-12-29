@@ -206,6 +206,12 @@ It now knows what the functions inside mention, and the attack has this case amo
 
 Of the 13 that are left, 12 state the condition that is broken. The last is a limit: if a module replaces `list` through `globals()["list"] = ..`, the tool doesn't see it, and still takes `list()` for `[]`. No approval in the examples above was lost by this.
 
+A second set has 114 pairs, of which 106 differ, about the order of evaluation, `try` and `finally`, loops, closures, `match`, generators and whole numbers. Three were proved, each on a condition that is broken there, such as "a is an int". We then put each of the 212 pairs beside harmless changes to newer spellings, in five ways, as the hole above only opened there. Nothing more came through, and of the harmless changes alone, 1,032 of 1,060 are proved.
+
+`docs/debt/check_lookalikes.py` does all of this again, in about 7 minutes.
+
+It also found two ways to stop a whole run: a number like 9223372036854775807, which TLC can't work with, and a function with so many numbers that there are too many inputs to try. TLC now leaves such a function open, and the others are still judged.
+
 ## Changes that pyupgrade and flynt made
 
 *29 Dec 2026.* Two more tools that rewrite code, on the same packages: pyupgrade 3.22.0 (`--py39-plus`), and flynt 1.0.6 (`-tc -tj`), which makes f-strings of `%` and of texts that are added up.

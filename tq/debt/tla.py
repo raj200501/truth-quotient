@@ -4,7 +4,7 @@ import re
 import subprocess
 import tempfile
 
-from .model import literals
+from .model import Unsupported, literals
 
 STEPS = 150   # loop steps that a version gets; lists have at most 4 items
 SETS = {"int": "Ints", "bool": "BOOLEAN", "list": "Lists"}
@@ -177,7 +177,7 @@ def domain(old, new, constants=()):
             size *= 2 if t == "bool" else len(ints) if t == "int" else sum(len(ints) ** n for n in range(longest + 1))
         if size <= 15000:
             return sorted(ints), longest
-    raise ValueError("too many inputs to try, even with short lists")
+    raise Unsupported("too many inputs to try, even with short lists")
 
 
 def value(text):
@@ -202,6 +202,8 @@ def check(jar, old, new, constants=(), java="java"):
                               "-workers", "auto", "-dump", "states", "Debt.tla"], cwd=folder, capture_output=True, text=True, timeout=600)
         finished = "Model checking completed. No error has been found." in run.stdout
         failed = re.search(r"Invariant (\w+) is violated", run.stdout)
+        if not finished and not failed and re.search(r"TLC can't handle a number this big|Overflow when computing", run.stdout):
+            raise Unsupported("it works with numbers over 32 bits, which TLC can't")
         if not finished and not failed:
             raise RuntimeError(f"TLC did not finish:\n{run.stdout[-1500:]}{run.stderr[-500:]}")
         out = {"holds": finished, "module": text, "config": config, "ints": ints, "longest": longest, "results": []}
