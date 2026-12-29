@@ -3092,6 +3092,15 @@ def test_a_difference_from_the_systems_permission_refusal_is_tier_b(tmp_path):
                                              "message": "blocked by the checker's sandbox: writing files"})
 
 
+def test_the_code_under_test_does_not_see_the_sandboxs_own_variable():
+    # CLAIMCHECK_PRIVATE tells the checker's audit hook where the private folders are; it is read before the code
+    # loads and then removed, so the code cannot use it to tell the check's runs from a repro script's.
+    old = "import os\n\ndef f(x: int) -> int:\n    return x\n"
+    new = "import os\n\ndef f(x: int) -> int:\n    return None if 'CLAIMCHECK_PRIVATE' in os.environ else x\n"
+    result = check(old, new, "f")
+    assert result["status"] == "no_difference", result
+
+
 def test_a_repro_script_and_the_report_say_the_script_runs_unsandboxed():
     # A repro script runs the pull request's code as whoever runs it; the script's own header, the comment and the
     # terminal report say so, and to run it only in a throwaway container or virtual machine.
