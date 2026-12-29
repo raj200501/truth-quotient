@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tokenize
 
 from . import flow, modern, rattle, rules, tidy, tla
@@ -490,6 +491,43 @@ def source(path):
     return text, encoding
 
 
+def replace(path, data):
+    """Give a file new bytes, all at once: whatever happens in between, it has the old ones or the new ones.  A file with more
+    names (hard links), or whose folder or owner doesn't allow that, is written in place, never emptied first."""
+    path = os.path.realpath(path)
+    was, folder = os.stat(path), os.path.dirname(path)
+    if not os.access(path, os.W_OK):
+        raise PermissionError(f"{path} can't be written")
+    temp = None
+    try:
+        if was.st_nlink == 1 and os.access(folder, os.W_OK):
+            number, temp = tempfile.mkstemp(".tmp", ".tq-", folder)
+            with os.fdopen(number, "wb") as handle:
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+            shutil.copystat(path, temp)
+            os.utime(temp)
+            now = os.stat(temp)
+            if hasattr(os, "chown") and (now.st_uid, now.st_gid) != (was.st_uid, was.st_gid):
+                try:
+                    os.chown(temp, was.st_uid, was.st_gid)
+                    os.chmod(temp, was.st_mode & 0o7777)
+                except PermissionError:
+                    os.unlink(temp)
+                    temp = None
+            if temp:
+                os.replace(temp, path)
+                temp = None
+                return
+        with open(path, "r+b") as handle:
+            handle.write(data)
+            handle.truncate()
+    finally:
+        if temp:
+            os.unlink(temp)
+
+
 def both_read(old_path, new_path):
     texts = [source(path)[0] for path in (old_path, new_path)]
     return texts, [Module(t) for t in texts]
@@ -710,12 +748,14 @@ def main(argv=None):
                 if not (many and args.write):
                     print("\n" + "".join(difflib.unified_diff(text.splitlines(True), now.splitlines(True), path, path)), end="")
                 if args.write:
-                    if source(path) != (raw, encoding):
-                        raise RuntimeError(f"{path} changed in the meantime; nothing is written")
-                    data = now.replace("\n", end).encode(encoding)   # before the file is opened, as that empties it
-                    with open(path, "wb") as handle:
-                        handle.write(data)
-                    print(f"\nwritten to {path}")
+                    try:
+                        if source(path) != (raw, encoding):
+                            raise OSError("it changed in the meantime")
+                        replace(path, now.replace("\n", end).encode(encoding))
+                        print(f"\nwritten to {path}")
+                    except (OSError, SyntaxError, ValueError) as error:
+                        print(f"{path}: not written: {error}", file=sys.stderr)
+                        failed += 1
     except (RuntimeError, OSError, SyntaxError, UnicodeDecodeError, ValueError, subprocess.SubprocessError) as error:
         print(f"tq debt: {error}", file=sys.stderr)
         return 2

@@ -1195,3 +1195,35 @@ def test_a_link_in_a_folder_is_not_written_through(tmp_path, tools, capsys):
     (other / "b.py").write_text(old)
     assert cli.main([str(folder), "--against", str(other), "--json", str(out), *tools]) == 2   # a.py can't be read
     assert ("b.py", "proved") in [(r["file"], r["verdict"]) for r in json.loads(out.read_text())]
+
+
+@pytest.mark.parametrize("breaks", ["fsync", "replace", "utime"])
+def test_a_write_that_is_cut_short_leaves_the_file_as_it_was(tmp_path, tools, monkeypatch, capsys, breaks):
+    old = "def f(a):\n    if a:\n        return g(1)\n    else:\n        return h(2)\n"
+    for name in "ab":
+        (tmp_path / f"{name}.py").write_text(old)
+    real, times = getattr(os, breaks), []
+
+    def once(*args, **more):
+        times.append(1)
+        if len(times) == 1:
+            raise OSError("No space left on device")
+        return real(*args, **more)
+    monkeypatch.setattr(cli.os, breaks, once)
+    assert cli.main([str(tmp_path), "--write", *tools]) == 2
+    assert "a.py: not written: No space left" in capsys.readouterr().err
+    assert (tmp_path / "a.py").read_text() == old and "else" not in (tmp_path / "b.py").read_text()   # and the next one is done
+    assert sorted(os.listdir(tmp_path)) == ["a.py", "b.py"]
+
+
+def test_a_file_that_is_written_keeps_its_mode_and_its_other_names(tmp_path):
+    one, two, script = tmp_path / "one.py", tmp_path / "two.py", tmp_path / "script.py"
+    one.write_bytes(b"x = 1  # long\n")
+    os.link(one, two)
+    script.write_bytes(b"x = 1\n")
+    script.chmod(0o755)
+    (tmp_path / "link.py").symlink_to("script.py")
+    cli.replace(str(one), b"x = 2\n")
+    cli.replace(str(tmp_path / "link.py"), b"x = 2\n")
+    assert one.read_bytes() == two.read_bytes() == script.read_bytes() == b"x = 2\n"
+    assert script.stat().st_mode & 0o777 == 0o755 and (tmp_path / "link.py").is_symlink() and len(os.listdir(tmp_path)) == 4
