@@ -137,7 +137,7 @@ class Resolver:
         while directory and "/".join(directory + ["__init__.py"]) in self.file_set:
             names.insert(0, directory[-1])
             directory = directory[:-1]
-        if directory and not ("/".join(parts[:-1] + ["__init__.py"]) in self.file_set):
+        if directory and "/".join(parts[:-1] + ["__init__.py"]) not in self.file_set:
             # No initializer next to the file: a namespace package or a script.  If
             # the file imports its own top directory by name, it runs from there.
             source = self.tree.read(path) or ""

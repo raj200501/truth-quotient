@@ -220,6 +220,10 @@ It also found two ways to stop a whole run: a number like 9223372036854775807, w
 
 It showed what the tool could not read. A file with `# coding: latin-1`, or with a byte-order mark as editors on Windows write it, was skipped. Both work now, and keep their encoding. And one function with code nested very deeply, such as 1,500 `elif`, stopped the whole run; now only its file is left alone.
 
+## This repository
+
+*29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
+
 ## What writing does to the files
 
 *29 Dec 2026.* A proof is about what a function does, not about the file that it is in. So `docs/debt/check_write.py` looks at the files: it runs `tq debt --write` on a copy, twice. In 10,373 files (3.7 million lines, some packages in there more than once) it changed 1,180, with 3,753 functions. Nothing was different outside these functions, every file still compiled if it did before, and a second run found nothing more to do.
