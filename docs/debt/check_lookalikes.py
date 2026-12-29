@@ -279,7 +279,71 @@ PAIRS = [
 ("def f(): return 1","def f(): return 1\ndel f","f()"),
 ("def f(): return 1","from os import getpid as f","type(f()) and f.__name__"),
 ("from __future__ import annotations\ndef f():\n def g(a:zz): pass\n return 1","def f():\n def g(a:zz): pass\n return 1","f()"),
+# newer syntax: match, except*, :=, type parameters, async, f-strings, / and *
+("def f(x):\n match x:\n  case [y] if y > 0:\n   return 'a'\n  case [y]:\n   return 'b'\n return 'c'","def f(x):\n match x:\n  case [y] if y >= 0:\n   return 'a'\n  case [y]:\n   return 'b'\n return 'c'","f([0])"),
+("def f(x):\n match x:\n  case [y]:\n   return 'a'\n  case (y):\n   return 'b'\n return 'c'","def f(x):\n match x:\n  case [y]:\n   return 'a'\n  case [_]:\n   return 'b'\n return 'c'","f(5)"),
+("def f(x):\n match x:\n  case {'k': _}:\n   return 'a'\n  case {}:\n   return 'b'\n return 'c'","def f(x):\n match x:\n  case {'k': _, **r}:\n   return 'a'\n  case []:\n   return 'b'\n return 'c'","f({})"),
+("def f(x):\n match x:\n  case 1:\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","def f(x):\n match x:\n  case True:\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","f(1)"),
+("def f(x):\n match x:\n  case int():\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","def f(x):\n match x:\n  case int(real=2):\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","f(3)"),
+("def f(x):\n match x:\n  case 1 | 2:\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","def f(x):\n match x:\n  case 1 | 3:\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","f(2)"),
+("def f(x):\n match x:\n  case [1, *_]:\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","def f(x):\n match x:\n  case [1, _]:\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","f([1])"),
+("def f(x):\n match x:\n  case None:\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","def f(x):\n match x:\n  case 0:\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","f(0)"),
+("def f(x):\n match x:\n  case str():\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","def f(x):\n match x:\n  case S():\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","f('q')"),
+("def f(x):\n match x:\n  case -1:\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","def f(x):\n match x:\n  case 1:\n   return 'a'\n  case _:\n   return 'b'\n return 'c'","f(-1)"),
+("def f(x):\n y=1\n match x:\n  case {'k': y}: pass\n return y","def f(x):\n match x:\n  case {'k': y}: pass\n return 1","f({'k':5})"),
+("def f(x):\n y=1\n match x:\n  case {'k': y}: pass\n return y","def f(x):\n y=1\n match x:\n  case {'k': z}: pass\n return y","f({'k':5})"),
+("def f(x):\n y=1\n match x:\n  case [_, *y]: pass\n return y","def f(x):\n y=1\n return y","f([1,2])"),
+("def f(x):\n y=1\n match x:\n  case int() as y: pass\n return y","def f(x):\n y=1\n match x:\n  case int(): pass\n return y","f(4)"),
+("class C: a=1; b=2\ndef f(x):\n match x:\n  case C.a: return 1\n return 0","class C: a=1; b=2\ndef f(x):\n match x:\n  case C.b: return 1\n return 0","f(1)"),
+("class C: a=1\ndef f(x):\n match x:\n  case C.a: return 1\n return 0","class C: a=1\ndef f(x):\n match x:\n  case a: return 1\n return 0","f(9)"),
+("def f():\n try: boom()\n except* E1 as e: return_=type(e).__name__\n return return_","def f():\n try: boom()\n except E1 as e: return_=type(e).__name__\n return return_","f()"),
+("def f():\n try: raise ExceptionGroup('g',[E1('x')])\n except* E1: pass\n return 1","def f():\n try: raise ExceptionGroup('g',[E1('x')])\n except E1: pass\n return 1","f()"),
+("def f():\n try: raise ExceptionGroup('g',[E1('x'),OSError()])\n except* E1: say(1)\n except* OSError: say(2)","def f():\n try: raise ExceptionGroup('g',[E1('x'),OSError()])\n except* OSError: say(2)\n except* E1: say(1)","f()"),
+("def f(x):\n if (y := len(x)) > 1: return y\n return 0","def f(x):\n if (y := len(x) > 1): return y\n return 0","f('abc')"),
+("def f(x):\n y=0\n ok=any((y := i) > 2 for i in x)\n return ok, y","def f(x):\n y=0\n ok=any(i > 2 for i in x)\n return ok, y","f([1,5])"),
+("def f(x):\n y=0\n [y := i for i in x]\n return y","def f(x):\n y=0\n [i for i in x]\n return y","f([1,5])"),
+("def f(x):\n y=9\n return x and (y := 2), y","def f(x):\n y=9\n return x and 2, y","f(1)"),
+("def f(x):\n y=9\n return y, (y := 2)","def f(x):\n y=2\n return y, y","f(1)"),
+("def f(x):\n y=say(x)\n say((y := 3))\n return y","def f(x):\n y=say(x)\n say(3)\n return y","f(1)"),
+("def f[T](x): return (T.__name__, x)","def f[U](x): return (U.__name__, x)","f(1)"),
+("def f[T: int](x): return T.__bound__","def f[T: str](x): return T.__bound__","f(1)"),
+("def f[T: int](x): return T.__bound__","def f[T](x): return T.__bound__","f(1)"),
+("T=4\ndef f(x): return T","T=4\ndef f[T](x): return type(T).__name__","f(1)"),
+("def f(x):\n type A = int\n return A.__value__","def f(x):\n type A = str\n return A.__value__","f(1)"),
+("def f(x):\n type A = int\n return type(A).__name__","def f(x):\n A = int\n return type(A).__name__","f(1)"),
+("async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n async for i in x:\n  if i>1: return True\n return False","async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n for i in x:\n  if i>1: return True\n return False","__import__('asyncio').run(f(ag([1,2])))"),
+("async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n async for i in x:\n  if i>1: return True\n return False","async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n return any(i>1 for i in x)","__import__('asyncio').run(f(ag([1,2])))"),
+("async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n return [i async for i in x]","async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n return [i for i in x]","__import__('asyncio').run(f(ag([1,2])))"),
+("async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n return [i async for i in x]","async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n return list(x)","__import__('asyncio').run(f(ag([1,2])))"),
+("async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n async with x: say(1)","async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n with x: say(1)","__import__('asyncio').run(f(CM()))"),
+("async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n r=await co(x)\n say(1)","async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n say(1)","__import__('asyncio').run(f(2))"),
+("async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n a=await co(1); b=await co(2)\n return a, b","async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n b=await co(2); a=await co(1)\n return a, b","__import__('asyncio').run(f(2))"),
+("async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n return await co(1) or await co(2)","async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n return await co(2) or await co(1)","__import__('asyncio').run(f(2))"),
+("async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n async with x: return say(1)","async def ag(xs):\n for i in xs: yield i\nclass CM:\n async def __aenter__(s): say('in')\n async def __aexit__(s,*a): say('out')\n def __enter__(s): say('IN')\n def __exit__(s,*a): say('OUT')\nasync def co(v): say('co',v); return v\nasync def f(x):\n async with x: pass\n return say(1)","__import__('asyncio').run(f(CM()))"),
+("w=str\ndef f(x): return f\"{x!r:>9}\"","w=str\ndef f(x): return f\"{x!s:>9}\"","f('q')"),
+("w=str\ndef f(x): return f\"{x!r:>9}\"","w=str\ndef f(x): return f\"{x!r:<9}\"","f('q')"),
+("w=str\ndef f(x): return f\"{x=}\"","w=str\ndef f(x): return f\"{x}\"","f(1)"),
+("w=str\ndef f(x): return f\"{x = }\"","w=str\ndef f(x): return f\"{x=}\"","f(1)"),
+("w=str\ndef f(x): return f\"{x:{w(9)}}\"","w=str\ndef f(x): return f\"{x:{w(8)}}\"","f(1)"),
+("w=str\ndef f(x): return f\"{x!s}\"","w=str\ndef f(x): return f\"{x}\"","f(S('a'))"),
+("w=str\ndef f(x): return f\"{x!a}\"","w=str\ndef f(x): return f\"{x!r}\"","f('é')"),
+("w=str\ndef f(x): return f\"{x:0>5}\"","w=str\ndef f(x): return f\"{x:05}\"","f('q')"),
+("def f(x, /): return x","def f(x): return x","f(x=1)"),
+("def f(x, *, k=1): return x, k","def f(x, k=1): return x, k","f(1, 2)"),
+("def f(x, *, k=1): return x, k","def f(x, *, k=2): return x, k","f(1)"),
+("def f(x, /, **k): return x, k","def f(x, **k): return x, k","f(1, x=2)"),
 ]
+
+
+def reads(text):
+    """Whether this Python knows the syntax: type parameters are new in 3.12"""
+    try:
+        return bool(ast.parse(text))
+    except SyntaxError:
+        return False
+
+
+PAIRS = [x for x in PAIRS if reads(x[0]) and reads(x[1])]
 
 
 def whole(text):

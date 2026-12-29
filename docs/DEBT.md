@@ -162,7 +162,7 @@ of it found a bug in our editor, `return f(x)` for `if not f(x): return False; r
 expression, in the old or the new version of functions that Ruff's fixes or a newer release changed. Of 1,458,325, none passes, apart from 488 that take back just what had been refused, and those that Python itself
 defines to be the same. `--self-test` breaks the comparison in 22 ways, one at a time, and the attack notices each.
 
-[`debt/check_lookalikes.py`](debt/check_lookalikes.py) does it by hand: 212 pairs of functions that look alike, alone and beside harmless changes.
+[`debt/check_lookalikes.py`](debt/check_lookalikes.py) does it by hand: 264 pairs of functions that look alike, alone and beside harmless changes.
 [`debt/check_write.py`](debt/check_write.py) looks at what `--write` does to the files of a folder, on a copy: comments, everything outside the proved functions, and a second run.
 
 ## Setting it up
