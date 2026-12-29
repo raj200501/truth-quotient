@@ -144,8 +144,7 @@ def main():
     cc.runtime.DRAIN[0] = bool(EXPECTED.get("drain"))   # (only the checker's check of cancelled tasks sets this)
     if EXPECTED.get("monitored"):   # the check watched the code's lines in every run (see runtime.MONITOR); so do these
         cc.runtime.enable_monitoring()
-    if TARGET_OLD.get("coroutine"):   # as the check does, before any module of the code under test or package loads
-        cc.runtime.freeze_checker()
+    cc.runtime.freeze_checker()   # as the check does, before any module of the code under test or package loads
     for name in PACKAGES:   # imported up front, outside any call's time limit, the way the check imported them
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             imported = cc.runtime._import_first(name)

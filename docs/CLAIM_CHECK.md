@@ -191,8 +191,16 @@ flowchart LR
    run: the run ends with one more collection, and each version's run gives the lines written while garbage
    was collected, compared in any order. A difference there is at most tier B, with a caveat that says so.
    Garbage left before the run (by earlier runs, other copies or the checker) is collected first, printing
-   nothing. So that these collections do not go through the checker's own objects every time, the process that
-   checks an async function freezes the objects it holds before any module of the code loads (one collection,
+   nothing. A plain (not async) call is treated the same way, as a run of its own: the garbage there is before
+   it is collected first, printing nothing; what is written while a collection runs during the call is left
+   out of its printed output; the call ends with one more collection, before what it left behind is read; and
+   the lines each version's call wrote while garbage was collected are compared in any order, at most tier B
+   with the same caveat (a version that only allocates more starts a collection inside its call, which frees
+   its own cycles there, and, before this, the other copies' too). A `__del__` that runs inside the call
+   because reference counting freed its object (no reference cycle) runs at the same point in any program,
+   and what it prints is the call's own output, compared as before. So that these collections do not go
+   through the checker's own objects every time, the process that checks a function freezes the objects it
+   holds before any module of the code loads (one collection,
    then `gc.freeze()`: the checker's objects, Hypothesis's and the standard library's), and the repro script
    does the same. A program can see that in two ways only: `gc.get_freeze_count()` is not 0, and a
    `gc.unfreeze()` in the code unfreezes the checker's objects as well, which changes nothing for the code's
@@ -319,8 +327,7 @@ flowchart LR
    [Limits](#limits)), whoever installed them (the GitHub Action, the study's runner, the command line's
    `--guessed`) gives the checker the projects and their folder, and the checker reads, once per check and
    outside the sandbox, which module files each of those distributions installed (its `RECORD`). At its end,
-   after both versions and the fresh copies ran (for an async function, after its runs' garbage collections
-   too), the search's process lists the modules it holds whose file lies in a package folder, and so does
+   after both versions and the fresh copies ran (after their runs' garbage collections too), the search's process lists the modules it holds whose file lies in a package folder, and so does
    each run of the repro script (the two confirmation runs, the second pair after a slow first call, the runs
    with less recursion headroom or with pending tasks let finish, and the run on the fixture's second copy);
    a module whose file a guessed distribution installed means the run imported that project. A
@@ -591,10 +598,11 @@ takes its word. CI runs it on every push, as a job of its own. It fails on any o
   An async function runs as `asyncio.run(main())` runs a `main` that builds its arguments and awaits it; one
   that needs a loop the program already runs (a task started before the call, a server that keeps serving)
   is called without it, and the tasks it leaves pending are cancelled when the call ends, as `asyncio.run`
-  cancels them (a difference that rests on that carries a caveat). What async code writes while the garbage
-  collector runs is compared for the whole run, in any order, not call by call, and only where nothing
-  else differs; what the objects the checker holds after a run (the call's result, the frames an exception
-  holds) print when they are freed is not compared, nor what garbage made before the run prints. Each run
+  cancels them (a difference that rests on that carries a caveat). What code writes while the garbage
+  collector runs is compared for the whole run (a plain function's call is a run of its own), in any order,
+  not where in the run it was written, and only where nothing else differs; what the objects the checker
+  holds after a run (the call's result, the frames an exception holds) print when they are freed is not
+  compared, nor what garbage made before the run prints. Each run
   takes two full collections (not counted in a call's time), which go through what was made since the checker
   froze its own objects (see above): about 1 to 2 ms each. With the budget the study gives each function (300
   inputs, 10 seconds a phase), the async checks tried that found no difference compared 400 to 430 inputs
