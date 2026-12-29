@@ -30,3 +30,265 @@ return True or False and 3 empty `else`. In all 160 files changed, with 2,046 li
 Two files of ply's examples are Python 2 and were not read.
 
 The tests can't show that nothing changed: they may never run a line that did. That is what the proofs are for.
+
+## Older packages
+
+*29 Dec 2026.* The same with 12 packages from 2014 to 2021, only their own folders. Among them is `boto`, which its authors have since retired. It took 4½ minutes. Their tests ran
+with Python 3.11, with stand-ins for a few names that newer Pythons have moved (`collections.Mapping` and the like), and without a few test files that can't start there.
+
+| Package | Year | Functions changed, all proved | Test outcomes compared | Changed |
+|---|---|---|---|---|
+| nltk 3.5 | 2020 | 447 | 335 | 0 |
+| boto 2.49.0 | 2018 | 317 | 1,175 | 0 |
+| web.py 0.62 | 2020 | 68 | 56 | 0 |
+| paramiko 2.7.2 | 2020 | 50 | 334 | 0 |
+| Pygments 2.7.4 | 2021 | 49 | 3,322 | 0 |
+| Werkzeug 0.16.1 | 2020 | 39 | 554 | 0 |
+| Mako 1.1.6 | 2021 | 36 | 470 | 0 |
+| Jinja2 2.11.3 | 2021 | 23 | 750 | 0 |
+| pyserial 3.5 | 2020 | 20 | 46 | 0 |
+| pexpect 4.8.0 | 2020 | 17 | 111 | 0 |
+| xlrd 1.2.0 | 2018 | 16 | 82 | 0 |
+| docopt 0.6.2 | 2014 | 5 | not run | |
+
+In all, 1,087 functions in 409 files, with 4,112 lines out and 3,066 in. By edit: 1,444 times `else` or `elif` after a branch that has already left, 107 nested ifs, 26 needless `pass`,
+26 needless `return`, 19 times `not x in y`, 14 pairs of branches that do the same, 10 ifs that return True or False, 7 empty ifs, 5 times statements that never run and
+3 empty `else`. None of the 1,087 is of the second kind, the rewrites of loops and flags. One rewrite was not covered: a test is asked again on some ways through the function only.
+
+At first Rattle left one right rewrite unproved, `modified` in web.py, as it got 9 tests in one piece. The tool now goes through such parts statement by statement.
+
+## Python's standard library
+
+*29 Dec 2026.* The library of Python 3.13.18, 540 files without its tests. `tq debt --write` changed 806 functions in 201 files, each proved, in 2¼ minutes: 2,558 lines out, 1,793 in. By far the most edits drop
+an `else` or `elif` after a branch that has already left. One rewrite was refused.
+
+Then Python's own tests, on the original and on the changed library: 471 of the 481 test files, 42,206 tests by its count. Each had the same outcome. In both runs the same 17 files have failures, as this
+machine is not set up for them all, and 43 files are skipped, such as those for Windows or for modules that this build of Python doesn't have.
+
+The same tests can also mean that nothing looked. So we ran them once more, noting which of the changed functions ran: 655 of the 806. Of the other 151, 28 are in `importlib`, whose core Python has built in and doesn't
+read from the file, and 14 in the interactive prompt. For these there is only the proof.
+
+## Django
+
+*29 Dec 2026.* Django 4.2.16, 871 files and 151,569 lines without its tests. `tq debt --write` changed 505 functions in 203 files, each proved, in 1½ minutes: 1,792 lines out, 1,347 in. Nearly all, 456, have an `else` or `elif` after
+a branch that has already left; if you like those, `--skip "else after"` leaves them alone.
+
+Django's own 16,338 tests, with SQLite on Python 3.12, had the same outcome before and after. 1,375 are skipped and 5 fail in both. 368 of the 505 functions ran in them. Most of the others are for maps
+(`contrib/gis`), or for PostgreSQL, MySQL and Oracle, which we didn't set up.
+
+## Modern code
+
+*29 Dec 2026.* Packages with much `async`, `match` and newer type syntax. Each function that changed is proved:
+
+| Package | Functions changed | Test outcomes compared | Changed |
+|---|---|---|---|
+| SQLAlchemy 2.0.36 | 969 | 21,923 | 0 |
+| mypy 1.13.0 | 456 | not run | |
+| textual 0.85.2 | 83 | not run | |
+| trio 0.27.0 | 68 | 691 | 0 |
+| anyio 4.6.2 | 40 | 1,067 | 0 |
+| black 24.10.0 | 36 | 377 | 0 |
+| rich 13.9.4 | 31 | not run | |
+| httpx 0.27.2 | 15 | not run | |
+| starlette 0.41.2 | 13 | 851 | 0 |
+| attrs 24.2.0 | 0 | not run | |
+
+Some tests fail or can't start in both, mostly as this machine has newer versions of what they need.
+
+At first mypy didn't end in 9 minutes, as its longest files have 7,000 to 9,000 lines and the time grew with the square of that. The tool read the whole file again for each function in it, and asked Rattle about one function
+at a time if it was given one file. Now mypy and SQLAlchemy take 2¼ minutes each. On Django and on Python's library it writes the same as before, to the byte.
+
+## Changes that people made
+
+*29 Dec 2026.* 24 pairs of releases that follow each other, of ten packages (nltk 3.5 to 3.9.1, Jinja2 2.11.3 to 3.1.4, Werkzeug 0.16.1 to 2.3.8, and so on). Which of the changes
+between them kept what a function does? 5,154 functions changed. We sorted them with the comparison that `--against` uses, and ran `--against` itself, with its proofs, on the 34 below:
+
+| | Functions |
+|---|---|
+| Only the docstring or the type hints changed, or nothing that counts | 1,256 |
+| Control flow was rearranged, and it does the same: each proved by TLC and Rattle | 34 |
+| Not shown to be the same | 3,864 |
+
+Until now `--against` refused any function whose docstring or type hints had changed. It now sets them aside and says so, as code that reads them could tell.
+
+Of the last row we picked out the 113 functions where the statements stayed and only the control flow or the tests changed, and skimmed the changes. Nearly all plainly do something new.
+One looked like tidying: `Synset._needs_root` of nltk 3.6. The tool refuses it, and says where the two part. For adjectives and adverbs it gave `None` before, and `True` since,
+so `path_similarity` of *good* and *bad* went from `None` to 0.33. The release notes have it ("synset similarities work for all pos"), so it was meant. We noticed no mistake, but this was no full review.
+
+### Whole releases
+
+`--against` also takes two folders. On seven of the releases, with all proofs (a line for a file that only one release has, or for the rest of a file, counts as not covered):
+
+| Release | Proved the same | Different | Not proved | Not covered | Time |
+|---|---|---|---|---|---|
+| nltk 3.6 → 3.6.7 | 238 | 1 | 604 | 443 | 2 min 49 s |
+| Werkzeug 1.0.1 → 2.0.3 | 260 | 0 | 296 | 217 | 1 min 50 s |
+| networkx 3.1 → 3.2.1 | 45 | 0 | 115 | 1,077 | 55 s |
+| Jinja2 2.11.3 → 3.1.4 | 327 | 0 | 196 | 172 | 54 s |
+| pyparsing 3.0.9 → 3.1.4 | 53 | 0 | 104 | 97 | 36 s |
+| paramiko 2.12.0 → 3.4.0 | 41 | 0 | 68 | 75 | 23 s |
+| requests 2.25.1 → 2.28.2 | 2 | 0 | 32 | 36 | 9 s |
+
+The one that is different is a help page of nltk with new links. Not proved is mostly new wording or new features: the tool shows for each where the two versions part.
+
+Three more, later, with all the spellings below. They are among the biggest files that we have, and took 20 seconds, 45 seconds and 3½ minutes:
+
+| Release | Lines in the report | Proved |
+|---|---|---|
+| mypy 1.12.0 → 1.13.0 | 74 | 3 |
+| SQLAlchemy 2.0.30 → 2.0.36 | 316 | 49 |
+| Python's library 3.12 → 3.13 | 1,710 | 288 |
+
+We read about 150 of the shortest refusals for Python's library. Nearly all are changes in what it does, such as a new check or parameter. A few are not, such as `self.f` for `lambda: self.f()`.
+
+### Modern spellings
+
+Many of the refusals were edits like `super(C, self)` to `super()`, `"{}".format(x)` to an f-string, `dict(a=1)` to `{"a": 1}` or `IOError` to `OSError`. `--against` now reads those as the same:
+
+| Release | Lines in the report | Proved before | Proved now |
+|---|---|---|---|
+| nltk 3.6 → 3.6.7 | 1,286 | 238 | 680 |
+| Werkzeug 1.0.1 → 2.0.3 | 773 | 260 | 289 |
+| networkx 3.1 → 3.2.1 | 1,237 | 45 | 45 |
+| Jinja2 2.11.3 → 3.1.4 | 695 | 327 | 351 |
+| pyparsing 3.0.9 → 3.1.4 | 254 | 53 | 81 |
+| paramiko 2.12.0 → 3.4.0 | 184 | 41 | 47 |
+| requests 2.25.1 → 2.28.2 | 70 | 2 | 19 |
+
+Of the 1,512 now proved, 119 assume nothing, 989 only that nothing reads the docstring or type hints, and 404 have a condition to look at under `assumes`, such as
+"format() and str() give the same for x".
+
+These spellings are matched in Python, before the proof, so we checked that part on its own ([`check_modern.py`](check_modern.py)): 15,975 such expressions of the packages here and of
+Python's library. 13,574 could be run in both spellings, with stand-ins that note what happens, and gave the same. Of 49,709 planted mistakes, 380 make no difference and the others are all seen.
+The first run found an error of ours: `set([7, 8, 47])` and `{7, 8, 47}` are equal, but can give their members in another order. That is now a condition.
+At first `"%s" % x` was left alone, as it does something else if x is a tuple. [Now](#changes-that-pyupgrade-and-flynt-made) that is a condition.
+
+Some of these work on whole statements, which that check doesn't go over. So we also rewrote [Python's own library](#pythons-standard-library) with every rule wherever it fits: 955 functions got another spelling, 54 return
+directly, and in 37 `any`, `all`, `bool` or a loop that yields changed. All of the 42,206 tests that Python has for it had the same outcome as before. The conditions were not looked at, so that also says that they hold there, as far as the tests see.
+
+## Changes that pyupgrade and flynt made
+
+*29 Dec 2026.* Two more tools that rewrite code, on the same packages: pyupgrade 3.22.0 (`--py39-plus`), and flynt 1.0.6 (`-tc -tj`), which makes f-strings of `%` and of texts that are added up.
+
+| | Functions | Proved | Not proved | Not covered |
+|---|---|---|---|---|
+| pyupgrade | 2,833 | 2,298 | 461 | 74 |
+| flynt | 3,117 | 2,323 | 792 | 2 |
+
+With what was added [for 2to3](#changes-that-2to3-made), 2,486 of pyupgrade's functions are proved.
+
+Both make mistakes, which the tool refused or, in the last case, reported as not covered:
+
+- pyupgrade writes `a, b = [x for x in y]` as `a, b = (*y)`, which isn't Python. A test file of nltk can't be read after it.
+- flynt on Python 3.13 writes `"raise TemplateRuntimeError(%r)" % "extended multiple times"` without the quotes, in code of Jinja2 that writes code. A template that extends twice is then a `SyntaxError` without that message.
+- flynt writes `"x" + query` as `f"x{query}"`. In web.py `query` is no text but an `SQLQuery`, which stays one if a text is added. 11 tests fail after it. It is the same with `Markup` in Jinja2, where a test fails.
+- flynt writes `r"0[xX]" + _hex + r"+\b"` as `rf"0[xX]{_hex}" + "+\b"`. Without its `r`, `\b` is no end of a word but a backspace, and Pygments no longer reads those numbers. One test fails.
+
+The third was a lesson for us. We had just taught the tool that `"x" + a` and `f"x{a}"` are the same if a is a plain text, and it said "proved", with that condition, for the very functions that break. So this is
+now "not proved", and says which values to look at: 769 of flynt's functions.
+
+New conditions are "x is no tuple" for `"%s" % x`, and "x is a plain int" for `"%d" % x`. All of the number formats give the same as an f-string on the numbers that we tried, or are left alone.
+
+To check, we put only the proved changes into the packages, 2,179 of flynt's (as run on Python 3.11, like these tests) and 2,271 of pyupgrade's. The 6,647 outcomes of the tests of eight packages stay the same.
+
+At first the comparison with flynt's version didn't end in 9 minutes: the tool started TLC for each function that it refused. Python shows a difference before that, so TLC is now only asked where Python finds none, and it takes 2 minutes.
+
+## Changes that black, autoflake and autopep8 made
+
+*29 Dec 2026.* Three more, on the same packages. A line for "the rest of a file" counts as a file:
+
+| | Functions | Proved | Not proved | Not covered | Files | Proved |
+|---|---|---|---|---|---|---|
+| black 26.12.0 | 779 | 779 | 0 | 0 | 446 | 427 |
+| autoflake 2.4.0 | 168 | 121 | 4 | 43 | 289 | 0 |
+| autopep8 2.4.0 (`-a -a`, only the rules that change code) | 267 | 178 | 80 | 9 | 22 | 0 |
+
+black only changes the layout, and the indent of docstrings. The 19 files that are left read a docstring themselves, as those with `docopt(__doc__)` do.
+
+autoflake ran with `--remove-all-unused-imports --remove-unused-variables`, and breaks much:
+
+- An import that a file doesn't use can be there for others. Without them `import paramiko` fails, and so do all tests of Jinja2, Werkzeug and boto. The tool never proves that an import can go, and lists those that did.
+- boto has `content = ..` and then `return self.template % vars()`. autoflake takes `content = ` away, as nothing seems to read it, and the function fails with `KeyError: 'content'`. The tool refuses this too.
+
+autopep8 makes `assert type(e) == LookupError, "text"` into `assert isinstance(e, LookupError,) "text"`, which isn't Python. In nltk it makes `type(self) == type(other)` into `isinstance(self, type(other))`, so that an object can be
+equal to one of a class above it. That is refused.
+
+With only the proved changes of autoflake and autopep8 put in, 299 functions, the 6,647 test outcomes stay the same. So they do with all that black changed.
+
+Two things in the tool are new. `x = f()` and `f()` are the same if nothing reads x, on condition that it makes no difference when the value is thrown away. And for what is outside the functions it now says what changed,
+and if that is only a docstring, it is proved on condition that nothing reads it.
+
+## Changes that 2to3 made
+
+*29 Dec 2026.* `2to3` of Python 3.11, with all its rules and `idioms`, on the same packages. It is for code that only runs on Python 2, and these run on Python 3 already, so this is no fair use of it: nearly all tests of
+Jinja2, Werkzeug, nltk and web.py fail after it. It is a good test of ours, though. Of 1,388 functions that changed, 611 are proved, 702 not, and 75 are not covered.
+
+With only the proved ones put in (601; for 10 others that is not simple), the 6,647 test outcomes stay the same.
+
+Refused, and rightly: `print("x", a)` as `print(("x", a))`, which prints a tuple; `"\ufeff"` as `"\\ufeff"`, six characters and not one; and `type(x) is T` as `isinstance(x, T)`.
+
+Refused with care: `for k in d.keys()` as `for k in list(d.keys())`, about a third of what is left. That is the same only if the loop doesn't change `d`.
+
+New since then: the old names of `unittest` (`assertEquals` for `assertEqual`), which are gone in Python 3.12, `while 1`, `set([.. for ..])` as `{.. for ..}`, and `sorted(list(x))` as `sorted(x)`.
+Before these, 401 functions were proved.
+
+## Changes that Ruff made
+
+*29 Dec 2026.* Ruff 0.16.9 rewrote the 12 older packages, tests included, with its rules SIM, RET, UP, PIE, C4, RUF and a few of PL and E, for Python 3.11. Then `--against` judged the functions that changed:
+
+| Ruff's fixes | Functions | Proved | of these, with a condition | Not proved | Not covered |
+|---|---|---|---|---|---|
+| those it calls safe | 2,981 | 2,571 | 783 | 357 | 53 |
+| and the unsafe ones | 5,798 | 3,282 | 1,516 | 2,176 | 340 |
+
+(That was at first. With the spellings that came with [flynt](#changes-that-pyupgrade-and-flynt-made), 4,544 of the last row are proved.)
+
+We went through the refusals among the safe fixes, one of each kind. Most are right, such as `assertEquals` to `assertEqual`. One is not:
+
+    '{0} {}'.format(a, b)      # an error: Python doesn't allow the two ways of numbering together
+    f'{a} {a}'                 # what Ruff makes of it: runs, with the wrong value
+
+That is in `timer` of nltk's `sentiment/util.py`, which crashes in nltk 3.5 for this reason. After the fix it is still a crash, as it formats the name of the function as a number. nltk 3.9.1 has the same line, so
+`timer` crashes there too. `cmp_chunks` in nltk 3.9.1 has the first kind of error on one line, and crashes at the first word outside a chunk. We ran both to see it.
+
+Our own rule for `.format` made the same mistake if there was one argument. It is fixed, and a test now goes through all small formats. No verdict above depended on it.
+
+### The unsafe ones
+
+Ruff calls these unsafe, and rightly so. We skimmed one of each kind of refusal, without `%` formats and a few more rules, and without tests, and ran those that looked wrong. Two are, both from `x == True` to `x`:
+
+- nltk 3.5, `punkt`: x is True, False or `"unknown"`, which is true. "He met Dr. Smith today." becomes two sentences.
+- boto 2.49.0, `SDBConverter.encode_bool`: the text `"false"` is now written as `true`.
+
+`tq debt` refused both. The packages' own tests notice neither, nor anything else that Ruff changed: over all eleven packages, with the unsafe fixes too, no outcome differs, apart from one that
+fails in the original as well now and then.
+
+### This repository
+
+The same fixes on this repository and three small ones, 411 changed functions: 191 proved, 99 of them with a condition, 151 not proved, 69 not covered.
+
+Some of Ruff's unsafe fixes break our study code, which compares columns of a pandas table. In [Study D](../../research/studies/D_deployed_agents/analyze.py):
+
+    (df.any_test_src_passed == True) & (df.last_test_src_failed != True)
+    df.any_test_src_passed & (not df.last_test_src_failed)      # Ruff: a ValueError, whatever is in the table
+
+`df.last_test_src_failed == True` became `df.last_test_src_failed`, which leaves a missing value missing instead of False. `tq debt` refused these. We applied none of the fixes here.
+
+Going through the refusals gave four more spellings. The first two are `x = v; return x` for `return v`, and other hints on a function's own variables. To check the first, we applied it wherever
+it fits in the 11 packages, 136 functions: the outcomes of their own tests stayed the same. Those packages have no such hints, so for these there are only our unit tests.
+
+The other two are `[*a, b]` for `a + [b]`, and `with contextlib.suppress(E): ..` for `try: .. except E: pass`. With all four the proved ones went from 60 to 190. Both have conditions. For lists, a must be a plain list, and working out b must not change it:
+
+    a = [1, 2]
+    a + [a.pop()]      # [1, 2]
+    [*a, a.pop()]      # [1, 2, 2]
+
+`suppress` also takes E out of an ExceptionGroup, which `except E` doesn't. That one is matched as a statement, so `check_modern.py` doesn't go over it; it has unit tests, and the packages' own tests saw no difference after Ruff's edits of this kind.
+
+Three more came later: `return any(..)` or `return all(..)` for a loop that returns True or False, `return bool(c)` for an `if` that does, and `yield from y` for `for x in y: yield x`. The first has a condition if something is called in it, as a
+StopIteration can't leave `any(..)` unchanged. The last assumes that the function's callers only go over what it gives.
+
+### What the attack on it found
+
+[`check_against.py`](check_against.py) found no wrong verdict here, but one more bug in nltk: `load_chart` and `save_chart` in `app/chartparser_app.py` have a bare `raise` before the line that shows the error, so nobody ever sees
+that message. A change to its text passed, rightly. It is so in nltk 3.5 and still in 3.9.1.

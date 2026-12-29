@@ -2,11 +2,15 @@
 real TLC and Rattle are in docs/debt/check.log, from docs/debt/check.py."""
 import ast
 import itertools
+import json
 import os
+import re
+import subprocess
+import sys
 
 import pytest
 
-from tq.debt import cli, flow, rattle, rules, tidy, tla
+from tq.debt import cli, flow, modern, rattle, rules, tidy, tla
 from tq.debt.model import Module, Unsupported, read
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -26,6 +30,9 @@ class Trusting:
 
     def check_flow(self, old, new, name, rebound):
         return {"function": name, "verdict": self.verdict, "why": ""}
+
+    def prepare(self, pieces):
+        pass
 
 
 def clean(text, tmp_path, verdict="proved"):
@@ -222,6 +229,10 @@ HEAD = "def f(a, b):\n"
     ("    x = not a in b\n", "    x = a not in b\n", True),
     ("    x = not a in b\n", "    x = a in b\n", False),
     ("    a()\n    b()\n", "    b()\n    a()\n", False),
+    ("    b()\n    return a\n    return []\n", "    b()\n    return a\n", True),    # the last line never runs
+    ("    for x in a:\n        b()\n        continue\n        c()\n", "    for x in a:\n        b()\n        continue\n", True),
+    ("    if a:\n        return 1\n    else:\n        raise b\n    c()\n", "    if a:\n        return 1\n    else:\n        raise b\n", True),
+    ("    if a:\n        return 1\n    return []\n", "    if a:\n        return 1\n", False),    # but this one does
     ("    if a():\n        b()\n    if a():\n        b()\n", "    if a():\n        b()\n        b()\n", False),   # a() may change its mind
 ])
 def test_two_versions_are_the_same_if_they_do_the_same_in_the_same_order(old, new, same):
@@ -414,3 +425,589 @@ def test_one_failed_build_is_looked_at_crate_by_crate(tmp_path):
     assert len((tmp_path / "ws" / "log").read_text().splitlines()) == 1
     assert prover.prove_all([(crate, "good"), (crate, "bad")]) == [(True, ""), (False, "open goals: returns")]
     assert [ok for ok, _ in prover.prove_all([(crate, "good"), (crate, "axioms")])] == [False, False]
+
+
+def test_what_is_left_out_for_its_length_is_said():
+    text = HEAD + "    if a.is_ready_to_go():\n        if b.is_ready_to_go():\n            c()\n"
+    assert cli.too_long(text, None, 40) == ["f"] and cli.too_long(text, None, 100) == []
+    assert cli.too_long(text, None, 40, ("nested",)) == [] and cli.too_long(text, ["g"], 40) == []
+
+
+def test_many_ifs_in_a_row_are_proved_one_by_one():
+    ifs = "".join(f"    if a({i}):\n        if b({i}):\n            c({i})\n" for i in range(12))
+    old = HEAD + ifs + "    if a:\n        raise b\n    else:\n        return 1\n"
+    text, did = tidy.tidy(old, "f", set(), 100)
+    assert len(did) == 13
+    found = flow.pieces(one(old), one(text))
+    assert max(len(p.answers) for p in found) == 2 and passes(old, text)
+    for wrong in (text.replace("a(7) and b(7)", "b(7) and a(7)"), text.replace("c(3)", "c(4)")):
+        with pytest.raises(Unsupported, match="tests in one piece"):   # refused: no small pieces show it, and it is too much for one
+            passes(old, wrong)
+
+
+def test_windows_line_ends_are_kept_and_mixed_ones_left_alone(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "Checker", lambda *a: Trusting("proved"))
+    monkeypatch.setattr(cli.shutil, "which", lambda name: name)
+    old = (HEAD + "    if a():\n        if b():\n            c('''x\n    y''')\n            d()\n    if a:\n        if b:\n            c()\n").encode()
+    files = {"windows.py": old.replace(b"\n", b"\r\n"), "mixed.py": old.replace(b"\n", b"\r\n", 2), "tabs.py": old.replace(b"    ", b"\t")}
+    for name, content in files.items():
+        (tmp_path / name).write_bytes(content)
+    (tmp_path / "tla.jar").write_bytes(b"")
+    cli.main([str(tmp_path), "--write", "--tla", str(tmp_path / "tla.jar"), "--rattle", ""])
+    new = (tmp_path / "windows.py").read_bytes()
+    assert new.count(b"\r\n") == new.count(b"\n") == new.count(b"\r") and b"    if a and b:\r\n        c()\r\n" in new
+    assert ast.dump(ast.parse(new)) == ast.dump(ast.parse(new.replace(b"\r\n", b"\n"))) and b"'''x\r\n    y'''" in new
+    assert all((tmp_path / n).read_bytes() == files[n] for n in ("mixed.py", "tabs.py"))
+    said = capsys.readouterr().out
+    assert "mixed line ends" in said and "mixed.py" in said.split("mixed line ends")[1] and "tabs.py" in said.split("mixed line ends")[1]
+    assert "windows.py" not in said.split("mixed line ends")[1]
+
+
+def test_against_sets_the_docstring_and_type_hints_aside_and_says_so(tmp_path):
+    class Judge(Trusting):
+        def check_flow(self, old, new, name, rebound):
+            try:
+                ok = all(p.traces(0) == p.traces(1) for p in flow.pieces(flow.own(old), flow.own(new), rebound))
+            except Unsupported:
+                ok = False
+            return {"function": name, "verdict": "proved" if ok else "not covered", "why": "", "assumes": []}
+
+    def judged(old, new):
+        (tmp_path / "a.py").write_text(old)
+        (tmp_path / "b.py").write_text(new)
+        r = cli.against(str(tmp_path / "a.py"), str(tmp_path / "b.py"), None, Judge(), lambda r: None)[0]
+        return r["verdict"], r["assumes"]
+
+    old = "class A:\n    def f(self, x, *y, z=1, **k):\n        '''Old.'''\n        if x:\n            return a()\n        else:\n            return b()\n"
+    new = "class A:\n    def f(self, x: int, *y: str, z: int = 1, **k: T) -> V:\n        '''New.'''\n        if x:\n            return a()\n        return b()\n"
+    assert judged(old, new) == ("proved", ["nothing reads its docstring or type hints, which changed"])
+    assert judged(old, new.replace("New", "Old")) == ("proved", ["nothing reads its type hints, which changed"])
+    assert judged("class A:\n    def f(self):\n        'Doc.'\n", "class A:\n    def f(self):\n        pass\n")[0] == "proved"
+    for a, b in (("b()", "c()"), ("z: int = 1", "z: int = 2"), ("*y: str, ", ""), ("    def", "    @d\n    def"), ("    def", "    async def")):
+        assert a in new and judged(old, new.replace(a, b))[0] == "not covered", b
+    inner = "class A:\n    def f(self):\n        def g(x: h()):\n            pass\n        return g\n"
+    assert judged(inner, inner.replace(": h()", ""))[0] == "not covered"   # that one runs each time f does
+
+
+def test_two_folders_are_compared(tmp_path, monkeypatch, capsys):
+    class Judge(Trusting):
+        def prepare(self, pieces):
+            self.ahead = [name for _, name in pieces]
+
+        def check_flow(self, old, new, name, rebound):
+            assert name in self.ahead
+            ok = all(p.traces(0) == p.traces(1) for p in flow.pieces(flow.own(old), flow.own(new), rebound))
+            return {"function": name, "verdict": "proved" if ok else "not proved", "why": "", "assumes": []}
+
+    monkeypatch.setattr(cli, "Checker", lambda *a: Judge())
+    monkeypatch.setattr(cli.shutil, "which", lambda name: name)
+    body = "class A:\n    def f(self):\n        if x():\n            return a()\n        else:\n            return b()\n"
+    files = {("same.py",): (body, body), ("p", "tidied.py"): (body, body.replace("        else:\n            return b", "        return b")),
+             ("p", "broken.py"): (body, body.replace("return b()", "return c()")), ("gone.py",): (body, None), ("extra.py",): (None, body),
+             ("hints.py",): (body, body.replace("(self)", "(self) -> int").replace("        else:\n            return b", "        return b")),
+             ("moved.py",): (body, "import os\n" + body), ("old2.py",): (body, body + "print 1\n")}
+    for parts, texts in files.items():
+        for side, text in zip(("old", "new"), texts):
+            path = tmp_path.joinpath(side, *parts)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if text is not None:
+                path.write_text(text)
+    (tmp_path / "tla.jar").write_text("")
+    common = ["--tla", str(tmp_path / "tla.jar"), "--rattle", "", "--json", str(tmp_path / "out.json")]
+    old, new = str(tmp_path / "old"), str(tmp_path / "new")
+    assert cli.main([old, "--against", new, *common]) == 2   # one file could not be read
+    assert "old2.py: not read" in capsys.readouterr().err
+    found = {(r["file"], r["function"]): r["verdict"] for r in json.loads((tmp_path / "out.json").read_text())}
+    tidied, broken = os.path.join("p", "tidied.py"), os.path.join("p", "broken.py")
+    assert found == {("gone.py", "(the file)"): "not covered", ("extra.py", "(the file)"): "not covered", (tidied, "A.f"): "proved",
+                     (broken, "A.f"): "not proved", ("hints.py", "A.f"): "proved", ("moved.py", "(the rest of the file)"): "not covered"}
+    (tmp_path / "new" / "old2.py").unlink()
+    assert cli.main([old, "--against", new, *common]) == 3
+    with pytest.raises(SystemExit):
+        cli.main([old, "--against", str(tmp_path / "new" / "same.py"), *common])
+    (tmp_path / "none").mkdir()
+    assert cli.main([old, "--against", str(tmp_path / "none"), *common]) == 2   # an empty folder is a mistake, not a pass
+    assert cli.main([old, "--against", new, "--function", "nowhere", *common]) == 2
+
+
+def test_the_reason_starts_where_the_two_versions_part():
+    old = HEAD + "    if a:\n        b()\n        c()\n        d()\n    e()\n"
+    [piece] = flow.pieces(one(old), one(old.replace("        d()", "        z()").replace("    e()", "    y()")))
+    proved, why = cli.Checker("", None).piece(piece, "f")
+    assert not proved and why == "it does other things, or in another order after 3 steps that are the same. Before: d(); e(); return None. After: z(); y(); return None"
+
+
+def test_long_texts_are_cut_where_they_can_be_told_apart():
+    assert flow.apart("a", "b", 80) == ["a", "b"]
+    one, two = flow.apart("x" * 500 + "a" + "y" * 500, "x" * 500 + "b" + "y" * 500, 80)
+    assert len(one) == len(two) == 86 and one != two and one.replace("a", "b") == two
+    one, two = flow.apart("x" * 500, "x" * 501, 80)
+    assert one != two
+    old = HEAD + "    a('" + "x" * 300 + "1')\n    b()\n"
+    [piece] = flow.pieces(tidy.functions(ast.parse(old))["f"], tidy.functions(ast.parse(old.replace("x1'", "x2'")))["f"])
+    before, after = piece.spelled(piece.traces(0)[()], piece.traces(1)[()])
+    assert "x1')" in before and "x2')" in after and before.endswith("b(); return None") and len(before) < 120
+
+
+def modernized(old, new, rebound=()):
+    """(judged the same, what that assumes) for f in class C, as --against does it"""
+    [(_, assumed, versions)] = list(cli.changed(Module(old), Module(new)))
+    try:
+        return all(p.traces(0) == p.traces(1) for p in flow.pieces(*versions, set(rebound))), assumed
+    except Unsupported:
+        return False, []
+
+
+def method(line, top="", head="def f(self, a, b):"):
+    return f"{top}class C(D):\n    {head}\n        {line}\n"
+
+
+@pytest.mark.parametrize("old, new, assumed", [
+    ("g('{}'.format(a))", "g(f'{a}')", 0),
+    ("g('{0!r:>5}{{'.format(a))", "g(f'{a!r:>5}{{')", 0),
+    ("g('{} {x}'.format(a, x=b))", "g(f'{a} {b}')", 1),
+    ("g('%r%%' % (a,))", "g(f'{a!r}%')", 0),
+    ("g('%s: %r' % (a, b))", "g(f'{a}: {b!r}')", 2),
+    ("g('%s!' % a)", "g(f'{a}!')", 2),   # a is no tuple
+    ("g('%r!' % a.b())", "g(f'{a.b()!r}!')", 1),
+    ("g('x: ' + a + b.c + '!')", "g(f'x: {a}{b.c}!')", 2),   # both are texts
+    ("g(a + '/x')", "g(f'{a}/x')", 1),
+    ("g('%s' % a + ':' + b)", "g(f'{a}:{b}')", 3),
+    ("g('%d of %5.1f' % (a, b))", "g(f'{a} of {b:5.1f}')", 3),   # a is an int, b a number
+    ("g('%d of %i' % (a, len(b)))", "g(f'{a:d} of {len(b)}')", 2),
+    ("g('%02x' % a)", "g(f'{a:02x}')", 1),
+    ("g(f'{repr(a)}')", "g(f'{a!r}')", 0),
+    ("g(f'{str(a)}')", "g(f'{a!s}')", 1),
+    ("g('a' + 'b')", "g('ab')", 0),
+    ("g('x' + f'{a!r}' + 'y')", "g(f'x{a!r}y')", 0),
+    ("g(', '.join([a, 'x', b]))", "g(f'{a}, x, {b}')", 2),
+    ("super(C, self).f(a, b)", "super().f(a, b)", 1),
+    ("g(set([a, b]))", "g({a, b})", 1),
+    ("g(dict(a=a, b=1), dict(), list())", "g({'a': a, 'b': 1}, {}, [])", 0),
+    ("raise IOError(a)", "raise OSError(a)", 0),
+    ("g(u'x', a.get(b, None))", "g('x', a.get(b))", 1),
+    ("g('{0.x}: {0.y} {1}'.format(a, b))", "g(f'{a.x}: {a.y} {b}')", 1),
+    ("g('a b  c'.split(), 'a,,b'.split(','))", "g(['a', 'b', 'c'], ['a', '', 'b'])", 0),
+    ("g(open(a, 'r', encoding=b), 'x'.encode('utf-8'))", "g(open(a, encoding=b), 'x'.encode())", 0),
+    ("class E(object):\n            x = 1", "class E:\n            x = 1", 0),
+])
+def test_modern_spellings_are_the_same(old, new, assumed):
+    good, why = modernized(method(old), method(new))
+    assert good and len(why) == assumed, why
+
+
+@pytest.mark.parametrize("old, new", [
+    ("g('%s' % a)", "g(f'{a!r}')"),
+    ("g('%s' % tuple(a))", "g(f'{tuple(a)}')"),
+    ("g('%s' % ((a,) + b))", "g(f'{(a,) + b}')"),
+    ("g('%s %s' % a)", "g(f'{a} {a}')"),
+    ("g('f(%r)' % 'a b')", "g('f(a b)')"),   # as flynt 1.0.6 does to Jinja2
+    ("g('%5d' % a)", "g(f'{a}')"),
+    ("g('%d' % True)", "g(f'{True}')"),
+    ("g(f'{True:d}')", "g(f'{True}')"),
+    ("g('%-5d' % a)", "g(f'{a:5}')"),
+    ("g('%.2f' % a)", "g(f'{a:.3f}')"),
+    ("g('%x' % a)", "g(f'{a}')"),
+    ("g('%5s' % a)", "g(f'{a:5}')"),   # the other side
+    ("g(f'{repr(a)}')", "g(f'{a}')"),
+    ("g(f'{repr(a, b)}')", "g(f'{a!r}')"),
+    ("g(f'{a:x}')", "g(f'{a}')"),
+    ("g('x' + 3)", "g(f'x{3}')"),   # an error before
+    ("g('x' + [a])", "g(f'x{[a]}')"),
+    ("g('x' + a)", "g(f'x{a!r}')"),
+    ("g('x' + a + b)", "g(f'x{b}{a}')"),
+    ("g(a + b)", "g(f'{a}{b}')"),   # may be numbers
+    ("g(b'x' + a)", "g(f'x{a}')"),
+    ("g(', '.join([a, b]))", "g(f'{a},{b}')"),
+    ("g(', '.join([a, 3]))", "g(f'{a}, 3')"),
+    ("g(', '.join([*a, b]))", "g(f'{a}, {b}')"),
+    ("g(', '.join(a))", "g(f'{a}')"),
+    ("g('%d' % (a, b))", "g(f'{a}')"),
+    ("g('%s %r' % (a, b))", "g(f'{b} {a!r}')"),
+    ("g('%s %s' % (a, b))", "g(f'{a} {a}')"),
+    ("g('{} {}'.format(a, b))", "g(f'{a}{b}')"),
+    ("g('{1} {0}'.format(a(), b()))", "g(f'{b()} {a()}')"),   # the calls change places
+    ("g('{}'.format(a, b()))", "g(f'{a}')"),
+    ("g('{:{}}'.format(a, b))", "g(f'{a}')"),
+    ("g('{}'.format(*a))", "g(f'{a}')"),
+    ("super(E, self).f(a, b)", "super().f(a, b)"),   # skips a class
+    ("super(C, a).f(a, b)", "super().f(a, b)"),
+    ("self = a; super(C, self).f(a, b)", "self = a; super().f(a, b)"),
+    ("g(lambda: super(C, self).f(a, b))", "g(lambda: super().f(a, b))"),
+    ("g(set([a, b]))", "g({a})"),
+    ("g(set(a))", "g({a})"),
+    ("g(dict(a=a))", "g({a: a})"),
+    ("g(dict(**a))", "g({})"),
+    ("g(a.get(b, 0))", "g(a.get(b))"),
+    ("g(b in a and a[b])", "g(a.get(b))"),   # not if a is a dict of its own kind
+    ("g('{0.x} {0.x}'.format(a()))", "g(f'{a().x} {a().x}')"),   # calls it twice
+    ("g('{0[x]}'.format(a))", "g(f'{a.x}')"),
+    ("g('a b'.split())", "g(['a b'])"),
+    ("g(a.split('x'))", "g([a])"),
+    ("g(open(a, 'w'))", "g(open(a))"),
+    ("g(open(a, 'rb'))", "g(open(a))"),
+    ("g(a.encode('utf-8'))", "g(a.encode())"),
+    ("g('x'.encode('latin1'))", "g('x'.encode())"),
+    ("g(b'x')", "g('x')"),
+])
+def test_what_only_looks_like_a_modern_spelling_is_not(old, new):
+    assert not modernized(method(old), method(new))[0]
+
+
+def test_modern_spellings_need_the_names_that_python_gives():
+    for top in ("from x import *\n", "from x import dict, IOError, super\n", "def dict(**k): pass\nIOError = super = 1\n"):
+        for old, new in (("g(dict(a=1))", "g({'a': 1})"), ("raise IOError(a)", "raise OSError(a)"), ("super(C, self).f(a)", "super().f(a)")):
+            assert not modernized(method(old, top), method(new, top))[0], (top, old)
+    head = "def f(self, dict):"
+    assert not modernized(method("dict(a=1)", head=head), method("{'a': 1}", head=head))[0]
+
+
+def test_two_errors_that_are_one_in_an_except_clause():
+    old = method("try:\n            a()\n        except (IOError, OSError):\n            b()")
+    assert modernized(old, old.replace("(IOError, OSError)", "OSError")) == (True, [])
+    assert not modernized(old, old.replace("(IOError, OSError)", "KeyError"))[0]
+    assert not modernized(old.replace("OSError)", "KeyError)"), old.replace("(IOError, OSError)", "OSError"))[0]
+
+
+def test_every_small_format_gives_what_python_gives_or_is_left_alone():
+    """Also those that are errors, such as "{} {0}": they must not become something that runs."""
+    class Thing:
+        def __init__(self, n, inner=True):
+            self.n, self.y = n, Thing(n + "y", False) if inner else None
+
+        def __str__(self):
+            return "s" + self.n
+
+        def __repr__(self):
+            return "r" + self.n
+
+    def run(e):
+        try:
+            return eval(compile(ast.fix_missing_locations(ast.Expression(e)), "", "eval"), {"a": Thing("a"), "b": Thing("b")})
+        except Exception as error:
+            return type(error)
+
+    done = 0
+    fields = ["{}", "{0}", "{1}", "{x}", "{.y}", "{0.y}", "{!r}", "{0!s}", "{{", "{1.y!r}"]
+    for n in (1, 2, 3):
+        for text in map(" ".join, itertools.product(fields, repeat=n)):
+            for given in ("a", "a, b", "a, x=b", "x=a", "b, a.y"):
+                e = ast.parse(f"{text!r}.format({given})", mode="eval").body
+                same = modern.from_format(e)
+                if same:
+                    done += 1
+                    assert run(same[0]) == run(e), ast.unparse(e)
+    assert done > 300
+    done = 0
+    for n in (1, 2, 3):
+        for text in map(" ".join, itertools.product(["%s", "%r", "%%", "%d", "%", "%5s", "%(x)s", "{}"], repeat=n)):
+            for given in ("(a,)", "(a, b)", "()", "a", "(a, b, 1)"):
+                e = ast.parse(f"{text!r} % {given}", mode="eval").body
+                same = modern.from_percent(e)
+                if same and not any(a.endswith(" is a plain int") for a in same[1]):   # a and b are none
+                    done += 1
+                    assert run(same[0]) == run(e), ast.unparse(e)
+    assert done > 40
+
+
+def test_a_value_that_is_not_only_true_or_false(tmp_path):
+    """The kind of edit that made nltk split "Dr. Smith" into two sentences: "unknown" is true, but it is not == True."""
+    old = "def f(w):\n    s = g(w)\n    if s == True:\n        return 1\n    for x in w:\n        if s == True and h(x):\n            k(x)\n"
+    new = old.replace("s == True", "s")
+    for name, text in (("a.py", old), ("b.py", new)):
+        (tmp_path / name).write_text(text)
+    checker = Trusting()
+    checker.check = lambda old, new, name: {"function": name, "verdict": "not covered", "why": ""}
+    checker.check_flow = lambda old, new, name, rebound: {"function": name, "verdict": "not covered", "why": "some reason", "assumes": []}
+    [r] = cli.against(str(tmp_path / "a.py"), str(tmp_path / "b.py"), None, checker, lambda r: None)
+    assert r["why"] == "some reason. Changed: if s == True: became if s:; if s == True and h(x): became if s and h(x):"
+    assert not passes(old.split("    for")[0], new.split("    for")[0])
+
+
+@pytest.mark.parametrize("old, new", [
+    ("x = g(a); return x", "return g(a)"),
+    ("x: list[int] = g(a); h(x)", "x: List[int] = g(a); h(x)"),
+    ("x = 1\n        if a:\n            x = x + 1; return x\n        return x", "x = 1\n        if a:\n            return x + 1\n        return x"),
+    ("a = g(a); return a", "return g(a)"),
+    ("if a:\n            return b\n        else:\n            b = g(b)\n        return b", "if a:\n            return b\n        b = g(b)\n        return b"),
+])
+def test_a_name_only_to_return_it_and_hints_of_variables(old, new):
+    assert modernized(method(old), method(new)) == (True, [])
+
+
+@pytest.mark.parametrize("old, new", [
+    ("x = g(a); return y", "return g(a)"),
+    ("global x; x = g(a); return x", "return g(a)"),
+    ("try:\n            x = g(a); return x\n        finally:\n            h(x)", "try:\n            return g(a)\n        finally:\n            h(x)"),
+    ("x = lambda: x; return x", "return lambda: x"),   # x is itself, or something at the top of the file
+    ("def x(): return x\n        x = g(x); return x", "def x(): return x\n        return g(x)"),
+    ("if a: return x\n        x = g(a); return x", "if a: return x\n        return g(a)"),   # an error, or the x of the file
+    ("x = g(a); return x", "x = g(a); return locals()"),
+    ("x = g(locals()); y = 1; return y", "x = g(locals()); return 1"),
+    ("class E:\n            x: h() = 1", "class E:\n            x = 1"),   # that one runs
+    ("a.b: int = g()", "a.c: int = g()"),
+])
+def test_what_only_looks_like_it_is_not(old, new):
+    assert not modernized(method(old), method(new))[0]
+
+
+@pytest.mark.parametrize("old, new, assumed", [
+    ("return a + [b]", "return [*a, b]", ["a is a plain list"]),
+    ("return a[:1] + (b, 1)", "return (*a[:1], b, 1)", ["a[:1] is a plain tuple"]),
+    ("return [1] + a + b", "return [1, *a, *b]", ["a is a plain list", "b is a plain list"]),
+    ("return a + b + [1]", "return [*a + b, 1]", ["a + b is a plain list"]),
+    ("return list(a) + [g(b)]", "return [*list(a), g(b)]", []),
+    ("return [x for x in a] + [1]", "return [*[x for x in a], 1]", []),
+    ("return a + [a.pop()]", "return [*a, a.pop()]", ["a is a plain list", "working out [a.pop()] doesn't change a"]),
+    ("return a + (b.pop(),)", "return (*a, b.pop())", ["a is a plain tuple"]),
+])
+def test_a_sum_of_lists_written_as_one(old, new, assumed):
+    assert modernized(method(old), method(new)) == (True, assumed)
+
+
+@pytest.mark.parametrize("old, new", [
+    ("return a + [b]", "return [b, *a]"),
+    ("return a + [b]", "return [a, b]"),
+    ("return a + [b]", "return (*a, b)"),
+    ("return a + (b,)", "return [*a, b]"),
+    ("return [1] + (2,)", "return [1, 2]"),   # an error
+    ("return a - [b]", "return [*a, b]"),
+    ("return a + (b + [1])", "return [*b, 1, *a]"),
+])
+def test_a_sum_of_lists_that_is_another(old, new):
+    assert not modernized(method(old), method(new))[0]
+
+
+def test_list_may_be_a_name_of_ones_own():
+    old, new, top = "return list(a) + [1]", "return [*list(a), 1]", "def list(x): return x\n"
+    assert modernized(method(old), method(new)) == (True, [])
+    assert modernized(method(old, top), method(new, top)) == (True, ["list(a) is a plain list"])
+
+
+@pytest.mark.parametrize("old, new, same", [
+    ("try:\n            g(a)\n        except KeyError:\n            pass", "with contextlib.suppress(KeyError):\n            g(a)", True),
+    ("try:\n            g(a)\n        except (KeyError, OSError):\n            pass", "with suppress(KeyError, OSError):\n            g(a)", True),
+    ("try:\n            g(a)\n        except:\n            pass", "with contextlib.suppress(BaseException):\n            g(a)", True),
+    ("try:\n            g(a)\n        except:\n            pass", "with contextlib.suppress(Exception):\n            g(a)", False),
+    ("try:\n            g(a)\n        except KeyError:\n            pass", "with contextlib.suppress(OSError):\n            g(a)", False),
+    ("try:\n            g(a)\n        except KeyError:\n            h(a)", "with contextlib.suppress(KeyError):\n            g(a)", False),
+    ("try:\n            g(a)\n        except KeyError:\n            pass", "with contextlib.suppress(KeyError):\n            g(a); h(a)", False),
+    ("try:\n            g(a)\n        except KeyError:\n            pass\n        else:\n            h(a)", "with contextlib.suppress(KeyError):\n            g(a); h(a)", False),
+    ("try:\n            g(a)\n        except KeyError:\n            pass", "with contextlib.suppress(KeyError), b:\n            g(a)", False),
+])
+def test_suppress(old, new, same):
+    got, assumed = modernized(method(old), method(new))
+    assert got == same and (not same or len(assumed) == 2)
+
+
+def test_folders_without_a_file_in_common(tmp_path):
+    """As two releases unpacked: the folder in each has the version in its name."""
+    for version in ("1.0", "2.0"):
+        for name in ("a.py", "b/c.py", "b/__init__.py"):
+            path = tmp_path / version / f"x-{version}" / "x" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("def f():\n    return 1\n")
+    old, new = (str(tmp_path / v) for v in ("1.0", "2.0"))
+    with pytest.raises(RuntimeError, match=re.escape(f"Did you mean {old}/x-1.0 and {new}/x-2.0?")):
+        cli.folders_against(old, new, None, Trusting(), lambda r: None)
+    (tmp_path / "2.0" / "x-2.0" / "x").rename(tmp_path / "2.0" / "y")
+    for path in (tmp_path / "2.0" / "y").rglob("*.py"):
+        path.rename(path.with_name("z" + path.name))
+    with pytest.raises(RuntimeError, match="no Python file has the same path in .*2.0$"):
+        cli.folders_against(old, new, None, Trusting(), lambda r: None)
+
+
+STOPS = 1   # with the condition that no StopIteration comes out
+
+
+@pytest.mark.parametrize("old, new, assumed", [
+    ("for x in a:\n            if g(x):\n                return True\n        return False", "return any(g(x) for x in a)", STOPS),
+    ("for x in a:\n            if not g(x):\n                return False\n        return True", "return all(g(x) for x in a)", STOPS),
+    ("for x in a:\n            if x:\n                return True\n        return False", "return any(x for x in a)", 0),
+    ("for x in a:\n            for y in x:\n                if y:\n                    return True\n        return False", "return any(y for x in a for y in x)", STOPS),
+    ("for x in a:\n            if x:\n                if g(x):\n                    return True\n        return False", "return any(g(x) for x in a if x)", STOPS),
+    ("if g(a):\n            return True\n        return False", "return bool(g(a))", 0),
+    ("if a:\n            return True\n        else:\n            return False", "return bool(a)", 0),
+    ("for x in g(a):\n            yield x", "yield from g(a)", 1),
+    ("if b:\n            for x in a:\n                yield x\n        h(b)", "if b:\n            yield from a\n        h(b)", 1),
+])
+def test_loops_that_have_a_name(old, new, assumed):
+    same, given = modernized(method(old), method(new))
+    assert same and len(given) == assumed
+
+
+@pytest.mark.parametrize("old, new", [
+    ("for x in a:\n            if g(x):\n                return True\n        return False", "return all(g(x) for x in a)"),
+    ("for x in a:\n            if g(x):\n                return True\n        return False", "return any(g(y) for x in a)"),
+    ("for x in a:\n            if g(x):\n                return True\n        return False", "return any([g(x) for x in a])"),   # goes over all of them
+    ("for x in a:\n            if g(x):\n                return True\n        return None", "return any(g(x) for x in a)"),
+    ("for x in a:\n            if g(x):\n                return x\n        return False", "return any(g(x) for x in a)"),
+    ("h(x)\n        for x in a:\n            if g(x):\n                return True\n        return False", "h(x)\n        return any(g(x) for x in a)"),   # x: an error, or that of the file
+    ("for a in a:\n            if a:\n                return True\n        return False", "return any(x for x in a)"),
+    ("global x\n        for x in a:\n            if g(x):\n                return True\n        return False", "global x\n        return any(g(x) for x in a)"),
+    ("for x in a:\n            if super().g(x):\n                return True\n        return False", "return any(super().g(x) for x in a)"),   # an error in Python
+    ("if g(a):\n            return True\n        return False", "return g(a)"),
+    ("if g(a):\n            return True\n        return False", "return bool(g(a), b)"),
+    ("for x in a:\n            yield x\n        h(x)", "yield from a\n        h(x)"),
+    ("for x in a:\n            yield x\n        else:\n            h(a)", "yield from a"),
+    ("for x in a:\n            yield g(x)", "yield from a"),
+])
+def test_loops_that_are_another(old, new):
+    assert not modernized(method(old), method(new))[0]
+
+
+def test_any_of_ones_own():
+    old, new, top = "if g(a):\n            return True\n        return False", "return bool(g(a))", "def bool(x): return x\n"
+    assert modernized(method(old), method(new))[0]
+    assert not modernized(method(old, top), method(new, top))[0]
+
+
+def test_the_attack_on_against_notices_what_is_broken():
+    """docs/debt/check_against.py: it lets no mistake pass in the examples, and does if a rule of modern.py is broken."""
+    done = subprocess.run([sys.executable, os.path.join(ROOT, "docs", "debt", "check_against.py"), "--self-test"], capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+OUTSIDE = "import a\n\n\nclass C(D):\n    x = 1\n\n    @a.b\n    def f(self, y: int) -> int:\n        if y:\n            return 1\n        else:\n            return 2\n\n    def g(self): pass\n\n\nz = 'a\\x0cb'\n"
+
+
+@pytest.mark.parametrize("before, after, same", [
+    ("        else:\n            return 2", "        return 2", True),
+    ("y: int", "y: str", True),   # its own hints go with it
+    ("x = 1", "x = 2", False),
+    ("class C(D)", "class C(E)", False),
+    ("@a.b", "@a.c", False),
+    ("def g(self): pass", "def g(self, h): pass", False),
+    ("z = ", "y = ", False),
+    ("import a\n", "import a\nimport b\n", False),
+    ("import a\n", "import a   # and more\n", True),
+    ("class C(D):\n", "class C(D):\n    'text'\n", False),
+    ("self, y: int", "self, w: int", False),
+])
+def test_what_is_outside_a_function(before, after, same):
+    assert before in OUTSIDE
+    texts = OUTSIDE, OUTSIDE.replace(before, after)
+    trees = [ast.parse(t) for t in texts]
+    kept = [ast.dump(t) for t in trees]
+    assert cli.same_outside(trees, texts, [tidy.functions(t)["C.f"] for t in trees]) == same
+    assert (ast.dump(cli.outside(texts[0], ["C.f"])) == ast.dump(cli.outside(texts[1], ["C.f"]))) == same   # the plain way
+    assert [ast.dump(t) for t in trees] == kept
+
+
+def test_what_is_surely_a_tuple_is_left_out_of_an_f_string():
+    head = "def f(self, *a):"
+    assert not modernized(method("g('%s' % a)", head=head), method("g(f'{a}')", head=head))[0]
+    assert modernized(method("g('%s' % a[0])", head=head), method("g(f'{a[0]}')", head=head))[0]
+
+
+def test_what_python_tells_apart_needs_no_tlc():
+    pieces = [flow.pieces(*(flow.own(ast.parse(f"def f(a):\n    {s}\n").body[0]) for s in pair), set())[0] for pair in [("g(a); h(a)", "h(a); g(a)"), ("g(a) if a else h(a)", "g(a)")]]
+    checker = cli.Checker(None, None)   # to ask TLC would fail
+    checker.prepare([(p, "f") for p in pieces])
+    for p in pieces:
+        proved, why = checker.piece(p, "f")
+        assert not proved and "it does other things, or in another order" in why
+
+
+def test_every_number_format_gives_what_python_gives():
+    ints = [0, 1, -1, 7, -42, 255, 10 ** 12]
+    floats = [0.0, -0.0, 1.5, -2.25, 1e-9, 123456.789, 1e22, float("inf"), float("-inf"), float("nan")]
+    done = 0
+    for flags in map("".join, itertools.chain.from_iterable(itertools.permutations("+ #0-", n) for n in range(4))):
+        for width, digits, kind in itertools.product(["", "1", "6", "12"], ["", ".0", ".2"], "diuxXfFeEgG"):
+            text = f"%{flags}{width}{digits}{kind}"
+            for value in ints + (floats if kind in "fFeEgG" else []):
+                e = ast.parse(f"{text!r} % v", mode="eval").body
+                same = modern.from_percent(e)
+                if same:
+                    done += 1
+                    got = eval(compile(ast.fix_missing_locations(ast.Expression(same[0])), "", "eval"), {"v": value})
+                    assert got == text % value, (text, value)
+    assert done > 10000
+
+
+def test_a_text_that_is_added_up_is_a_question_and_no_proof(tmp_path):
+    """flynt 1.0.6 breaks web.py so: sqlquote(..) gives a query, and "x" + query is one too, but f"x{query}" is a text."""
+    (tmp_path / "a.py").write_text("def f(a):\n    return 'x' + g(a) + 'y'\n\n\ndef h(a):\n    return 'x' + '%r' % a\n")
+    (tmp_path / "b.py").write_text("def f(a):\n    return f'x{g(a)}y'\n\n\ndef h(a):\n    return f'x{a!r}'\n")
+    checker = Trusting()
+    checker.check = lambda old, new, name: {"function": name, "verdict": "not covered", "why": ""}
+    checker.check_flow = lambda old, new, name, rebound: {"function": name, "verdict": "proved", "why": "", "assumes": []}
+    one, two = cli.against(str(tmp_path / "a.py"), str(tmp_path / "b.py"), None, checker, lambda r: None)
+    assert one["verdict"] == "not proved" and one["why"].startswith("the same if these are plain texts: g(a).")
+    assert two["verdict"] == "proved" and two["assumes"] == ["a is no tuple"]
+
+
+@pytest.mark.parametrize("old, new, assumed", [
+    ("x = g(a); h(b)", "g(a); h(b)", 1),
+    ("x = 1; h(b)", "h(b)", 0),
+    ("try: g(a)\n        except E as x: h(b)", "try: g(a)\n        except E: h(b)", 0),
+])
+def test_a_variable_that_nothing_reads(old, new, assumed):
+    same, given = modernized(method(old), method(new))
+    assert same and len(given) == assumed
+
+
+@pytest.mark.parametrize("old, new", [
+    ("x = g(a); h(b)", "h(b)"),   # the call is gone
+    ("x = g(a); h(x)", "g(a); h(x)"),
+    ("x = g(a); return lambda: x", "g(a); return lambda: x"),
+    ("global x; x = g(a)", "global x; g(a)"),
+    ("x = g(a); h(locals())", "g(a); h(locals())"),
+    ("x = 1; x += g(a)", "x += g(a)"),
+    ("x = 1; del x", "del x"),
+    ("self.x = g(a)", "g(a)"),
+    ("x = y = g(a); h(y)", "y = g(b); h(y)"),
+    ("class E:\n            x = g(a)\n        h(E)", "class E:\n            g(a)\n        h(E)"),
+    ("try: g(a)\n        except E as x: h(x)", "try: g(a)\n        except E: h(x)"),
+])
+def test_a_variable_that_may_be_read(old, new):
+    assert not modernized(method(old), method(new))[0]
+
+
+@pytest.mark.parametrize("before, after, verdict, said", [
+    ("'''one'''\n", "'''two'''\n", "proved", "nothing reads the docstring of the file, which changed"),
+    ("    'three'\n", "    'four'\n", "proved", "nothing reads the docstring of class C, which changed"),
+    ("'''one'''\n", "", "proved", "of the file"),
+    ("    'three'\n", "    'four'\n    y = 1\n", "not covered", 'became """four"""; nothing became y = 1'),
+    ("import a\n", "", "not covered", "Changed: import a became nothing"),
+])
+def test_what_changed_outside_the_functions(before, after, verdict, said):
+    text = "'''one'''\nimport a\n\n\nclass C:\n    'three'\n    x = 1\n\n    def f(self):\n        return 1\n"
+    assert before in text
+    r = cli.rest_of_file([text, text.replace(before, after)], ["C.f"])
+    assert r["verdict"] == verdict and said in " ".join([r["why"], *r["assumes"]])
+    if verdict == "proved":   # such as docopt(__doc__)
+        more = [t + "print(__doc__)\n" for t in (text, text.replace(before, after))]
+        assert cli.rest_of_file(more, ["C.f"])["verdict"] == "not covered"
+    assert cli.rest_of_file([text, text.replace("return 1", "return 2")], ["C.f"]) is None
+    assert cli.rest_of_file(["x = u'a'\n", 'x = "a"\n'], []) is None
+
+
+@pytest.mark.parametrize("old, new, assumed", [
+    ("self.assertEquals(a, b)", "self.assertEqual(a, b)", 1),
+    ("while 1: g(a)", "while True: g(a)", 0),
+    ("g(set([x.y for x in a]))", "g({x.y for x in a})", 1),
+    ("g(set(x.y for x in a))", "g({x.y for x in a})", 2),
+    ("g(list(x.y for x in a))", "g([x.y for x in a])", 1),
+    ("g(sorted(list(a.values()), key=b))", "g(sorted(a.values(), key=b))", 0),
+])
+def test_what_2to3_writes(old, new, assumed):
+    same, given = modernized(method(old), method(new))
+    assert same and len(given) == assumed
+
+
+@pytest.mark.parametrize("old, new", [
+    ("self.assertEquals(a, b)", "self.assertTrue(a, b)"),   # a mistake that is made: b is only the message then
+    ("self.assertNotEquals(a, b)", "self.assertEqual(a, b)"),
+    ("while a: g(a)", "while True: g(a)"),
+    ("while 0: g(a)", "while True: g(a)"),
+    ("g(set([x.y for x in a]))", "g([x.y for x in a])"),
+    ("for x in list(a.items()): g(x)", "for x in a.items(): g(x)"),   # not if g changes a
+    ("g(len(list(a)))", "g(len(a))"),
+    ("g(list(a))", "g(a)"),
+    ("print('x', a)", "print(('x', a))"),   # 2to3 without a future import
+    ("g(type(a) is E)", "g(isinstance(a, E))"),
+])
+def test_what_2to3_gets_wrong_or_may(old, new):
+    assert not modernized(method(old), method(new))[0]

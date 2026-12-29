@@ -208,19 +208,25 @@ def functions(tree):
                         name, n = f"{prefix}{child.name}#{n}", n + 1
                     out[name] = child
                 visit(child, name + ".")
-            else:
+            elif not isinstance(child, ast.expr):   # no function is inside an expression, and most of a file is expressions
                 visit(child, prefix)
     visit(tree, "")
     return out
+
+
+def odd_layout(text):
+    return "\f" in text or "\r" in text or "\t" in re.sub(r"\S.*", "", text)
 
 
 def skipped(what, skip):
     return any(word in what for word in skip)
 
 
-@functools.lru_cache(2)
+@functools.lru_cache(3)
 def parsed(text):
-    return Source(text), functions(ast.parse(text))
+    """What is made of a file, kept for the next question about it: nobody may change the nodes."""
+    found = functions(ast.parse(text))
+    return Source(text), found
 
 
 def possible(text, name, rebound, width, skip=()):
@@ -234,17 +240,18 @@ def tidy(text, name, rebound, width, skip=()):
     did = []
     if not possible(text, name, frozenset(rebound), width, skip):
         return text, did
-    if "\f" in text or "\r" in text or "\t" in re.sub(r"\S.*", "", text):
+    if odd_layout(text):
         return text, did   # lines or columns that don't count as they look
     for _ in range(200):
-        source, node = Source(text), functions(ast.parse(text))[name]
+        source, found = parsed(text)
+        node = found[name]
         for what, first, last, new in edits(source, node, rebound, width):
             if skipped(what, skip):
                 continue
             lines = source.lines[:first - 1] + new + source.lines[last:]
             changed = "".join(lines)
             try:
-                found = functions(ast.parse(changed))
+                found = parsed(changed)[1]
             except SyntaxError:
                 continue
             if name in found and scope(found[name]) == scope(node):    # a yield that never runs still makes a generator

@@ -12,7 +12,15 @@ python -m tq debt src/                            # files or folders
 python -m tq debt orders.py                       # find old habits, rewrite, check, prove, print the diff
 python -m tq debt orders.py --write               # and change the file, for the functions that are proved
 python -m tq debt old.py --against new.py         # judge a rewrite that a person or an agent made
+python -m tq debt old/ --against new/             # the same for two folders, such as two releases
 ```
+
+`--against` sets a changed docstring or type hint aside, and then lists it under `assumes`. When it can't prove a rewrite, it says where the two versions part.
+It reads modern spellings as the old ones: `super()`, f-strings for `.format(..)` and `%`, `{..}` for `set([..])` and `dict(..)`, `OSError` for `IOError`, `open(f)` for `open(f, "r")`, `return v` for `x = v; return x`, `f()` for `x = f()` if nothing reads x, `[*a, b]` for `a + [b]`, `contextlib.suppress(E)` for `except E: pass`, `assertEqual` for `assertEquals`, `return any(..)` and `return all(..)` for the loops that they stand for, `yield from`. Where that has a condition,
+`assumes` gives it: read those lines, as the proof doesn't cover them.
+For `"x" + a` as `f"x{a}"` it gives no proof, but says which values must be plain texts: flynt broke web.py so.
+Of 2,981 functions that Ruff's safe fixes changed it proved 2,571, and one that it refused was a fix that is wrong ([more](debt/real.md#changes-that-ruff-made)).
+Between releases of ten packages it proved 34 functions that people had rearranged ([the numbers](debt/real.md#changes-that-people-made)).
 
 ## On real code
 
@@ -30,6 +38,10 @@ before and after. The changes are small. Most, 512, drop an `else` or `elif` aft
 
 That one is a matter of taste; `--skip "else after"` leaves it alone, and the same goes for the others by a word of their name. Next are 185 needless
 `pass` statements, 169 of them in one package, and 69 nested ifs. All 602 changes are of control flow: none of these packages had a function that the second kind could rewrite.
+
+On 12 older packages, from 2014 to 2021, it changed 1,087 functions, each proved, and none of the 7,235 test outcomes that we compared changed.
+In a copy of Python's own standard library it changed 806 functions, each proved, and Python's 42,206 tests came out as before; 655 of the 806 ran in them.
+In SQLAlchemy it was 969 functions, in 2¼ minutes, with the same outcome of 21,923 tests. In Django 4.2 it was 505 functions in 1½ minutes, with the same outcome of its 16,338 tests; 368 of the 505 ran in them.
 
 It also left alone what looks dead but isn't. Nine methods of `pycparser` end like this, where removing the last line would make them return
 nothing instead of an empty iterator:
@@ -104,7 +116,8 @@ The exit status is 0 if every change is proved, 1 if one differs, 3 if one is no
 
 ## What it covers
 
-**Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. Files indented with tabs are skipped.
+**Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. Files with tabs, form feeds or mixed
+line ends are skipped, and the tool names them; Windows line ends are fine, and kept. Skipped too are edits that need a line longer than `--width` (100), and the tool names those functions at the end.
 Of Python 3.13's standard library, it finds something to tidy in 807 functions.
 
 **Values:** functions at the top of a file that take and return ints, bools, strings, lists of ints and lists of strings, or `None` for "not found", with:
@@ -113,7 +126,8 @@ literal tuple, list comprehensions, `any`, `all`, `sum(1 for ..)`, `len` and `li
 
 The proof also wants at most one loop, no `break`, and no arithmetic on ints other than counting. TLC still checks the rest.
 
-**The second is little of real code.** Of the 2,856 top-level functions of Python 3.13's standard library (without its tests), the reader accepts 30,
+In the 23 packages we tried there is little for it to do: among 40,507 functions, tests included, we counted 22 loops that `any` or `all` says better and
+14 over `range(len(xs))` that only use `xs[i]`. Nearly all are in methods, on objects whose types the code doesn't say. **The second is little of real code.** Of the 2,856 top-level functions of Python 3.13's standard library (without its tests), the reader accepts 30,
 the proof could be attempted for 24, and none of those has a loop. Calls to other functions are the most common reason. Attributes, dicts,
 I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business rules over plain values should do better; we haven't measured that.
 
@@ -136,10 +150,14 @@ differ only on inputs too long for TLC. Of 162 one-step changes, plain Python te
 Rattle refused the other 10, and none was proved. Another 103 fell outside the subset, so they say nothing about the provers.
 
 [`debt/check_flow.py`](debt/check_flow.py) does the same for control flow, on the standard library ([log](debt/check_flow.log)). Its judge is an interpreter of
-its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 13,785 one-step
-changes it tells 8,986 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Rattle proves every piece
-that does pass: 5,152, of 929 forms. The whole run takes about half an hour on 4 cores. An earlier run
+its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 13,787 one-step
+changes it tells 8,983 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Rattle proves every piece
+that does pass: 5,728, of 941 forms. The whole run takes about 15 minutes on 4 cores. An earlier run
 of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
+
+[`debt/check_against.py`](debt/check_against.py) attacks `--against` as a whole, with the comparison of spellings, which no proof covers. It plants one mistake, mostly in an
+expression, in the old or the new version of functions that Ruff's fixes or a newer release changed. Of 897,678, none passes, apart from 161 that take back just what had been refused, and those that Python itself
+defines to be the same. `--self-test` breaks the comparison in 17 ways, one at a time, and the attack notices each.
 
 ## Setting it up
 

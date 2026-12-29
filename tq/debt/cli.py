@@ -13,6 +13,7 @@ Exit status: 0 every change is proved, 1 an input on which a change differs, 2 t
 not proved or not covered."""
 import argparse
 import ast
+import collections
 import concurrent.futures
 import difflib
 import hashlib
@@ -23,7 +24,7 @@ import shutil
 import subprocess
 import sys
 
-from . import flow, rattle, rules, tidy, tla
+from . import flow, modern, rattle, rules, tidy, tla
 from .model import Module, Unsupported, constants_read, read, signature
 
 RUNNER = """
@@ -133,7 +134,7 @@ class Checker:
             result = {**out, "input": call + given, "old": tla.shown(found["old"]), "new": tla.shown(found["new"])}
             if found["old"][0] == "forever":
                 return {**result, "verdict": "not covered", "why": f"the old version is {result['old']} on {call}"}
-            return {**result, "verdict": "different", "why": f"{call}{given}: before {result['old']}, after {result['new']}"}
+            return {**result, "verdict": "different", "why": "{}{}: before {}, after {}".format(call, given, *flow.apart(result["old"], result["new"], 200))}
         out["bounded"] = f"the same on all {len(found['results']):,} inputs with ints from {found['ints']} and lists of up to {found['longest']}"
         crate = "tq_debt_" + hashlib.sha256(name.encode()).hexdigest()[:8]
         try:
@@ -165,7 +166,7 @@ class Checker:
         except Unsupported as error:
             return {**out, "verdict": "not covered", "why": str(error)}
         if not pieces:
-            return {**out, "verdict": "proved", "why": "", "bounded": "not needed: the same code, as Python defines `x not in y` and `x is not y`"}
+            return {**out, "verdict": "proved", "why": "", "bounded": "not needed: the same code"}
         ways = " + ".join(str(2 ** len(p.answers)) for p in pieces)
         return {**out, "verdict": "proved", "why": "", "bounded": f"the same events in the same order, for every way its tests can turn out ({ways})"}
 
@@ -182,9 +183,12 @@ class Checker:
         return found
 
     def prepare(self, pieces, at_once=24):
-        """Decide each form that is new among [(piece, name)], several at a time, for piece() to find."""
+        """Decide each form that is new among [(piece, name)], several at a time, for piece() to find.  Where Python gives other
+        events already nothing is left to prove, so TLC is only asked if there is a folder to keep its files in."""
         forms = {}
         for piece, name in pieces:
+            if not self.evidence and piece.traces(0) != piece.traces(1):
+                continue
             before, after = piece.functions
             files, plain = rattle.crate(before, after, "tq_debt_flow")
             key = tuple(sorted(files.items()))
@@ -224,16 +228,24 @@ class Checker:
     def piece(self, piece, name):
         """(whether it is proved, why not).  Pieces of one form are proved once."""
         self.prepare([(piece, name)])
-        key = tuple(sorted(rattle.crate(*piece.functions, "tq_debt_flow")[0].items()))
         mine = [piece.traces(0), piece.traces(1)]
-        a, b, c = self.known[key]
+        if self.evidence or mine[0] == mine[1]:
+            a, b, c = self.known[tuple(sorted(rattle.crate(*piece.functions, "tq_debt_flow")[0].items()))]
+        else:
+            alike = lambda k: next((i for i, (x, y) in enumerate(zip(mine[0][k], mine[1][k])) if x != y), len(mine[0][k]))   # noqa: E731
+            a = max((k for k, v in mine[0].items() if v != mine[1][k]), key=alike)   # where they part last says most
+            b, c = mine[0][a], mine[1][a]
         if isinstance(a, bool):
             if c != mine:
                 raise RuntimeError(f"{name}: the translation to TLA+ is wrong: CPython gives other events")
             return a, b
         if mine[0][tuple(a)] != b or mine[1][tuple(a)] != c:
             raise RuntimeError(f"{name}: the translation to TLA+ is wrong: CPython gives other events")
-        return False, f"it does other things, or in another order. Before: {piece.spelled(b)}. After: {piece.spelled(c)}"
+        same = next((i for i, (x, y) in enumerate(zip(b, c)) if x != y), min(len(b), len(c)))
+        first = f" after {same} steps that are the same" if same > 1 else ""
+        same = same if same > 1 else 0
+        before, after = piece.spelled(b[same:], c[same:])
+        return False, f"it does other things, or in another order{first}. Before: {before}. After: {after}"
 
     def keep(self, name, files):
         for parts, text in files.items() if self.evidence else ():
@@ -267,14 +279,20 @@ def tidied(text, only, done, checker, say, width, skip=()):
     records = []
     module = Module(text)
     rebound = set(module.bound) | (flow.ALWAYS_BOOL if "*" in module.top else set())
+    first, edited = text, []
     for name in tidy.functions(module.tree):
         if name in done or (only and name not in only):
+            continue
+        # Nothing to do in the file as it was is nothing to do now, unless a function around this one, or in it, has been edited.
+        if not any((name + ".").startswith(e + ".") or (e + ".").startswith(name + ".") for e in edited) \
+                and not tidy.possible(first, name, frozenset(rebound), width, tuple(skip)):
             continue
         changed, did = tidy.tidy(text, name, rebound, width, skip)
         if not did:
             continue
-        old, new = tidy.functions(ast.parse(text)), tidy.functions(ast.parse(changed))
-        if list(old) != list(new) or outside(text, [name]) != outside(changed, [name]):
+        trees = ast.parse(text), ast.parse(changed)
+        old, new = map(tidy.functions, trees)
+        if list(old) != list(new) or not same_outside(trees, (text, changed), (old[name], new[name])):
             record = {"function": name, "verdict": "not covered", "why": "the edit reached beyond the function"}
         else:
             record = checker.check_flow(old[name], new[name], name, rebound)
@@ -282,6 +300,7 @@ def tidied(text, only, done, checker, say, width, skip=()):
         say(records[-1])
         if record["verdict"] == "proved":
             text = changed
+            edited.append(name)
     return text, records
 
 
@@ -300,13 +319,77 @@ def foreseen(text, only, width, skip=()):
     return out
 
 
+def too_long(text, only, width, skip=()):
+    """The functions with an edit that is left out only because its line would be longer than `width`."""
+    module = Module(text)
+    rebound = frozenset(module.bound) | (flow.ALWAYS_BOOL if "*" in module.top else frozenset())
+    source, out = tidy.Source(text), []
+    for name, node in tidy.functions(module.tree).items():
+        if not only or name in only:
+            short, any_length = ([e[:3] for e in tidy.edits(source, node, rebound, w) if not tidy.skipped(e[0], skip)] for w in (width, 10 ** 6))
+            if len(any_length) > len(short):
+                out.append(name)
+    return out
+
+
+def unix(text):
+    """(the text with "\\n" for line ends, what they were).  Python reads "\\r\\n" as "\\n", in strings too.  A mixture stays as it is."""
+    if "\r\n" in text and "\r" not in text.replace("\r\n", "") and "\n" not in text.replace("\r\n", ""):
+        return text.replace("\r\n", "\n"), "\r\n"
+    return text, "\n"
+
+
 def outside(text, names):
     """The file without the bodies of some functions."""
     tree = ast.parse(text)
     for name, node in tidy.functions(tree).items():
         if name in names:
-            node.body = []
-    return ast.dump(tree)
+            for other in ast.walk(node):   # its hints too, as they go with it; what a call of it runs is in its body
+                if isinstance(other, ast.arg):
+                    other.annotation = None
+            node.body, node.returns = [], None
+    return tree
+
+
+def same_outside(trees, texts, functions):
+    """Are two files the same outside a function that both have?  A statement that is spelled the same is the same: only the others are compared."""
+    lines = [t.split("\n") for t in texts]   # as Python counts them; splitlines() also stops at other characters
+
+    def spelled(side, s):
+        top = min([s.lineno, *(d.lineno for d in getattr(s, "decorator_list", []))])
+        return s.col_offset, s.end_col_offset, lines[side][top - 1:s.end_lineno]
+
+    def same(one, two):
+        if len(one) != len(two):
+            return False
+        for x, y in zip(one, two):
+            if type(x) is not type(y):
+                return False
+            if spelled(0, x) == spelled(1, y):
+                continue
+            if isinstance(x, ast.ClassDef):
+                bodies = x.body, y.body
+                x.body, y.body = [], []
+                head = ast.dump(x) == ast.dump(y)
+                x.body, y.body = bodies
+                if not head or not same(*bodies):
+                    return False
+            elif ast.dump(x) != ast.dump(y):
+                return False
+        return True
+
+    kept = [(f.body, f.returns, [(a, a.annotation) for a in ast.walk(f) if isinstance(a, ast.arg)]) for f in functions]
+    for f, (_, _, hints) in zip(functions, kept):
+        f.body, f.returns = [], None
+        for a, _ in hints:
+            a.annotation = None
+    try:
+        return same(trees[0].body, trees[1].body)
+    finally:
+        for f, (body, returns, hints) in zip(functions, kept):
+            f.body, f.returns = body, returns
+            for a, hint in hints:
+                a.annotation = hint
 
 
 def python_files(paths):
@@ -374,39 +457,167 @@ def clean(path, text, only, checker, say, width=100, skip=()):
     return now, records
 
 
-def against(old_path, new_path, only, checker, say):
-    """A record for each function that differs between two files, and one if anything else does."""
+def changed(old, new, only=()):
+    """(name, what the comparison assumes, the two versions to compare) for each function that both modules have and that changed:
+    without a docstring or type hints that changed, and what both spell differently in one spelling."""
+    taken = {n for m in (old, new) for n in [*m.bound, *m.top, *(x.arg for x in ast.walk(m.tree) if isinstance(x, ast.arg))]}
+    a, b = tidy.functions(old.tree), tidy.functions(new.tree)
+    for name in only or [n for n in a if n in b]:
+        if name in a and name in b and (only or ast.dump(flow.own(a[name])) != ast.dump(flow.own(b[name]))):
+            aside = [what for what, x, y in zip(("docstring", "type hints"), flow.notes(a[name]), flow.notes(b[name])) if x != y]
+            versions = [flow.own(flow.without_notes(f) if aside else f) for f in (a[name], b[name])]
+            versions, assumed = modern.alike(*versions, taken, [modern.method_of(m.tree, f) for m, f in ((old, a[name]), (new, b[name]))])
+            yield name, [f"nothing reads its {' or '.join(aside)}, which changed"] * bool(aside) + assumed, versions
+
+
+def rebound_in(old, new):
+    return set(old.bound) | set(new.bound) | (flow.ALWAYS_BOOL if "*" in old.top | new.top else set())
+
+
+def both_read(old_path, new_path):
     texts = []
     for path in (old_path, new_path):
         with open(path, encoding="utf-8", newline="") as handle:
             texts.append(handle.read())
-    old, new = map(Module, texts)
+    return texts, [Module(t) for t in texts]
+
+
+def foreseen_against(old_path, new_path, only):
+    """[(piece, function)] that against() will ask about."""
+    out, (old, new) = [], both_read(old_path, new_path)[1]
+    for name, _, versions in changed(old, new, only):
+        try:
+            for piece in flow.pieces(*map(flow.own, versions), rebound_in(old, new)):
+                out.append((piece, name))
+                if piece.traces(0) != piece.traces(1):
+                    break   # the ones after it are not asked about
+        except Unsupported:
+            pass
+    return out
+
+
+def changes(old, new, most=3):
+    """Where to look, for a reason that doesn't say it: the first lines that differ, as Python would write them."""
+    one, two = ([line.strip() for line in ast.unparse(f).splitlines()] for f in (old, new))
+    one, two = ([line for line in lines if line not in ("else:", "pass", "return", "return None")] for lines in (one, two))
+    out = []
+    for kind, a, b, c, d in difflib.SequenceMatcher(None, one, two, False).get_opcodes():
+        for i in range(max(b - a, d - c) if kind != "equal" else 0):
+            out.append(" became ".join(flow.apart(*(t[at] if at < end else "nothing" for t, at, end in ((one, a + i, b), (two, c + i, d))), 100)))
+    more = f"; and {len(out) - most} more" if len(out) > most else ""
+    return f". Changed: {'; '.join(out[:most])}{more}" if out else ""
+
+
+def rest_of_file(texts, both):
+    """A record for what is outside the functions that both files have, or None if that is the same."""
+    trees = [outside(t, both) for t in texts]
+    for n in (n for t in trees for n in ast.walk(t) if isinstance(n, ast.Constant)):
+        n.kind = None   # u"x" is "x"
+    if ast.dump(trees[0]) == ast.dump(trees[1]):
+        return None
+    record = {"function": "(the rest of the file)", "assumes": []}
+    why = "something outside the functions that both files have changed" + changes(*trees)
+    notes = [{}, {}]
+    for tree, found in zip(trees, notes):
+        homes = [("the file", tree)]
+        for name, home in homes:   # it grows
+            homes += [(f"class {c.name}", c) for c in home.body if isinstance(c, ast.ClassDef)]
+            if ast.get_docstring(home, False) is not None:
+                found.setdefault(name, []).append(ast.dump(home.body.pop(0)))
+    if ast.dump(trees[0]) != ast.dump(trees[1]):
+        return {**record, "verdict": "not covered", "why": why}
+    said = " and ".join(n for n in dict.fromkeys([*notes[0], *notes[1]]) if notes[0].get(n) != notes[1].get(n))
+    if any("__doc__" in t for t in texts):
+        return {**record, "verdict": "not covered", "why": f"the docstring of {said} changed, and something in the file reads a docstring"}
+    return {**record, "verdict": "proved", "why": "", "bounded": "not needed: the same code", "assumes": [f"nothing reads the docstring of {said}, which changed"]}
+
+
+def against(old_path, new_path, only, checker, say):
+    """A record for each function that differs between two files, and one if anything else does."""
+    texts, (old, new) = both_read(old_path, new_path)
     a, b = tidy.functions(old.tree), tidy.functions(new.tree)
-    both, records = [n for n in a if n in b], []
-    rebound = set(old.bound) | set(new.bound) | (flow.ALWAYS_BOOL if "*" in old.top | new.top else set())
-    for name in only or both:
+    records = []
+    for name in only or ():
         if name not in a or name not in b:
             raise RuntimeError(f"no function {name} in both files")
-        if not only and ast.dump(flow.own(a[name])) == ast.dump(flow.own(b[name])):
-            continue
+    for name, assumed, versions in changed(old, new, only):
         record = checker.check(old, new, name) if name in old.functions and name in new.functions else {"verdict": "not covered", "why": ""}
         if record["verdict"] in ("not covered", "not proved"):
-            second = checker.check_flow(a[name], b[name], name, rebound)
+            second = checker.check_flow(*versions, name, rebound_in(old, new))
+            if second["verdict"] == "proved":
+                second["assumes"] += assumed
+                doubted = [a[:-len(modern.DOUBTED)] for a in assumed if a.endswith(modern.DOUBTED)]
+                if doubted:
+                    second.update(verdict="not proved", why=f"the same if these are plain texts: {', '.join(doubted)}.  With others, such as Markup, + does something of its own")
+            if second["verdict"] == "not covered":
+                second["why"] += changes(*versions)
             if second["verdict"] == "proved" or record["verdict"] == "not covered":
                 record = second
         records.append(record)
         say(record)
-    if not only and outside(texts[0], both) != outside(texts[1], both):
-        records.append({"function": "(the rest of the file)", "verdict": "not covered", "why": "something outside the functions that both files have changed"})
-        say(records[-1])
+    if not only:
+        record = rest_of_file(texts, [n for n in a if n in b])
+        if record:
+            records.append(record)
+            say(record)
     return records
+
+
+def lined_up(a, b):
+    """The folders in two folders that hold the same files, as for x-1.0/x and x-2.0/x, or None: what most files point at."""
+    named, votes = collections.defaultdict(list), collections.Counter()
+    for path in b:
+        named[os.path.basename(path)].append(path.split(os.sep))
+    for path in a:
+        one = path.split(os.sep)
+        for two in named[os.path.basename(path)]:
+            same = next((i for i, (x, y) in enumerate(zip(reversed(one), reversed(two))) if x != y), min(len(one), len(two)))
+            votes[os.sep.join(one[:-same]), os.sep.join(two[:-same])] += same
+    return max(votes, key=votes.get) if votes else None
+
+
+def folders_against(old, new, only, checker, say):
+    """(a record for each function that differs between two folders, how many files could not be read)"""
+    a, b = ({os.path.relpath(p, top): p for p in python_files([top])} for top in (old, new))
+    if not a or not b:
+        raise RuntimeError(f"no Python files in {old if not a else new}")
+    if not set(a) & set(b):
+        found = lined_up(a, b)
+        raise RuntimeError(f"no Python file has the same path in {old} and in {new}" + (
+            f". Did you mean {os.path.join(old, found[0])} and {os.path.join(new, found[1])}?" if found else ""))
+    records, ahead, ready, failed = [], [], [], 0
+    for path in sorted(set(a) | set(b)):
+        if path not in a or path not in b:
+            if not only:
+                records.append({"file": path, "function": "(the file)", "verdict": "not covered", "why": f"only in the {'old' if path in a else 'new'} folder"})
+            continue
+        with open(a[path], "rb") as one, open(b[path], "rb") as two:
+            if one.read() == two.read():
+                continue
+        try:
+            names = [n for n in only or () if all(n in tidy.functions(m.tree) for m in both_read(a[path], b[path])[1])]
+            if names or not only:
+                ahead += foreseen_against(a[path], b[path], names)
+                ready.append((path, names))
+        except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError) as error:
+            print(f"{path}: not read: {error}", file=sys.stderr)
+            failed += 1
+    if only and not ready:
+        raise RuntimeError(f"no function {' or '.join(only)} in two files that differ")
+    checker.prepare(ahead)
+    for r in records:
+        print(f"-- {r['file']}: {r['why']}")
+    for path, names in ready:
+        print(f"-- {path}", flush=True)
+        records += [{"file": path, **r} for r in against(a[path], b[path], names, checker, say)]
+    return records, failed
 
 
 def main(argv=None):
     env = os.environ.get
     parser = argparse.ArgumentParser(prog="tq debt", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", nargs="+", help="Python files, or folders of them")
-    parser.add_argument("--against", metavar="NEW.py", help="check this version of the file, instead of a rewrite of tq's own")
+    parser.add_argument("--against", metavar="NEW", help="check this version of the file or the folder, instead of a rewrite of tq's own")
     parser.add_argument("--function", action="append", help="only this function (may be repeated)")
     parser.add_argument("--write", action="store_true", help="change the file, for the functions that are proved")
     parser.add_argument("--width", type=int, default=100, help="the longest line to write (100)")
@@ -422,9 +633,11 @@ def main(argv=None):
     parser.add_argument("--root", default=env("TQ_BAZEL_ROOT"), metavar="DIR", help="Bazel's output root ($TQ_BAZEL_ROOT)")
     args = parser.parse_args(argv)
     if args.against and len(args.file) != 1:
-        parser.error("--against goes with one file")
+        parser.error("--against goes with one file or folder")
+    if args.against and os.path.isdir(args.file[0]) != os.path.isdir(args.against):
+        parser.error("--against goes with two files or with two folders")
     if args.against and args.write:
-        parser.error("--write goes with tq's own rewrites; NEW.py is already written")
+        parser.error("--write goes with tq's own rewrites; NEW is already written")
     missing = [what for what, ok in (("Java", shutil.which("java")), ("rustc", shutil.which("rustc")),
                                      ("tla2tools.jar (--tla)", args.tla and os.path.exists(args.tla))) if not ok]
     if missing:
@@ -440,25 +653,28 @@ def main(argv=None):
 
     many = len(args.file) > 1 or os.path.isdir(args.file[0])
     quiet = lambda r: None if many and r["verdict"] in ("clean", "not covered") and not r.get("debt") else say(r)   # noqa: E731
-    records, failed = [], 0
+    records, failed, long, odd = [], 0, [], []
     try:
         prover = rattle.Prover(args.rattle, args.bazel, args.workspace, args.root) if args.rattle else None
         checker = Checker(args.tla, prover, args.evidence)
-        if args.against:
+        if args.against and many:
+            records, failed = folders_against(args.file[0], args.against, args.function, checker, say)
+        elif args.against:
             records = against(args.file[0], args.against, args.function, checker, say)
-        if many:   # the proofs that all files need, together
+        else:   # the proofs that are needed, together
             ahead = []
             for path in python_files(args.file):
                 try:
                     with open(path, encoding="utf-8", newline="") as handle:
-                        ahead += foreseen(handle.read(), args.function, args.width, args.skip or ())
+                        ahead += foreseen(unix(handle.read())[0], args.function, args.width, args.skip or ())
                 except (SyntaxError, UnicodeDecodeError, ValueError):
                     pass   # said below
             checker.prepare(ahead)
         for path in () if args.against else python_files(args.file):
             with open(path, encoding="utf-8", newline="") as handle:
                 try:
-                    text = handle.read()
+                    raw = handle.read()
+                    text, end = unix(raw)
                     Module(text)
                 except (SyntaxError, UnicodeDecodeError, ValueError) as error:
                     print(f"{path}: not read: {error}", file=sys.stderr)
@@ -468,15 +684,17 @@ def main(argv=None):
                 print(f"-- {path}", flush=True)
             now, found = clean(path, text, args.function, checker, quiet, args.width, args.skip or ())
             records += [{"file": path, **r} for r in found]
+            odd += [path] if tidy.odd_layout(text) else []
+            long += [f"{path}: {name}" if many else name for name in too_long(now, args.function, args.width, args.skip or ())]
             if now != text:
                 if not (many and args.write):
                     print("\n" + "".join(difflib.unified_diff(text.splitlines(True), now.splitlines(True), path, path)), end="")
                 if args.write:
                     with open(path, encoding="utf-8", newline="") as handle:
-                        if handle.read() != text:
+                        if handle.read() != raw:
                             raise RuntimeError(f"{path} changed in the meantime; nothing is written")
                     with open(path, "w", encoding="utf-8", newline="") as handle:
-                        handle.write(now)
+                        handle.write(now.replace("\n", end))
                     print(f"\nwritten to {path}")
     except (RuntimeError, OSError, SyntaxError, UnicodeDecodeError, ValueError, subprocess.SubprocessError) as error:
         print(f"tq debt: {error}", file=sys.stderr)
@@ -488,4 +706,8 @@ def main(argv=None):
     verdicts = {r["verdict"] for r in records}
     counts = ", ".join(f"{sum(r['verdict'] == v for r in records)} {v}" for v in ("proved", "different", "not proved", "not covered", "clean") if v in verdicts)
     print(f"\n{counts or 'no function changed'}")
+    if odd:
+        print("control flow left alone, as the file has tabs, form feeds or mixed line ends: " + ", ".join(odd))
+    if long:
+        print(f"left alone, as a line would be longer than {args.width} (see --width): " + ", ".join(long))
     return 1 if "different" in verdicts else 2 if failed else 3 if verdicts & {"not proved", "not covered"} else 0
