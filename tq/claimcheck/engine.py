@@ -301,6 +301,13 @@ def mark_sorted(params, names):
 GARBAGE_CLASS = "while garbage was collected"   # in the class of a difference in what a run printed then (see child.garbage_grade)
 
 
+def refused_by_the_system(outcome):
+    """Whether an outcome (a summary, see runtime.Outcome.summary) is the operating system refusing the call its
+    permission (EACCES or EPERM, which Python raises as PermissionError), not the sandbox's audit hook refusing it."""
+    return (isinstance(outcome, dict) and outcome.get("kind") == "raise" and outcome.get("error") == "builtins.PermissionError"
+            and str(outcome.get("message", "")).startswith("[Errno"))
+
+
 def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=(), call_seconds=1.0, removed=(),
           set_sources=None, guessed=None, guessed_unknown=False):
     """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat.  set_sources:
@@ -374,6 +381,9 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     if counterexample.get("hang"):   # set by the checker from the outcomes (see child.ran_past_limit), whatever the class says
         caveats.append(f"the new version ran past the time limit ({call_seconds:g} second{'' if call_seconds == 1 else 's'} "
                        "per call in the search, 10 in the confirmation runs): it hangs, or is far slower, on this input")
+    if any(refused_by_the_system(counterexample.get(side)) for side in ("old", "new")):
+        caveats.append("a version was refused by the operating system (PermissionError): the check ran the code as an "
+                       "unprivileged user, and with other privileges (as root, say) the difference may not show")
     if counterexample.get("fixture_elsewhere") is False:
         caveats.append("it depends on where the checker's sample folder is or its permissions: with a copy of the folder at "
                        "another place, with the permissions a repro script gives its own copy (the input's paths moved "

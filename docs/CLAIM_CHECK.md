@@ -315,7 +315,10 @@ flowchart LR
    home folder, which the fixture's path under it shares; failing those, the folder that holds the fixture;
    it cannot be the temporary folder a script would use, which the sandbox may not see). If the difference does not come back (it hangs on the folder's
    path, its length or its text, or on its permissions), it is reported at tier B with the caveat "it
-   depends on where the checker's sample folder is or its permissions". The report says once that paths
+   depends on where the checker's sample folder is or its permissions". A counterexample in which a
+   version was refused by the operating system (a `PermissionError` from EACCES or EPERM, not the
+   sandbox's own refusal) is tier B with the caveat that the check ran the code as an unprivileged user,
+   and a repro script run as root says so too: with other privileges the difference may not show. The report says once that paths
    under the folder name the checker's own sample files, not the project's. Where packages were installed on a guess (see
    [Limits](#limits)), whoever installed them (the GitHub Action, the study's runner, the command line's
    `--guessed`) gives the checker the projects and their folder, and the checker reads, once per check and

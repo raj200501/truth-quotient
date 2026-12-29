@@ -3072,6 +3072,26 @@ def test_the_runs_and_the_repro_script_see_the_same_temporary_and_configuration_
     assert run.returncode == 1 and "note: TMPDIR, XDG_CACHE_HOME removed from the environment" in run.stdout, run.stdout
 
 
+@pytest.mark.skipif(os.geteuid() != 0 or not os.path.isdir("/root") or os.stat("/root").st_mode & 0o007,
+                    reason="needs root, and a /root other users cannot list")
+def test_a_difference_from_the_systems_permission_refusal_is_tier_b(tmp_path):
+    # The sandbox runs the code as an unprivileged user, so a version the operating system refuses (EACCES, EPERM)
+    # may not be refused for a reviewer with other privileges: the difference gets a caveat, and the repro script
+    # run as root says that the check ran the code unprivileged.
+    old = "import os\n\ndef count(x: int) -> int:\n    return x\n"
+    new = "import os\n\ndef count(x: int) -> int:\n    return x + len(os.listdir('/root')) * 0\n"
+    result = check(old, new, "count")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("refused by the operating system" in c for c in result["caveats"]), result["caveats"]
+    script = tmp_path / "repro.py"
+    script.write_text(result["repro"]["script"])
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0 and "note: running as root" in run.stdout, run.stdout
+    # The sandbox's own refusals are not the operating system's.
+    assert not engine.refused_by_the_system({"kind": "raise", "error": "builtins.PermissionError",
+                                             "message": "blocked by the checker's sandbox: writing files"})
+
+
 def test_a_repro_script_removes_the_login_names_the_sandbox_never_sets(tmp_path):
     # The sandbox sets no USER or LOGNAME, so getpass.getuser() reads the password database there.  A script run in
     # an ordinary shell, where USER is set, removes them too, so the difference the check found shows there as well.

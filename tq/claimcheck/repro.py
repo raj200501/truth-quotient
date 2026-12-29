@@ -126,6 +126,9 @@ def main():
     removed = {{name: os.environ.pop(name) for name in UNSET if name in os.environ}}
     if removed:
         print("note: " + ", ".join(removed) + " removed from the environment, as the check ran without them")
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        print("note: running as root; the check ran the code as an unprivileged user, so a difference that hangs on "
+              "permissions or on who owns a file may not show here")
     for entry in os.environ.get("CLAIMCHECK_PATH", "").split(os.pathsep):   # where those packages are, if not on the path
         if entry and entry not in sys.path:
             sys.path.append(entry)
