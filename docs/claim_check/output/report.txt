@@ -3,9 +3,10 @@ Claim Check - refactor: modernize helpers (no behavior change)
 6 changed function(s); 5 with a counterexample
 
 DIFFERS   shop/batching.py::chunk  (value; evidence tier A)
-  call:  chunk([-1], 1)
-  old:   returns [[-1]]
-  new:   returns [(-1,)]
+  call:  chunk([1], 1)  (the most ordinary input found that shows this difference)
+  smallest input found: chunk([-1], 1)
+  old:   returns [[1]]
+  new:   returns [(1,)]
   repro: docs/claim_check/output/repro/shop_batching__chunk.py  (reproduced in a fresh process: True)
 
 DIFFERS   shop/client.py::default_headers  (second call: value (the first result was changed with result[<probe>] = <probe>); evidence tier A)
@@ -32,9 +33,10 @@ DIFFERS   shop/text.py::slugify  (value; evidence tier A)
   repro: docs/claim_check/output/repro/shop_text__slugify.py  (reproduced in a fresh process: True)
 
 DIFFERS   shop/timeutil.py::to_utc_iso  (value; evidence tier A)
-  call:  to_utc_iso(0.0)
-  old:   returns '1970-01-01T00:00:00'
-  new:   returns '1969-12-31T20:30:00'
+  call:  to_utc_iso(1.5)  (the most ordinary input found that shows this difference)
+  smallest input found: to_utc_iso(0.0)
+  old:   returns '1970-01-01T00:00:01.500000'
+  new:   returns '1969-12-31T20:30:01.500000'
   repro: docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py  (reproduced in a fresh process: True)
 
-Tier A needs the old version to have accepted the input (returned, not raised), every argument to be of a kind the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), and no other caveat; every other difference is tier B, with the caveats that say why.
+Tier A needs the old version to have accepted the input (returned, not raised) or to have rejected it with a raise statement of the changed function's own, every argument to be of a kind the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), and no other caveat; every other difference is tier B, with the caveats that say why.

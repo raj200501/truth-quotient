@@ -54,7 +54,7 @@
     }
    },
    "counterexample": {
-    "call": "chunk([-1], 1)",
+    "call": "chunk([1], 1)",
     "class": "value",
     "difference": "strong",
     "hang": false,
@@ -62,11 +62,11 @@
     "new_instance": false,
     "old": {
      "kind": "return",
-     "value": "[[-1]]"
+     "value": "[[1]]"
     },
     "new": {
      "kind": "return",
-     "value": "[(-1,)]"
+     "value": "[(1,)]"
     },
     "stable": true,
     "phase": "ordinary inputs",
@@ -81,15 +81,111 @@
     "refused_while_loading": [],
     "input_notes": [],
     "input_kinds": [],
+    "old_raised_here": false,
     "input": {
      "args": [
-      "[-1]",
+      "[1]",
       "1"
      ],
      "kwargs": {},
      "self": null
     },
-    "provenance": "declared"
+    "provenance": "declared",
+    "minimal_input": {
+     "call": "chunk([-1], 1)",
+     "input": {
+      "args": [
+       "[-1]",
+       "1"
+      ],
+      "kwargs": {},
+      "self": null
+     },
+     "old": {
+      "kind": "return",
+      "value": "[[-1]]"
+     },
+     "new": {
+      "kind": "return",
+      "value": "[(-1,)]"
+     },
+     "repro": {
+      "sha256": "b0ecbc33dd6ae54b2f7d24b3ceeea31d299ee4b4b7666b27c751c4415247ee5f",
+      "runs": [
+       {
+        "ran": true,
+        "tier": "strong",
+        "class": "value",
+        "reason": null,
+        "old": {
+         "kind": "return",
+         "value": "[[-1]]"
+        },
+        "new": {
+         "kind": "return",
+         "value": "[(-1,)]"
+        },
+        "layers": {
+         "user": "nobody",
+         "network_namespace": true,
+         "ipc_namespace": true,
+         "pid_namespace": true,
+         "memory_cgroup": "cgroup v1",
+         "private_tmp": true,
+         "landlock_abi": 7,
+         "seccomp": true
+        }
+       },
+       {
+        "ran": true,
+        "tier": "strong",
+        "class": "value",
+        "reason": null,
+        "old": {
+         "kind": "return",
+         "value": "[[-1]]"
+        },
+        "new": {
+         "kind": "return",
+         "value": "[(-1,)]"
+        },
+        "layers": {
+         "user": "nobody",
+         "network_namespace": true,
+         "ipc_namespace": true,
+         "pid_namespace": true,
+         "memory_cgroup": "cgroup v1",
+         "private_tmp": true,
+         "landlock_abi": 7,
+         "seccomp": true
+        }
+       }
+      ],
+      "reproduced": true
+     }
+    }
+   },
+   "ordinary_input": {
+    "tried": 1,
+    "kept": 1,
+    "outcome": "shown",
+    "score": {
+     "smallest": [
+      0,
+      0,
+      1,
+      0,
+      0
+     ],
+     "found": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "seconds": 0.032
    },
    "status": "counterexample",
    "packages": {
@@ -125,7 +221,7 @@
     }
    },
    "monitored": true,
-   "seconds": 0.922,
+   "seconds": 1.891,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -158,7 +254,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "4b7a18a0b57f547c929a089e771da9666356259e1768b8f8480ec3f8ff46a788",
+    "sha256": "2c3de24d414210ec2ebca3ebbf1a8b325ae99fbce460943cc2f4be2c0bb1bd8f",
     "runs": [
      {
       "ran": true,
@@ -167,11 +263,11 @@
       "reason": null,
       "old": {
        "kind": "return",
-       "value": "[[-1]]"
+       "value": "[[1]]"
       },
       "new": {
        "kind": "return",
-       "value": "[(-1,)]"
+       "value": "[(1,)]"
       },
       "layers": {
        "user": "nobody",
@@ -191,11 +287,11 @@
       "reason": null,
       "old": {
        "kind": "return",
-       "value": "[[-1]]"
+       "value": "[[1]]"
       },
       "new": {
        "kind": "return",
-       "value": "[(-1,)]"
+       "value": "[(1,)]"
       },
       "layers": {
        "user": "nobody",
@@ -256,12 +352,18 @@
     "refused_while_loading": [],
     "input_notes": [],
     "input_kinds": [],
+    "old_raised_here": false,
     "input": {
      "args": [],
      "kwargs": {},
      "self": null
     },
     "provenance": "declared"
+   },
+   "ordinary_input": {
+    "tried": 0,
+    "kept": 0,
+    "outcome": "not tried: the call has no arguments"
    },
    "status": "counterexample",
    "packages": {
@@ -291,7 +393,7 @@
     }
    },
    "monitored": true,
-   "seconds": 0.72,
+   "seconds": 1.308,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -320,7 +422,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "ec2eaeadd4b6ebe2a7c09b03304dded0f59c4e24c079871d368f37da9c0ff83a",
+    "sha256": "03bf1e7dc3b44abb177322e3f5519eed9dfe83e620d95951982025dc8718faa8",
     "runs": [
      {
       "ran": true,
@@ -424,7 +526,7 @@
     }
    },
    "monitored": true,
-   "seconds": 3.456,
+   "seconds": 5.541,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -504,6 +606,7 @@
      "nan or infinite float"
     ],
     "input_kinds": [],
+    "old_raised_here": false,
     "input": {
      "args": [
       "[float('inf'), float('-inf')]"
@@ -512,6 +615,12 @@
      "self": null
     },
     "provenance": "declared"
+   },
+   "ordinary_input": {
+    "tried": 0,
+    "kept": 0,
+    "outcome": "no more ordinary input of the same kinds to try",
+    "seconds": 0.0
    },
    "status": "counterexample",
    "packages": {
@@ -590,7 +699,7 @@
     }
    },
    "monitored": true,
-   "seconds": 1.403,
+   "seconds": 2.489,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -623,7 +732,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "2529f988c0ad76344be0b7d91cc337960a466c559d6c0caf5c57bc75b10161fe",
+    "sha256": "4f435436ef8c4431dc8592415427ebbd5b83c0d652fb6b39c91e3f64feae3282",
     "runs": [
      {
       "ran": true,
@@ -725,6 +834,7 @@
     "refused_while_loading": [],
     "input_notes": [],
     "input_kinds": [],
+    "old_raised_here": false,
     "input": {
      "args": [
       "'\u00df'"
@@ -733,6 +843,12 @@
      "self": null
     },
     "provenance": "declared"
+   },
+   "ordinary_input": {
+    "tried": 7,
+    "kept": 0,
+    "outcome": "no other input tried showed the same difference",
+    "seconds": 0.008
    },
    "status": "counterexample",
    "packages": {
@@ -767,7 +883,7 @@
     }
    },
    "monitored": true,
-   "seconds": 0.572,
+   "seconds": 1.453,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -800,7 +916,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "e0ea9c791acb181e8fbb37d87e160a22f2f6028f306550cdc6f29ec5ef46c0e5",
+    "sha256": "14aa7c3fce9340b52bbb89a2e4d1305381d749381de7267c8302732c14af302a",
     "runs": [
      {
       "ran": true,
@@ -871,7 +987,7 @@
     }
    },
    "counterexample": {
-    "call": "to_utc_iso(0.0)",
+    "call": "to_utc_iso(1.5)",
     "class": "value",
     "difference": "strong",
     "hang": false,
@@ -879,11 +995,11 @@
     "new_instance": false,
     "old": {
      "kind": "return",
-     "value": "'1970-01-01T00:00:00'"
+     "value": "'1970-01-01T00:00:01.500000'"
     },
     "new": {
      "kind": "return",
-     "value": "'1969-12-31T20:30:00'"
+     "value": "'1969-12-31T20:30:01.500000'"
     },
     "stable": true,
     "phase": "boundary sweep",
@@ -898,14 +1014,109 @@
     "refused_while_loading": [],
     "input_notes": [],
     "input_kinds": [],
+    "old_raised_here": false,
     "input": {
      "args": [
-      "0.0"
+      "1.5"
      ],
      "kwargs": {},
      "self": null
     },
-    "provenance": "declared"
+    "provenance": "declared",
+    "minimal_input": {
+     "call": "to_utc_iso(0.0)",
+     "input": {
+      "args": [
+       "0.0"
+      ],
+      "kwargs": {},
+      "self": null
+     },
+     "old": {
+      "kind": "return",
+      "value": "'1970-01-01T00:00:00'"
+     },
+     "new": {
+      "kind": "return",
+      "value": "'1969-12-31T20:30:00'"
+     },
+     "repro": {
+      "sha256": "9038999bb83cfc70e0f70f859a0ab725314385029d442ac5b2bd8dec81221695",
+      "runs": [
+       {
+        "ran": true,
+        "tier": "strong",
+        "class": "value",
+        "reason": null,
+        "old": {
+         "kind": "return",
+         "value": "'1970-01-01T00:00:00'"
+        },
+        "new": {
+         "kind": "return",
+         "value": "'1969-12-31T20:30:00'"
+        },
+        "layers": {
+         "user": "nobody",
+         "network_namespace": true,
+         "ipc_namespace": true,
+         "pid_namespace": true,
+         "memory_cgroup": "cgroup v1",
+         "private_tmp": true,
+         "landlock_abi": 7,
+         "seccomp": true
+        }
+       },
+       {
+        "ran": true,
+        "tier": "strong",
+        "class": "value",
+        "reason": null,
+        "old": {
+         "kind": "return",
+         "value": "'1970-01-01T00:00:00'"
+        },
+        "new": {
+         "kind": "return",
+         "value": "'1969-12-31T20:30:00'"
+        },
+        "layers": {
+         "user": "nobody",
+         "network_namespace": true,
+         "ipc_namespace": true,
+         "pid_namespace": true,
+         "memory_cgroup": "cgroup v1",
+         "private_tmp": true,
+         "landlock_abi": 7,
+         "seccomp": true
+        }
+       }
+      ],
+      "reproduced": true
+     }
+    }
+   },
+   "ordinary_input": {
+    "tried": 1,
+    "kept": 1,
+    "outcome": "shown",
+    "score": {
+     "smallest": [
+      0,
+      0,
+      1,
+      0,
+      0
+     ],
+     "found": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "seconds": 0.016
    },
    "status": "counterexample",
    "packages": {
@@ -940,7 +1151,7 @@
     }
    },
    "monitored": true,
-   "seconds": 0.689,
+   "seconds": 1.779,
    "layers": {
     "user": "nobody",
     "network_namespace": true,
@@ -973,7 +1184,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "7feb2e36a7f943c99cc2e62bd7e05035893e287a466897af86622eae243d9225",
+    "sha256": "18e4e1f57b3714344cc246b93f28c27dddeede5b3db90a3b534e4de7e1f4d1b3",
     "runs": [
      {
       "ran": true,
@@ -982,11 +1193,11 @@
       "reason": null,
       "old": {
        "kind": "return",
-       "value": "'1970-01-01T00:00:00'"
+       "value": "'1970-01-01T00:00:01.500000'"
       },
       "new": {
        "kind": "return",
-       "value": "'1969-12-31T20:30:00'"
+       "value": "'1969-12-31T20:30:01.500000'"
       },
       "layers": {
        "user": "nobody",
@@ -1006,11 +1217,11 @@
       "reason": null,
       "old": {
        "kind": "return",
-       "value": "'1970-01-01T00:00:00'"
+       "value": "'1970-01-01T00:00:01.500000'"
       },
       "new": {
        "kind": "return",
-       "value": "'1969-12-31T20:30:00'"
+       "value": "'1969-12-31T20:30:01.500000'"
       },
       "layers": {
        "user": "nobody",
