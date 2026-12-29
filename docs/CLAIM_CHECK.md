@@ -430,7 +430,10 @@ flowchart LR
      does not find, `np.array`, the items of `list[np.ndarray]`, the signature of a `Callable[[int], int]`,
      for which it passes stand-in functions). Truthiness and formatting (`if x:`, `f"{x}"`) tell no kind, so a
      parameter used only that way is a guess. A call without arguments and a module that fails to load have
-     nothing to infer.
+     nothing to infer. A hint or default that names a container but not its items (a bare `list` or `dict`
+     hint, `list[Any]`, a default of `()` or `[]`) declares the container's kind and leaves its items open, as
+     `Any` does: items of any kind pass, so a call such as `order(names=([], [0]))` for `def order(names=())`
+     can be tier A although nothing in the code declares lists as its items.
 
 ### More ordinary inputs
 
