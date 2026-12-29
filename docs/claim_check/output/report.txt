@@ -36,3 +36,5 @@ DIFFERS   shop/timeutil.py::to_utc_iso  (value; evidence tier A)
   old:   returns '1970-01-01T00:00:00'
   new:   returns '1969-12-31T20:30:00'
   repro: docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py  (reproduced in a fresh process: True)
+
+A repro script runs the pull request's code with no sandbox, as whoever runs it: run it only in a throwaway container or virtual machine.

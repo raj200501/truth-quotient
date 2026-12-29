@@ -3092,6 +3092,20 @@ def test_a_difference_from_the_systems_permission_refusal_is_tier_b(tmp_path):
                                              "message": "blocked by the checker's sandbox: writing files"})
 
 
+def test_the_committed_example_repro_script_comes_from_this_releases_template():
+    # docs/claim_check/output/ is written by docs/claim_check/demo.py; the example script it holds must be one the
+    # current template makes (it removes the variables the sandbox never sets, says it runs unsandboxed, and its
+    # result line names the modules it imported), not one an earlier template made.
+    import os
+    from tq.claimcheck import repro
+    path = os.path.join(sandbox.ROOT, "docs", "claim_check", "output", "repro", "shop_timeutil__to_utc_iso.py")
+    text = open(path, encoding="utf-8").read()
+    for marker in ("UNSET = json.loads(", '"modules": loaded(cc)', "with NO sandbox", 'os.chdir("/")',
+                   "watch_thread_starts()"):
+        assert marker in text and marker in repro.TEMPLATE, marker
+    assert "UNSET = json.loads(" + repr(json.dumps(sandbox.REPRO_UNSET)) + ")" in text
+
+
 def test_markdown_from_the_code_under_test_stays_inside_its_code_span():
     # A value the code under test returned can hold backticks.  The fence is longer than any run of them, so a run
     # cannot close the span and let bold text, links or mentions out into the comment; a reason, which can quote an

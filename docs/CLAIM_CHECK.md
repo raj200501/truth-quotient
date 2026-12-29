@@ -34,7 +34,7 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 > | `shop/text.py::slugify` | `slugify('ß')` | `''` | `'ß'` | tier A |
 > | `shop/timeutil.py::to_utc_iso` | `to_utc_iso(0.0)` | `'1970-01-01T00:00:00'` | `'1969-12-31T20:30:00'` | tier A |
 >
-> Each row reproduced in fresh processes. Repro scripts (standard library only; exit status 1 when the versions differ): output/repro/
+> Each row reproduced in fresh processes. Repro scripts (standard library only; exit status 1 when the versions differ): output/repro/. A repro script runs the pull request's code with no sandbox, as whoever runs it: run it only in a throwaway container or virtual machine.
 >
 > <details><summary>1 more function(s) differ only with a caveat (such as an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a package installed on a guess)</summary>
 >
