@@ -137,6 +137,12 @@ def test_with_stand_ins_only_nothing_is_claimed(fixture_pr):
         assert all(len(value) == 3 and min(value) >= 0 for value in kept["load_average"].values()), kept
 
 
+def test_two_pull_requests_run_at_a_time_unless_told_otherwise():
+    runner = load_runner()
+    assert runner.arguments(["ids.txt", "out.jsonl"]).workers == 2
+    assert runner.arguments(["ids.txt", "out.jsonl", "--workers", "3"]).workers == 3
+
+
 def test_the_install_gets_no_credentials(monkeypatch, fixture_pr):
     """The install runs third-party build code: its environment holds the proxy address, nothing secret."""
     runner = load_runner()

@@ -108,7 +108,7 @@ since how many inputs a function's seconds compare depends on them.  A pull requ
 short is not recorded, so running again takes it up again.  summarize.py turns the records into the
 funnel and the pilot's reach rule (KC1).
 
-Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 3] [--frame FRAME.jsonl] [--install auto|none]
+Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 2] [--frame FRAME.jsonl] [--install auto|none]
                            [--torch-index cpu|pypi] [--work FOLDER]
 """
 import argparse
@@ -912,19 +912,25 @@ def read_frame(path):
     return {int(row["id"]): row for row in rows}
 
 
-def main():
+def arguments(argv=None):
+    """The command's options.  Two pull requests run at a time by default, as the plan's procedure says: the number
+    changes the machine's load, and with it how many inputs a function's seconds compare."""
     parser = argparse.ArgumentParser()
     parser.add_argument("ids")
     parser.add_argument("out")
     parser.add_argument("--frame", default=os.path.join(HERE, "data", "claim_frame.jsonl"))
-    parser.add_argument("--workers", type=int, default=3)
+    parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--work", default="/tmp/claimcheck-prs")
     parser.add_argument("--install", choices=("auto", "none"), default="auto",
                         help="install each repository's declared dependencies (auto, the plan's procedure) or use stand-ins (none)")
     parser.add_argument("--torch-index", choices=("cpu", "pypi"), default="cpu",
                         help="give every pip install PyTorch's index of builds for the CPU alone as an extra index (cpu) "
                              "or use PyPI alone (pypi)")
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main():
+    args = arguments()
     os.makedirs(args.work, exist_ok=True)
     if args.install == "auto" and not os.environ.get(INSIDE):
         from tq.claimcheck import deps
