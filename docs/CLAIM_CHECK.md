@@ -987,7 +987,10 @@ difference: see [Grade](#grading)); `fail-on: B` also fails on those with a cave
 installs the dependencies the base branch declares at its tip (`install: auto`: `requirements.txt` or
 `requirements/base.txt`, `main.txt` or `prod.txt`, else the dependencies in `pyproject.toml`, else
 `pip install .` for a project that declares them through `setup.py`, `setup.cfg` or a build backend), so
-that code using them runs for real. Then, from wheels only and into a folder that
+that code using them runs for real. The install runs only where the check gets root (the runner is root, or
+`sandbox: auto` and passwordless sudo): on a runner that is not root, with `sandbox: user` or without sudo,
+nothing is installed, not even an `install` command, because packages are stand-ins there and the report
+says so. Then, from wheels only and into a folder that
 only the sandbox imports from, it installs packages that the changed files import there but that nothing
 declares or has installed, when their project is one of the 8,000 most downloaded on PyPI (see
 Limits; nothing is guessed when the declared install failed); the report names them, and
@@ -1030,8 +1033,9 @@ python -m tq claim-check --base "$BASE" --head "$HEAD" --claim "$TITLE" --claim-
 ```
 
 By default (`--packages auto`), packages installed in the Python that runs the checker are imported for
-real when the sandbox's user and network layers are in force (the checker runs as root, as in the
-Action), and are stand-ins otherwise. `--packages installed` imports them anyway, with a warning;
+real where all of the sandbox's operating-system layers that hold against compiled code are in force (the
+unprivileged user, `no_new_privs`, the private network, the private folders with their memory cgroup, and
+Landlock; as root on Linux, as in the Action), and are stand-ins otherwise. `--packages installed` imports them anyway, with a warning;
 `--packages stand-ins` replaces every package outside the standard library with a stand-in. With
 `--no-sandbox` (trusted code only) they are imported for real, and the comment says the code ran
 without the sandbox. `--package-path DIR` (repeatable) adds a folder that `pip install --target` filled, which
@@ -1049,7 +1053,10 @@ argument it cannot read (a `--repo`, `--base`, `--head` or `--pr` URL, a `--gues
 nothing could be checked (every function unknown or not checked), when only tier-B differences were found
 without `--fail-on B`, and, with `--require-claim`, when no claim of unchanged behavior is found. In the comment, tier-B differences are listed
 apart and folded, so that a dict-order or `-0.0` difference, or an input both versions reject, does not read as the
-headline; the report and the comment end with the rule tier A follows.
+headline; the report and the comment end with the rule tier A follows. In `--json` output each function's result
+keeps time as bookkeeping that changes no limit and no verdict: `seconds` for its whole check, `job_seconds` for
+the sandboxed search process from its start to its result, and `load_seconds` for the part of it spent loading
+both versions' modules (each null when no job ran or the process wrote no result).
 
 ## Prior art and similar tools
 
