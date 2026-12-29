@@ -670,3 +670,17 @@ def test_every_small_format_gives_what_python_gives_or_is_left_alone():
                     done += 1
                     assert run(same[0]) == run(e), ast.unparse(e)
     assert done > 40
+
+
+def test_a_value_that_is_not_only_true_or_false(tmp_path):
+    """The kind of edit that made nltk split "Dr. Smith" into two sentences: "unknown" is true, but it is not == True."""
+    old = "def f(w):\n    s = g(w)\n    if s == True:\n        return 1\n    for x in w:\n        if s == True and h(x):\n            k(x)\n"
+    new = old.replace("s == True", "s")
+    for name, text in (("a.py", old), ("b.py", new)):
+        (tmp_path / name).write_text(text)
+    checker = Trusting()
+    checker.check = lambda old, new, name: {"function": name, "verdict": "not covered", "why": ""}
+    checker.check_flow = lambda old, new, name, rebound: {"function": name, "verdict": "not covered", "why": "some reason", "assumes": []}
+    [r] = cli.against(str(tmp_path / "a.py"), str(tmp_path / "b.py"), None, checker, lambda r: None)
+    assert r["why"] == "some reason. Changed: if s == True: became if s:; if s == True and h(x): became if s and h(x):"
+    assert not passes(old.split("    for")[0], new.split("    for")[0])

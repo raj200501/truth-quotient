@@ -440,6 +440,18 @@ def foreseen_against(old_path, new_path, only):
     return out
 
 
+def changes(old, new, most=3):
+    """Where to look, for a reason that doesn't say it: the first lines that differ, as Python would write them."""
+    one, two = ([line.strip() for line in ast.unparse(f).splitlines()] for f in (old, new))
+    one, two = ([line for line in lines if line not in ("else:", "pass", "return", "return None")] for lines in (one, two))
+    out = []
+    for kind, a, b, c, d in difflib.SequenceMatcher(None, one, two, False).get_opcodes():
+        for i in range(max(b - a, d - c) if kind != "equal" else 0):
+            out.append(" became ".join(flow.apart(*(t[at] if at < end else "nothing" for t, at, end in ((one, a + i, b), (two, c + i, d))), 100)))
+    more = f"; and {len(out) - most} more" if len(out) > most else ""
+    return f". Changed: {'; '.join(out[:most])}{more}" if out else ""
+
+
 def against(old_path, new_path, only, checker, say):
     """A record for each function that differs between two files, and one if anything else does."""
     texts, (old, new) = both_read(old_path, new_path)
@@ -454,6 +466,8 @@ def against(old_path, new_path, only, checker, say):
             second = checker.check_flow(*versions, name, rebound_in(old, new))
             if second["verdict"] == "proved":
                 second["assumes"] += assumed
+            if second["verdict"] == "not covered":
+                second["why"] += changes(*versions)
             if second["verdict"] == "proved" or record["verdict"] == "not covered":
                 record = second
         records.append(record)

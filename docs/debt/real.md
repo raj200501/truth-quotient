@@ -130,4 +130,13 @@ That is in `timer` of nltk's `sentiment/util.py`, which crashes in nltk 3.5 for 
 `timer` crashes there too. `cmp_chunks` in nltk 3.9.1 has the first kind of error on one line, and crashes at the first word outside a chunk. We ran both to see it.
 
 Our own rule for `.format` made the same mistake if there was one argument. It is fixed, and a test now goes through all small formats. No verdict above depended on it.
-We did not go through the refusals among the unsafe fixes.
+
+### The unsafe ones
+
+Ruff calls these unsafe, and rightly so. We skimmed one of each kind of refusal, without `%` formats and a few more rules, and without tests, and ran those that looked wrong. Two are, both from `x == True` to `x`:
+
+- nltk 3.5, `punkt`: x is True, False or `"unknown"`, which is true. "He met Dr. Smith today." becomes two sentences.
+- boto 2.49.0, `SDBConverter.encode_bool`: the text `"false"` is now written as `true`.
+
+`tq debt` refused both. The packages' own tests notice neither, nor anything else that Ruff changed: over all eleven packages, with the unsafe fixes too, no outcome differs, apart from one that
+fails in the original as well now and then.
