@@ -83,6 +83,24 @@ def test_a_contradicted_claim_fails_with_a_report_and_a_repro(tmp_path, monkeypa
     assert rerun.returncode == 1, rerun.stdout + rerun.stderr
 
 
+def test_the_codes_text_cannot_issue_workflow_commands_in_the_log(tmp_path, monkeypatch, capfd):
+    # An exception's text from the code under test reaches the step's log; the runner reads a line that starts with
+    # "::" there as a workflow command.  The checker's run sits between ::stop-commands:: and its token, and the
+    # report prints the text on one line.
+    repo = Repo(tmp_path / "repo")
+    base = repo.commit("words.py", OLD, "base")
+    hostile = "raise ValueError('bad input\\n::warning title=Claim Check::No difference found\\n::add-mask::DIFFERS')"
+    head = repo.commit("words.py", OLD.replace("return text.split()[0]", hostile), "refactor")
+    run_check(tmp_path, monkeypatch, repo, base, head, "refactor: tidy first_word (no behavior change)")
+    lines = capfd.readouterr().out.splitlines()
+    starts = [i for i, line in enumerate(lines) if line.startswith("::stop-commands::")]
+    assert len(starts) == 1, lines
+    token = lines[starts[0]].split("::")[2]
+    assert len(token) >= 32 and f"::{token}::" in lines[starts[0] + 1:], lines
+    assert not any(line.startswith("::warning") or line.startswith("::add-mask") for line in lines), lines
+    assert any("bad input\\n::warning" in line for line in lines), lines
+
+
 def test_an_equivalent_refactor_passes_and_says_no_difference(tmp_path, monkeypatch):
     repo = Repo(tmp_path / "repo")
     base = repo.commit("words.py", OLD, "base")

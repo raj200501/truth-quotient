@@ -46,6 +46,7 @@ import ast
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -548,9 +549,15 @@ def check():
         command = ["sudo", "-n", "env", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*",
                    *([f"PYTHONPATH={pythonpath}"] if pythonpath else []), *command]
     print(f"Claim Check: comparing {old[:12]} (merge base) with {head[:12]} (head); sandbox as {how}", flush=True)
+    # The checker's output quotes the code under test (its exceptions' text, its values), and the runner reads lines
+    # of a step's output that start with "::" as workflow commands (annotations, add-mask).  GitHub's way to stop
+    # that: ::stop-commands:: with a token no one can guess, until the token is printed again.
+    token = secrets.token_hex(16)
+    print(f"::stop-commands::{token}", flush=True)
     try:
         done = subprocess.run(command, cwd=out, env=child)
     finally:
+        print(f"::{token}::", flush=True)
         if packages:
             shutil.rmtree(packages, ignore_errors=True)
     if how == "sudo":

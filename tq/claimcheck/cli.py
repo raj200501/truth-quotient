@@ -79,15 +79,25 @@ def compared(result):
     return counts.get("examples", 0) - set_aside(result)[0]
 
 
+_CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
+
+
+def one_line(text):
+    """`text` on one line, its line breaks and other control characters escaped (\\n, \\x1b): the terminal report
+    quotes the code under test, and a line it starts must not read as a line of the checker's own (a GitHub
+    workflow command starts a line with "::"; a terminal acts on escape sequences)."""
+    return _CONTROL.sub(lambda m: {"\n": "\\n", "\r": "\\r"}.get(m.group(), f"\\x{ord(m.group()):02x}"), str(text))
+
+
 def fmt_outcome(outcome):
     if not outcome:
         return "?"
-    after = f"; afterwards {outcome['state']}" if outcome.get("state") else ""
+    after = f"; afterwards {one_line(outcome['state'])}" if outcome.get("state") else ""
     if outcome.get("kind") == "return":
-        return f"returns {outcome.get('value')}{after}"
+        return f"returns {one_line(outcome.get('value'))}{after}"
     if outcome.get("kind") == "raise":
-        return f"raises {outcome.get('error')}: {outcome.get('message', '')[:120]}{after}"
-    return outcome.get("kind", "?")
+        return f"raises {one_line(outcome.get('error'))}: {one_line(outcome.get('message', '')[:120])}{after}"
+    return one_line(outcome.get("kind", "?"))
 
 
 def coverage_text(result):
@@ -117,7 +127,7 @@ def report(results, claim, out=None):
         if status == "counterexample":
             ce = r["counterexample"]
             print(f"\nDIFFERS   {name}  ({ce['class']}; evidence tier {r.get('tier', '?')})", file=out)
-            print(f"  call:  {ce['call']}", file=out)
+            print(f"  call:  {one_line(ce['call'])}", file=out)
             print(f"  old:   {fmt_outcome(ce['old'])}", file=out)
             print(f"  new:   {fmt_outcome(ce['new'])}", file=out)
             for caveat in r.get("caveats") or []:
@@ -136,26 +146,26 @@ def report(results, claim, out=None):
             print(f"  inputs typed from: {', '.join(r.get('inputs_from') or []) or '-'}. Not a proof.", file=out)
             if r.get("weak"):
                 w = r["weak"][0]
-                print(f"  note: on an input the old version rejected, they differ ({w.get('class')}): {w['call']} "
+                print(f"  note: on an input the old version rejected, they differ ({w.get('class')}): {one_line(w['call'])} "
                       f"(old {fmt_outcome(w['old'])}; new {fmt_outcome(w['new'])})", file=out)
             if r.get("guessed_note"):
                 print(f"  note: {r['guessed_note']}", file=out)
         elif status == "unknown":
             print(f"\nUNKNOWN   {name}", file=out)
-            print(f"  {r.get('reason')}", file=out)
+            print(f"  {one_line(r.get('reason'))}", file=out)
         elif status == "not_compared" and r.get("change") in ("added", "removed"):
             print(f"\n{r['change'].upper():9} {name}", file=out)
         elif status == "skipped":
             print(f"\nNOT COMPARED  {r.get('path')}  ({r.get('reason')})", file=out)
         elif status == "not_compared" and (r.get("change") == "uncovered" or (r.get("change") == "unparsable" and r.get("qualname"))):
             print(f"\nNOT CHECKED  {r.get('path')}::{r.get('qualname')}", file=out)
-            print(f"  {r.get('reason')}", file=out)
+            print(f"  {one_line(r.get('reason'))}", file=out)
         elif status == "not_compared" and r.get("change") == "unparsable":   # the whole file
             print(f"\nNOT CHECKED  {r.get('path')}", file=out)
-            print(f"  {r.get('reason')}", file=out)
+            print(f"  {one_line(r.get('reason'))}", file=out)
         if status in ("counterexample", "no_difference", "unknown"):
             for note in r.get("notes") or []:
-                print(f"  note: {note}", file=out)
+                print(f"  note: {one_line(note)}", file=out)
     sample = sample_folder_text(results)
     if sample:
         print(f"\n{sample.replace('`', '')}", file=out)
