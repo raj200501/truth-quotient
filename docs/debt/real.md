@@ -247,6 +247,10 @@ It showed that a link in a folder was followed: ansible has 300 such links, and 
 - **Their own tests.** For twelve of them we put only the proved functions into the old release, 3,019 in all, and ran its tests: 15,422 outcomes. Three tests differ: one asks a server on the internet, and the other two come and go with the old release alone. All others are the same.
 - **Planted mistakes.** Of 308,801, no harmful one passes. 232 take back what was refused, such as a function that returned nothing, returns something in the new release, and returns nothing again with the mistake.
 
+## Run by an older Python
+
+*29 Dec 2026.* On ten of the packages above, `tq debt --write` run by Python 3.11, 3.12 and 3.13 gives the same 4,710 records, 1,063 of them proved, and writes the same files, byte for byte.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
