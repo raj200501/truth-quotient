@@ -119,9 +119,11 @@ flowchart LR
    a `str` the code matches against a
    literal regular expression (`re.match`, `re.fullmatch`, `re.search`, or a compiled pattern's methods,
    on the string or its `strip()`, `lower()` and the like) is half the time a string the pattern matches
-   in full. A pattern no generated string can match in full is skipped, and so is one whose strings are
-   long by force (a part repeated more than 100 times, or no match shorter than 256 characters) or whose
-   character classes name more than 65,536 characters in all (`[\U00010000-\U0010FFFF]`, the usual test
+   in full: as it is, with a newline appended when the pattern has a `$` (which also matches before a
+   newline that ends the string, so `re.match(r"\d$", s)` and `re.fullmatch(r"\d", s)` differ on
+   `"1\n"`), and, for a pattern with `^` or `$` under `re.MULTILINE`, as the last line of a short text.
+   A pattern no generated string can match in full is skipped, and so is one whose strings are long by force
+   (a part repeated more than 100 times, or no match shorter than 256 characters) or whose character classes name more than 65,536 characters in all (`[\U00010000-\U0010FFFF]`, the usual test
    for a character outside the Basic Multilingual Plane, names over a million, and Hypothesis would take
    seconds to go through them; `\w`, `.` and `[^/]` are not counted). Trying a pattern, from reading it to
    the first string generated (compiling it and Hypothesis building and checking its strategy included),
