@@ -201,7 +201,7 @@ def attack(pair, most=12, statements=True):
                     if what == "statements" and check_flow.apart(runs, bad) is None:
                         count["changes of statements that make no difference"] += 1
                     elif not fine and (far(bad, one if side else two) < far(one, two) or (
-                            what == "its test left out" and own_test(good, bad) not in ast.unparse(one if side else two))):
+                            what == "its test left out" and own_test(good, bad) not in [ast.unparse(x.test) for x in ast.walk(one if side else two) if isinstance(x, ast.If)])):
                         count["mistakes that take back what was refused"] += 1
                     else:
                         count["passed", what] += 1
