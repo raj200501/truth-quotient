@@ -1675,6 +1675,43 @@ def test_printed_output_exit_status_and_exception_classes_are_compared():
     assert result["status"] == "counterexample" and "no longer a ValueError" in result["counterexample"]["class"], result
 
 
+def test_all_of_the_printed_output_is_compared_not_only_its_start():
+    # What a call printed was compared on its first 4000 characters per stream, so a difference past them (the total
+    # line under a long report, the end of a large dump) was no difference.  The whole of each stream counts now: the
+    # first 4000 characters as text, and, for a longer stream, its length and a digest of all of it.
+    from tq.claimcheck import runtime
+    report = """
+    def report(rows: list[int]) -> int:
+        print("=" * 80)
+        for i in range(60):
+            print(f"row {i:3}: " + "." * 58)
+        print("total:", sum(rows))
+        return len(rows)
+    """
+    result = check(report, report.replace("sum(rows))", "sum(rows) + 1)"), "report")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    found = result["counterexample"]
+    assert found["class"] == "printed output differs", found
+    assert found["old"]["printed_chars"] > runtime.SHOWN and "printed_chars" in found["new"], found
+    assert result["repro"]["reproduced"], result["repro"]
+    tail = """
+    def dump(n: int) -> int:
+        print("a" * 4010 + "X")
+        return n
+    """
+    result = check(tail, tail.replace('"X"', '"Y"'), "dump")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    on_stderr = tail.replace("print(", "__import__('sys').stderr.write(").replace('+ "X")', '+ "X\\n")')
+    assert on_stderr.count("stderr.write") == 1 and "X\\n" in on_stderr
+    result = check(on_stderr, on_stderr.replace('"X', '"Y'), "dump")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["class"] == "error output differs (warnings or log messages on stderr)", result
+    # The same long text, built another way, is no difference.
+    joined = tail.replace('print("a" * 4010 + "X")', 'print("".join(["a"] * 4010) + "X")')
+    result = check(tail, joined, "dump")
+    assert result["status"] == "no_difference", result
+
+
 def test_printed_output_before_the_same_crash_is_not_a_counterexample():
     # Found on a real agent pull request: both versions crash on a setting the checker cannot
     # provide, after printing a different model path.  Neither version handled the input, so the
@@ -8578,11 +8615,11 @@ def test_async_calls_run_with_the_garbage_collector_as_a_program_has_it():
     assert result["status"] == "no_difference", result
 
 
-def test_an_async_check_freezes_the_checker_s_own_objects_and_a_plain_one_nothing():
-    # For an async function the search process freezes the objects it holds before any module of the code under test
-    # loads, and so does the repro script (runtime.freeze_checker): the two full collections each async run takes go
-    # through what was made since.  The code sees a frozen count that is not 0 in both; its own objects are not frozen
-    # (see the next test).  A plain function's check freezes nothing (Python 3.12 keeps its immortal objects there).
+def test_every_check_freezes_the_checker_s_own_objects():
+    # The search process freezes the objects it holds before any module of the code under test loads, and so does the
+    # repro script (runtime.freeze_checker): the two full collections each run takes (an async run, or a plain call)
+    # go through what was made since.  The code sees a frozen count that is not 0 in both; its own objects are not
+    # frozen (see the next test).
     frozen = """
     import gc
 
@@ -8595,7 +8632,153 @@ def test_an_async_check_freezes_the_checker_s_own_objects_and_a_plain_one_nothin
     assert (result["counterexample"]["old"]["value"], result["counterexample"]["new"]["value"]) == ("True", "False"), result
     plain = frozen.replace("async def", "def")
     result = check(plain, plain.replace("x >= 0", "x > 0"), "frozen")
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    assert (result["counterexample"]["old"]["value"], result["counterexample"]["new"]["value"]) == ("True", "False"), result
+
+
+def test_what_a_plain_call_prints_while_garbage_is_collected_is_set_apart():
+    # An object in a reference cycle whose __del__ prints is freed only by a collection, and a collection starts when
+    # allocations pass a threshold: in a version that only allocates more (an equivalent computation), inside its
+    # call, where it also freed what the other copies (the old version, the control) had left.  Their finalizers
+    # printed inside the new version's call, and a plain function got a tier-A difference in printed output.  As in an
+    # async run, the garbage there is before a call is now collected first, printing nothing; what is written while a
+    # collection runs is set apart from the call's output; and the call ends with one more collection: each version's
+    # call prints the line once, as its collector output.
+    from tq.claimcheck import child
+    ring = """
+    class Ring:
+        def __init__(self, label):
+            self.label = label
+            self.loop = self
+
+        def __del__(self):
+            print("ring freed", self.label)
+
+
+    def size(label: str) -> int:
+        Ring(label)
+        return len(label)
+    """
+    more = ring.replace("        return len(label)\n", "        spare = [[k] for k in range(6000)]\n"
+                                                         "        return len(label) + 0 * len(spare)\n")
+    assert more != ring
+    result = check(ring, more, "size")
+    assert result["status"] == "no_difference" and not result["counts"]["excluded"], result
+    # The garbage another function of the module leaves (an unchanged helper), with tuples built in the new version.
+    helper = """
+    class Leftover:
+        def __init__(self):
+            self.again = self
+
+        def __del__(self):
+            print("leftover freed")
+
+
+    def leave() -> None:
+        Leftover()
+
+
+    def total(values: list[int]) -> int:
+        leave()
+        return sum(values)
+    """
+    tuples = helper.replace("        return sum(values)\n",
+                            "        rows = [(v, [v]) for v in values] + [((), [()]) for _ in range(4000)]\n"
+                            "        return sum(v for v, _ in rows[:len(values)])\n")
+    assert tuples != helper
+    result = check(helper, tuples, "total")
     assert result["status"] == "no_difference", result
+    # A finalizer that logs a warning (stderr), and code that runs a collection itself (gc.collect() in the call).
+    logged = """
+    import gc
+    import logging
+
+    log = logging.getLogger("pool")
+
+
+    class Session:
+        def __init__(self, name):
+            self.name = name
+            self.me = self
+
+        def __del__(self):
+            log.warning("session %s was not closed", self.name)
+
+
+    def open_session(name: str) -> int:
+        Session(name)
+        return len(name)
+    """
+    buffers = logged.replace("        return len(name)\n", "        chunks = [[k] for k in range(4000)]\n"
+                                                          "        return len(name) + 0 * len(chunks)\n")
+    collected = logged.replace("        return len(name)\n", "        gc.collect()\n        return len(name)\n")
+    assert buffers != logged and collected != logged
+    for new in (buffers, collected):
+        result = check(logged, new, "open_session")
+        assert result["status"] == "no_difference", result
+    # What the finalizer says is still compared: other text is a difference, at tier B with the caveat.
+    result = check(ring, more.replace('print("ring freed", self.label)', 'print("ring dropped", self.label)'), "size")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    found = result["counterexample"]
+    assert found["class"] == child.GARBAGE_PRINTED, found
+    assert "printed" not in found["old"] and "printed" not in found["new"], found
+    assert "ring freed" in found["old"]["printed_while_collecting"], found
+    assert "ring dropped" in found["new"]["printed_while_collecting"], found
+    assert any("garbage collector" in caveat for caveat in result["caveats"]), result["caveats"]
+    assert result["repro"]["reproduced"], result["repro"]
+
+
+def test_a_plain_call_s_last_collection_takes_only_the_young_generations_when_that_is_enough():
+    # A plain call's last collection goes through the young generations alone when no collection of an older one ran
+    # during the call: nothing the call made can have reached the oldest generation.  When one ran (the call allocated
+    # enough, or ran gc.collect() itself), what it made may be there, and the collection is a full one.
+    import gc
+    from tq.claimcheck import runtime
+    freed = []
+
+    class Cycle:
+        def __init__(self):
+            self.me = self
+
+        def __del__(self):
+            freed.append(1)
+
+    gc.collect()
+    with runtime._Garbage() as garbage:
+        Cycle()
+        garbage.collect(young=True)
+    assert freed == [1] and not garbage.froze
+    with runtime._Garbage() as garbage:
+        kept = Cycle()
+        gc.collect(1)   # a collection of the middle generation: `kept` survives it, into the oldest one
+        del kept
+        garbage.collect(young=True)
+    assert freed == [1, 1] and not garbage.froze
+
+
+def test_a_finalizer_that_runs_at_once_still_prints_in_the_call():
+    # An object freed by reference counting (no cycle) runs its __del__ inside the call, at the same point in any
+    # program: what it prints is the call's own output, compared as before, at tier A.
+    old = """
+    class Note:
+        def __init__(self, text):
+            self.text = text
+
+        def __del__(self):
+            print("note", self.text)
+
+
+    def jot(text: str) -> int:
+        Note(text)
+        return len(text)
+    """
+    new = old.replace("        Note(text)\n", "        Note(text + \"!\")\n")
+    assert new != old
+    result = check(old, new, "jot")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == "printed output differs", result["counterexample"]
+    assert "printed_while_collecting" not in result["counterexample"]["old"], result["counterexample"]
+    assert result["repro"]["reproduced"], result["repro"]
 
 
 def test_an_object_made_at_import_is_collected_as_one_made_in_the_call():

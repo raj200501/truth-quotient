@@ -20,6 +20,7 @@ import errno
 import fractions
 import functools
 import gc
+import hashlib
 import heapq
 import importlib
 import importlib.machinery
@@ -1771,6 +1772,21 @@ class Probe:
 
 PROBE = Probe()
 
+SHOWN = 4000   # characters of each stream an outcome keeps as text (for the report and the repro script's expectation)
+
+
+def set_output(outcome, out, err):
+    """What the call printed, on each stream (see clean): outcome.output keeps the first SHOWN characters, and
+    outcome.whole, for a longer text, its length and a SHA-256 digest of all of it, so that a difference past the
+    part kept still counts (see child.output_grade); all the text was captured, within the sandbox's output and
+    memory limits."""
+    shown, whole = [], []
+    for buffer in (out, err):
+        text = clean(buffer.getvalue())
+        shown.append(text[:SHOWN])
+        whole.append(None if len(text) <= SHOWN else (len(text), hashlib.sha256(text.encode("utf-8")).hexdigest()))
+    outcome.output, outcome.whole = tuple(shown), tuple(whole)
+
 
 def clean(text):
     # A traceback the code prints names its file under its copy's tag (<cc:old>/m.py, <cc:n0>/m.py): as m.py,
@@ -3223,7 +3239,8 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 class Outcome:
     __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
                  "raised_by", "package", "output", "exit_code", "exit_status", "between", "read_raised_by", "elapsed", "limit",
-                 "own_classes", "slow_read", "cut", "pending", "garbage", "missed", "uses", "stand_in", "raised_in", "read_raised_in")
+                 "own_classes", "slow_read", "cut", "pending", "garbage", "missed", "uses", "stand_in", "raised_in", "read_raised_in",
+                 "whole")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | resources | invalid
@@ -3243,7 +3260,8 @@ class Outcome:
         self.raised_in = None          # then: (path, qualname) of the function whose raise statement it was; for a
                                        # SystemExit, of the function that called sys.exit (see exit_code_of)
         self.package = None            # for a raise: the installed package it came from (see package_origin)
-        self.output = ("", "")          # what the call printed: (stdout, stderr)
+        self.output = ("", "")          # what the call printed: (stdout, stderr), the first SHOWN characters of each
+        self.whole = (None, None)       # for a stream longer than that: (its length, a digest of all of it), see set_output
         self.exit_code = None          # for SystemExit: repr of its code
         self.exit_status = None        # for SystemExit: the status the process would exit with (see exit_status)
         self.between = None            # for a second call: (change to the first result, change to the instance)
@@ -3254,7 +3272,7 @@ class Outcome:
         self.slow_read = ""            # where a getter (or the whole reading) ran out of time: "value", "state", both
         self.cut = []                  # the getters cut short in the copy so far (see read_attribute and call)
         self.pending = 0               # for an async call: the tasks still pending when its run ended, which it cancelled
-        self.garbage = ((), ())        # for an async call: the lines its run printed while garbage was collected
+        self.garbage = ((), ())        # the lines the call (an async call: its run) printed while garbage was collected
                                        # (stdout, stderr), each sorted (see _Garbage)
         self.missed = ()               # attributes looked for on an input's StandIn and not found, in this call
         self.uses = ()                 # operations only an object's class defines, used on an input's StandIn
@@ -3285,6 +3303,9 @@ class Outcome:
             out["printed"] = self.output[0][:200]
         if self.output and self.output[1]:
             out["stderr"] = self.output[1][:200]
+        for key, whole in zip(("printed_chars", "stderr_chars"), self.whole or (None, None)):
+            if whole:
+                out[key] = whole[0]
         for key, lines in zip(("printed_while_collecting", "stderr_while_collecting"), self.garbage or ((), ())):
             if lines:
                 out[key] = "\n".join(lines)[:200]
@@ -3929,10 +3950,11 @@ def _run_chain(world, target, steps, seconds):
 # leaves is not the run's.  gc.callbacks tells when a collection runs: a C method there (OrderedDict.move_to_end)
 # moves the phase it is told of ("start", "stop") to the end, so the callback takes no frame (one that did would hit
 # the recursion limit, and print that, when a collection starts in the code's deepest frame) and no time limit can
-# interrupt it.
+# interrupt it.  A plain (sync) call is a run of its own in the same way (see _run_call): its garbage collected
+# before it, its collector output set apart, one more collection at its end.
 
 _GC_PHASES = collections.OrderedDict.fromkeys(("start", "stop"))   # the phase the collector last began, last
-_GC_WATCH = _GC_PHASES.move_to_end   # the gc.callbacks entry, while an async run lasts
+_GC_WATCH = _GC_PHASES.move_to_end   # the gc.callbacks entry, while a run lasts
 _GARBAGE = [None]   # the _Garbage of the run in progress
 
 
@@ -3942,10 +3964,10 @@ def collecting():
 
 
 def freeze_checker():
-    """For an async function's check, once, before any module of the code under test loads (child.main; the repro
-    script does the same): one collection, then gc.freeze(), which puts the objects the process holds then (the
-    checker's own, Hypothesis's above all, and the standard library's) out of the collector's way.  The two full
-    collections each async run takes (settle_garbage, _Garbage.collect) then go through what was made since: the
+    """For every check, once, before any module of the code under test loads (child.main; the repro script does the
+    same): one collection, then gc.freeze(), which puts the objects the process holds then (the checker's own,
+    Hypothesis's above all, and the standard library's) out of the collector's way.  The two full collections each
+    run takes (an async run, or a plain call: settle_garbage, _Garbage.collect) then go through what was made since: the
     code's modules and objects, the runs, the inputs.  None of the code's objects is frozen.  What a program could see
     of it: gc.get_freeze_count() is not 0, and gc.unfreeze() in the code unfreezes the checker's objects (the
     collections then take longer), which changes nothing for the code's own; what the code freezes itself is unfrozen
@@ -3955,7 +3977,8 @@ def freeze_checker():
 
 
 def settle_garbage(canary=None):
-    """Collect the garbage there is now, before an async run starts, with what its finalizers print going nowhere:
+    """Collect the garbage there is now, before a run starts (an async run, or a plain call), with what its finalizers
+    print going nowhere:
     what earlier runs, other copies (a result released once its verdict was made, a copy put away) and the checker
     left is not this run's to print, and a collection would free it at a point that depends on everything allocated
     since.  A program can have a collection at that point too.  The warnings it raises are ignored, and so not
@@ -3994,8 +4017,8 @@ def settle_garbage(canary=None):
 
 
 class _Garbage:
-    """What an async run's code printed while the garbage collector ran (see the comment above), on each stream, while
-    the run lasts: the window opens here, with the collector on (as a program starts) and sys.stdout and sys.stderr
+    """What a run's code (an async run, or a plain call: see _run_call) printed while the garbage collector ran (see the
+    comment above), on each stream, while the run lasts: the window opens here, with the collector on (as a program starts) and sys.stdout and sys.stderr
     routed (see _Routed); a call's own output is routed too (see _Captured).  When the window closes, the collector's
     settings are put back as they were if the code changed them (gc.disable, gc.freeze), and so are the streams.
 
@@ -4015,6 +4038,7 @@ class _Garbage:
         self.last = {"out": (None, "\n"), "err": (None, "\n")}   # per stream: the collection that wrote last, its last character
         self.nested = False
         self.saved = None
+        self.older = None   # how many collections of the older generations had run when the window opened
         self.canary = self.canary_ref = None   # the canary, and a weak reference to it
         self.froze = None   # once the run's last collection is over: whether the code froze objects
 
@@ -4033,6 +4057,7 @@ class _Garbage:
         sys.stdout = _Routed(sys.stdout, "out") if sys.stdout is not None else None
         sys.stderr = _Routed(sys.stderr, "err") if sys.stderr is not None else None
         _GARBAGE[0] = self
+        self.older = _older_collections()
         return self
 
     def __exit__(self, kind, error, traceback):
@@ -4074,13 +4099,19 @@ class _Garbage:
             self.last[stream] = (count, text[-1])
         return written
 
-    def collect(self):
+    def collect(self, young=False):
         """The collection that ends the run (see _Chain.complete): what the garbage left in it prints is the run's.
         Then the window's output stops counting.  The run's canary, let go of first, is freed by it unless the code
-        froze objects during the run; another one is made for what runs after (see _Garbage)."""
+        froze objects during the run; another one is made for what runs after (see _Garbage).  young (a plain call's
+        run, see _run_call): only the young generations are collected if no collection of an older one ran since the
+        window opened, so that nothing the run made has reached the oldest generation; that is all the run's garbage,
+        and the canary too, at a small part of the cost of a full collection."""
         self.canary = None
         try:
-            gc.collect()
+            if young and _older_collections() == self.older and sys.version_info < (3, 14):
+                gc.collect(1)
+            else:
+                gc.collect()
         finally:
             self.open = False
             if not self.nested:
@@ -4097,6 +4128,12 @@ class _Garbage:
                      for buffer in (self.out, self.err))
 
 
+def _older_collections():
+    """How many collections of the middle and the oldest generation have run (see _Garbage.collect)."""
+    stats = gc.get_stats()
+    return tuple(generation["collections"] for generation in stats[1:])
+
+
 class _Canary:
     """See _Garbage."""
     __slots__ = ("me", "__weakref__")
@@ -4110,7 +4147,7 @@ def _canary():
 
 
 class _Routed:
-    """sys.stdout or sys.stderr while an async run lasts, outside its calls' own output (while the checker builds a
+    """sys.stdout or sys.stderr while a run lasts, outside its calls' own output (while the checker builds a
     call's arguments, between two calls): what is written while a collection runs is the run's collector output (see
     _Garbage); anything else goes to the stream it stands for, as before, and so does everything else asked of it."""
     __slots__ = ("stream", "kind")
@@ -4129,7 +4166,7 @@ class _Routed:
 
 
 class _Captured(io.StringIO):
-    """What an async call prints on one stream (see _Call.open): what is written while a collection runs goes to the
+    """What a call prints on one stream (see _Call.open, _run_plain_call): what is written while a collection runs goes to the
     run's collector output instead (see _Garbage), as it does if a logging handler holds this stream."""
 
     def __init__(self, kind):
@@ -4405,7 +4442,7 @@ class _Chain:
                                         reached=list(REACHED)), True
             outcome.elapsed = time.monotonic() - call.began
         if complete:
-            outcome.output = (clean(call.out.getvalue())[:4000], clean(call.err.getvalue())[:4000])
+            set_output(outcome, call.out, call.err)
             outcome.keep = (call.args, call.kwargs, call.instance, call.result, call.ctor)
         return self.ended(call, outcome).outcome
 
@@ -4588,7 +4625,7 @@ class _Chain:
             outcome, complete = _async_failure(world, error, began, seconds)
             if not complete:
                 return self.ended(call, outcome)
-        outcome.output = (clean(out.getvalue())[:4000], clean(err.getvalue())[:4000])
+        set_output(outcome, out, err)
         outcome.garbage = self.garbage.lines()
         outcome.keep = (args, kwargs, instance, result, ctor)
         outcome.pending = call.pending
@@ -4666,6 +4703,29 @@ def _prepare(world, target, call_input, reuse=None):
 
 
 def _run_call(world, target, call_input, seconds, reuse=None):
+    """A plain (sync) call's outcome, with the garbage collector treated as in an async run (see _Garbage): the
+    garbage there is before the call (an earlier call's, another copy's, the checker's) is collected first, printing
+    nothing (see settle_garbage); what is written while a collection runs during the call is set apart from its
+    printed output; and the call ends with one more collection, before what it left behind is read (see
+    _run_plain_call), so that each version's call gives the lines its own garbage printed, compared in any order (see
+    child.garbage_grade).  A version that only allocates more starts a collection inside its call, and what a
+    finalizer of a reference cycle prints then is not the call's own output.  A finalizer that runs at once (an
+    object freed by reference counting) prints in the call, as before."""
+    settle_garbage()
+    with _Garbage() as garbage:
+        outcome = _run_plain_call(world, target, call_input, seconds, reuse, garbage)
+        if outcome.kind == "raise" and garbage.open:   # (a call that returned had its last collection already)
+            try:
+                with timeout(seconds):
+                    garbage.collect(young=True)
+            except (Exception, CallTimeout):
+                pass
+    if outcome.kind in ("return", "raise"):
+        outcome.garbage = garbage.lines()
+    return outcome
+
+
+def _run_plain_call(world, target, call_input, seconds, reuse, garbage):
     del TOUCHED[:]
     del REACHED[:]
     del SANDBOX_BLOCKS[:]
@@ -4703,7 +4763,7 @@ def _run_call(world, target, call_input, seconds, reuse=None):
     slow_before = SLOW_READS[0]
     del REACHED[:]
     result = None
-    out, err = io.StringIO(), io.StringIO()
+    out, err = _Captured("out"), _Captured("err")   # (what a collection prints goes to the call's collector output)
 
     def again():
         f2, a2, k2, i2, _ = _prepare(world, target, call_input)
@@ -4731,6 +4791,10 @@ def _run_call(world, target, call_input, seconds, reuse=None):
             reading, value = canon_value(result, args, kwargs, opened)
             read_error, READ_ERROR[0] = READ_ERROR[0], None
             elapsed = time.monotonic() - began   # reading a returned iterator included: that is where a generator works
+            # The call's last collection (see _run_call), inside its time limit and output but not its time, so
+            # that what a finalizer changes is settled before what the call left behind is read: of the young
+            # generations, unless an older one's collection ran during the call (see _Garbage.collect).
+            garbage.collect(young=True)
         slow_value = SLOW_READS[0]
         # What the call left behind (its arguments, its instance, the module's data) is read on a clock of its
         # own, which is not the call's: a big table, or a getter that waits, is not a slow call.
@@ -4793,7 +4857,7 @@ def _run_call(world, target, call_input, seconds, reuse=None):
         outcome = _raised(world, error, began)
         if outcome.kind != "raise":
             return outcome
-    outcome.output = (clean(out.getvalue())[:4000], clean(err.getvalue())[:4000])
+    set_output(outcome, out, err)
     outcome.keep = (args, kwargs, instance, result, ctor)
     return outcome
 

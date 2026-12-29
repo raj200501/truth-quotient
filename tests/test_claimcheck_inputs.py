@@ -1253,6 +1253,44 @@ def test_pattern_strings_reach_the_changed_lines_differing_pair(tmp_path):
     assert "-" in found["call"]
 
 
+def test_pattern_strings_hold_the_line_end_dollar_accepts(tmp_path):
+    # `$` matches before a newline that ends the string too, so re.match(r"...$") and re.fullmatch(r"...") (or a
+    # search for r"...\Z") differ on a match followed by "\n"; with re.MULTILINE, `^` and `$` match at every line.
+    # Strings the pattern matches in full never held either, and these rewrites were no difference.
+    import re
+    from hypothesis import strategies as st
+    assert strategies.line_ends(st.just("a1"), r"[a-z]+\d", 0) is not None
+    with_end = strategies.line_ends(st.just("a1"), r"[a-z]+\d$", 0)
+    assert set(draws(with_end, 60)) == {"a1", "a1\n"}
+    lines = draws(strategies.line_ends(st.just("12"), r"^\d+$", re.MULTILINE), 120)
+    assert "12\n" in lines and any("\n" in v and not v.endswith("\n") and v.endswith("12") for v in lines), lines
+    dollar = """
+        import re
+
+        def is_code(text: str) -> bool:
+            return re.match(r"[a-z]+\\d$", text) is not None
+        """
+    found, _ = counterexample(check(dollar, swap(dollar, 're.match(r"[a-z]+\\d$", text)',
+                                                 're.fullmatch(r"[a-z]+\\d", text)'), "is_code"), tmp_path)
+    assert "\\n" in found["call"], found
+    search = """
+        import re
+
+        def has_tail(text: str) -> bool:
+            return re.search(r"[A-Z]{3}$", text) is not None
+        """
+    found, _ = counterexample(check(search, swap(search, "[A-Z]{3}$", "[A-Z]{3}\\Z"), "has_tail"), tmp_path)
+    assert "\\n" in found["call"], found
+    lines_of = """
+        import re
+
+        def has_number_line(text: str) -> bool:
+            return re.search(r"^\\d+$", text, re.MULTILINE) is not None
+        """
+    found, _ = counterexample(check(lines_of, swap(lines_of, ", re.MULTILINE)", ")"), "has_number_line"), tmp_path)
+    assert "\\n" in found["call"], found
+
+
 def test_a_rejected_pattern_does_not_stop_the_check():
     old = """
         import re

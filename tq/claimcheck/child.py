@@ -899,11 +899,14 @@ def state_part(a, b):
 
 def output_grade(old, new):
     """What the call printed: a different stdout is strong; a different stderr (warnings, log
-    messages) is subtle."""
+    messages) is subtle.  All of each stream counts: past the part an outcome keeps as text, by its
+    length and digest (see runtime.set_output)."""
     (out_old, err_old), (out_new, err_new) = old.output or ("", ""), new.output or ("", "")
-    if out_old != out_new:
+    (whole_out_old, whole_err_old) = getattr(old, "whole", None) or (None, None)
+    (whole_out_new, whole_err_new) = getattr(new, "whole", None) or (None, None)
+    if out_old != out_new or whole_out_old != whole_out_new:
         return "strong", "printed output differs"
-    if err_old != err_new:
+    if err_old != err_new or whole_err_old != whole_err_new:
         return "subtle", "error output differs (warnings or log messages on stderr)"
     return None
 
@@ -913,8 +916,8 @@ GARBAGE_STDERR = "error output written while garbage was collected differs (warn
 
 
 def garbage_grade(old, new):
-    """What an async call's run printed while the garbage collector ran (see runtime._Garbage), compared only when
-    nothing else differs: the lines of the whole run, in any order, since a collection comes wherever allocations
+    """What a run (an async run, or a plain call) printed while the garbage collector ran (see runtime._Garbage),
+    compared only when nothing else differs: the lines of the whole run, in any order, since a collection comes wherever allocations
     take it.  Subtle at most, on either stream (engine.grade gives it a caveat): when a collection runs, and so
     whether a program prints these lines before it exits, depends on how much each version allocates."""
     (out_old, err_old), (out_new, err_new) = old.garbage or ((), ()), new.garbage or ((), ())
@@ -3343,7 +3346,7 @@ def main():
     from . import strategies  # noqa: F401
     if job["target_old"].get("coroutine"):
         import asyncio  # noqa: F401  (the event loops of the calls, see runtime.CoroutineRun: loaded once, here)
-        runtime.freeze_checker()   # the checker's own objects, before any module of the code under test loads
+    runtime.freeze_checker()   # the checker's own objects, before any module of the code under test loads
     if job.get("sandbox", True):
         if PRIVATE:
             # The temporary folder, found now: code that only asks for it (tempfile.gettempdir()) then gets it, rather

@@ -119,9 +119,11 @@ flowchart LR
    a `str` the code matches against a
    literal regular expression (`re.match`, `re.fullmatch`, `re.search`, or a compiled pattern's methods,
    on the string or its `strip()`, `lower()` and the like) is half the time a string the pattern matches
-   in full. A pattern no generated string can match in full is skipped, and so is one whose strings are
-   long by force (a part repeated more than 100 times, or no match shorter than 256 characters) or whose
-   character classes name more than 65,536 characters in all (`[\U00010000-\U0010FFFF]`, the usual test
+   in full: as it is, with a newline appended when the pattern has a `$` (which also matches before a
+   newline that ends the string, so `re.match(r"\d$", s)` and `re.fullmatch(r"\d", s)` differ on
+   `"1\n"`), and, for a pattern with `^` or `$` under `re.MULTILINE`, as the last line of a short text.
+   A pattern no generated string can match in full is skipped, and so is one whose strings are long by force
+   (a part repeated more than 100 times, or no match shorter than 256 characters) or whose character classes name more than 65,536 characters in all (`[\U00010000-\U0010FFFF]`, the usual test
    for a character outside the Basic Multilingual Plane, names over a million, and Hypothesis would take
    seconds to go through them; `\w`, `.` and `[^/]` are not counted). Trying a pattern, from reading it to
    the first string generated (compiling it and Hypothesis building and checking its strategy included),
@@ -191,8 +193,16 @@ flowchart LR
    run: the run ends with one more collection, and each version's run gives the lines written while garbage
    was collected, compared in any order. A difference there is at most tier B, with a caveat that says so.
    Garbage left before the run (by earlier runs, other copies or the checker) is collected first, printing
-   nothing. So that these collections do not go through the checker's own objects every time, the process that
-   checks an async function freezes the objects it holds before any module of the code loads (one collection,
+   nothing. A plain (not async) call is treated the same way, as a run of its own: the garbage there is before
+   it is collected first, printing nothing; what is written while a collection runs during the call is left
+   out of its printed output; the call ends with one more collection, before what it left behind is read; and
+   the lines each version's call wrote while garbage was collected are compared in any order, at most tier B
+   with the same caveat (a version that only allocates more starts a collection inside its call, which frees
+   its own cycles there, and, before this, the other copies' too). A `__del__` that runs inside the call
+   because reference counting freed its object (no reference cycle) runs at the same point in any program,
+   and what it prints is the call's own output, compared as before. So that these collections do not go
+   through the checker's own objects every time, the process that checks a function freezes the objects it
+   holds before any module of the code loads (one collection,
    then `gc.freeze()`: the checker's objects, Hypothesis's and the standard library's), and the repro script
    does the same. A program can see that in two ways only: `gc.get_freeze_count()` is not 0, and a
    `gc.unfreeze()` in the code unfreezes the checker's objects as well, which changes nothing for the code's
@@ -281,8 +291,10 @@ flowchart LR
 6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
    and whether `except` clauses that caught it still do (a base class it lost; one the code itself
    defines counts at tier B, since an alias the new version keeps would still catch it); changes to
-   the arguments, the instance and module-level data; printed output (with the line numbers of the code's
-   own files left out, as in `m.py:?: UserWarning`: an edit above a line moves it) and the status a
+   the arguments, the instance and module-level data; printed output, all of it (with the line numbers of
+   the code's own files left out, as in `m.py:?: UserWarning`: an edit above a line moves it; past the first
+   4,000 characters of a stream, which are kept as text, by the stream's length and a digest of all of it, so
+   the report shows a long stream's length but not where past that point it differs) and the status a
    `sys.exit` would exit the process with; returned functions (called on derived inputs); returned context managers
    (entered and left, normally and with an exception raised inside); and which objects are shared. A
    new version that runs past the call limit (1 second unless set) on an input the old version answered
@@ -349,8 +361,7 @@ flowchart LR
    [Limits](#limits)), whoever installed them (the GitHub Action, the study's runner, the command line's
    `--guessed`) gives the checker the projects and their folder, and the checker reads, once per check and
    outside the sandbox, which module files each of those distributions installed (its `RECORD`). At its end,
-   after both versions and the fresh copies ran (for an async function, after its runs' garbage collections
-   too), the search's process lists the modules it holds whose file lies in a package folder, and so does
+   after both versions and the fresh copies ran (after their runs' garbage collections too), the search's process lists the modules it holds whose file lies in a package folder, and so does
    each run of the repro script (the two confirmation runs, the second pair after a slow first call, the runs
    with less recursion headroom or with pending tasks let finish, and the run on the fixture's second copy);
    a module whose file a guessed distribution installed means the run imported that project. A
@@ -728,16 +739,22 @@ takes its word. CI runs it on every push, as a job of its own. It fails on any o
   An async function runs as `asyncio.run(main())` runs a `main` that builds its arguments and awaits it; one
   that needs a loop the program already runs (a task started before the call, a server that keeps serving)
   is called without it, and the tasks it leaves pending are cancelled when the call ends, as `asyncio.run`
-  cancels them (a difference that rests on that carries a caveat). What async code writes while the garbage
-  collector runs is compared for the whole run, in any order, not call by call, and only where nothing
-  else differs; what the objects the checker holds after a run (the call's result, the frames an exception
-  holds) print when they are freed is not compared, nor what garbage made before the run prints. Each run
+  cancels them (a difference that rests on that carries a caveat). What code writes while the garbage
+  collector runs is compared for the whole run (a plain function's call is a run of its own), in any order,
+  not where in the run it was written, and only where nothing else differs; what the objects the checker
+  holds after a run (the call's result, the frames an exception holds) print when they are freed is not
+  compared, nor what garbage made before the run prints. Each run
   takes two full collections (not counted in a call's time), which go through what was made since the checker
   froze its own objects (see above): about 1 to 2 ms each. With the budget the study gives each function (300
   inputs, 10 seconds a phase), the async checks tried that found no difference compared 400 to 430 inputs
   each, in 2 to 8 seconds, two to three times as long as when the collector was held still during a call; code
   that unfreezes the checker's objects, or freezes its own (unfrozen with the checker's when its run ends),
-  makes the rest of its check slower. A constructor that runs an event loop of its own (`asyncio.run`,
+  makes the rest of its check slower. A plain call takes one full collection before it and, at its end, a
+  collection of the young generations only (a full one if a collection of an older generation ran during
+  the call, which is when what the call made can have reached the oldest one): on the hunt's 142 pairs of
+  values, which ran the same inputs and gave the same verdicts, the checks took about a fifth more processor
+  time than when nothing was collected around a plain call (149 seconds instead of 123; 169 with a full
+  collection at the end too). A constructor that runs an event loop of its own (`asyncio.run`,
   `run_until_complete`) cannot run inside the loop an async method's call runs in; such a method is unknown,
   with a reason that says so. The loop policy, and a loop the code makes its policy's current loop, are shared
   by both versions in one process, like other interpreter settings. Inputs are generated, so a difference that

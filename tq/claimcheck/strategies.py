@@ -392,7 +392,7 @@ def pattern_strings(pattern, flags, seconds=PROBE_SECONDS):
             find(strategy, lambda text: True, settings=settings(
                 max_examples=25, database=None, derandomize=True, deadline=None, phases=[Phase.generate],
                 suppress_health_check=list(HealthCheck), verbosity=Verbosity.quiet))
-            return strategy
+            return line_ends(strategy, pattern, flags)
         try:
             if threading.current_thread() is threading.main_thread():
                 with timeout(seconds):   # (the time limit needs the main thread's signals)
@@ -404,6 +404,22 @@ def pattern_strings(pattern, flags, seconds=PROBE_SECONDS):
         finally:
             PROBE_SPENT[0] += time.monotonic() - began
     return PROBED[key]
+
+
+def line_ends(strategy, pattern, flags):
+    r"""The strings a pattern matches in full, and, where a line end changes what it matches, those strings at a line
+    end too.  `$` matches before a newline that ends the string as well as at its end (re.match(r"\d$", "1\n")
+    matches, re.fullmatch(r"\d", "1\n") and re.search(r"\d\Z", "1\n") do not), so for a pattern with `$` the
+    match with a newline appended is drawn too; with re.MULTILINE, `^` and `$` match at every line, so for such a
+    pattern the match is drawn as the last line of a short text too ("x\n1": re.search(r"^\d+$", ..., re.M)
+    finds it, the same search without re.M does not)."""
+    options = [strategy]
+    if "$" in pattern:
+        options.append(strategy.map(lambda text: text + "\n"))
+    multiline = flags & re.MULTILINE or re.match(r"\(\?[aiLmsux]*m", pattern)
+    if multiline and ("^" in pattern or "$" in pattern):
+        options.append(st.tuples(st.text(max_size=3), strategy).map(lambda pair: pair[0] + "\n" + pair[1]))
+    return st.one_of(*options) if len(options) > 1 else strategy
 
 
 def extended(strategy, spec, seeds):
