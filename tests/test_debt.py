@@ -530,9 +530,7 @@ def test_two_folders_are_compared(tmp_path, monkeypatch, capsys):
     assert cli.main([old, "--against", new, "--function", "nowhere", *common]) == 2
 
 
-def test_the_reason_starts_where_the_two_versions_part(monkeypatch):
-    monkeypatch.setattr(tla, "check", lambda jar, before, after: {
-        "holds": False, "module": "", "config": "", "input": (True,), "old": ("value", piece.traces(0)[(True,)]), "new": ("value", piece.traces(1)[(True,)])})
+def test_the_reason_starts_where_the_two_versions_part():
     old = HEAD + "    if a:\n        b()\n        c()\n        d()\n    e()\n"
     [piece] = flow.pieces(one(old), one(old.replace("        d()", "        z()").replace("    e()", "    y()")))
     proved, why = cli.Checker("", None).piece(piece, "f")
@@ -570,6 +568,19 @@ def method(line, top="", head="def f(self, a, b):"):
     ("g('{} {x}'.format(a, x=b))", "g(f'{a} {b}')", 1),
     ("g('%r%%' % (a,))", "g(f'{a!r}%')", 0),
     ("g('%s: %r' % (a, b))", "g(f'{a}: {b!r}')", 2),
+    ("g('%s!' % a)", "g(f'{a}!')", 2),   # a is no tuple
+    ("g('%r!' % a.b())", "g(f'{a.b()!r}!')", 1),
+    ("g('x: ' + a + b.c + '!')", "g(f'x: {a}{b.c}!')", 2),   # both are texts
+    ("g(a + '/x')", "g(f'{a}/x')", 1),
+    ("g('%s' % a + ':' + b)", "g(f'{a}:{b}')", 3),
+    ("g('%d of %5.1f' % (a, b))", "g(f'{a} of {b:5.1f}')", 3),   # a is an int, b a number
+    ("g('%d of %i' % (a, len(b)))", "g(f'{a:d} of {len(b)}')", 2),
+    ("g('%02x' % a)", "g(f'{a:02x}')", 1),
+    ("g(f'{repr(a)}')", "g(f'{a!r}')", 0),
+    ("g(f'{str(a)}')", "g(f'{a!s}')", 1),
+    ("g('a' + 'b')", "g('ab')", 0),
+    ("g('x' + f'{a!r}' + 'y')", "g(f'x{a!r}y')", 0),
+    ("g(', '.join([a, 'x', b]))", "g(f'{a}, x, {b}')", 2),
     ("super(C, self).f(a, b)", "super().f(a, b)", 1),
     ("g(set([a, b]))", "g({a, b})", 1),
     ("g(dict(a=a, b=1), dict(), list())", "g({'a': a, 'b': 1}, {}, [])", 0),
@@ -586,8 +597,32 @@ def test_modern_spellings_are_the_same(old, new, assumed):
 
 
 @pytest.mark.parametrize("old, new", [
-    ("g('%s' % a)", "g(f'{a}')"),   # not if a is a tuple
-    ("g('%d' % (a,))", "g(f'{a}')"),
+    ("g('%s' % a)", "g(f'{a!r}')"),
+    ("g('%s' % tuple(a))", "g(f'{tuple(a)}')"),
+    ("g('%s' % ((a,) + b))", "g(f'{(a,) + b}')"),
+    ("g('%s %s' % a)", "g(f'{a} {a}')"),
+    ("g('f(%r)' % 'a b')", "g('f(a b)')"),   # as flynt 1.0.6 does to Jinja2
+    ("g('%5d' % a)", "g(f'{a}')"),
+    ("g('%d' % True)", "g(f'{True}')"),
+    ("g(f'{True:d}')", "g(f'{True}')"),
+    ("g('%-5d' % a)", "g(f'{a:5}')"),
+    ("g('%.2f' % a)", "g(f'{a:.3f}')"),
+    ("g('%x' % a)", "g(f'{a}')"),
+    ("g('%5s' % a)", "g(f'{a:5}')"),   # the other side
+    ("g(f'{repr(a)}')", "g(f'{a}')"),
+    ("g(f'{repr(a, b)}')", "g(f'{a!r}')"),
+    ("g(f'{a:x}')", "g(f'{a}')"),
+    ("g('x' + 3)", "g(f'x{3}')"),   # an error before
+    ("g('x' + [a])", "g(f'x{[a]}')"),
+    ("g('x' + a)", "g(f'x{a!r}')"),
+    ("g('x' + a + b)", "g(f'x{b}{a}')"),
+    ("g(a + b)", "g(f'{a}{b}')"),   # may be numbers
+    ("g(b'x' + a)", "g(f'x{a}')"),
+    ("g(', '.join([a, b]))", "g(f'{a},{b}')"),
+    ("g(', '.join([a, 3]))", "g(f'{a}, 3')"),
+    ("g(', '.join([*a, b]))", "g(f'{a}, {b}')"),
+    ("g(', '.join(a))", "g(f'{a}')"),
+    ("g('%d' % (a, b))", "g(f'{a}')"),
     ("g('%s %r' % (a, b))", "g(f'{b} {a!r}')"),
     ("g('%s %s' % (a, b))", "g(f'{a} {a}')"),
     ("g('{} {}'.format(a, b))", "g(f'{a}{b}')"),
@@ -669,7 +704,7 @@ def test_every_small_format_gives_what_python_gives_or_is_left_alone():
             for given in ("(a,)", "(a, b)", "()", "a", "(a, b, 1)"):
                 e = ast.parse(f"{text!r} % {given}", mode="eval").body
                 same = modern.from_percent(e)
-                if same:
+                if same and not any(a.endswith(" is a plain int") for a in same[1]):   # a and b are none
                     done += 1
                     assert run(same[0]) == run(e), ast.unparse(e)
     assert done > 40
@@ -857,3 +892,47 @@ def test_what_is_outside_a_function(before, after, same):
     assert cli.same_outside(trees, texts, [tidy.functions(t)["C.f"] for t in trees]) == same
     assert (cli.outside(texts[0], ["C.f"]) == cli.outside(texts[1], ["C.f"])) == same   # the plain way
     assert [ast.dump(t) for t in trees] == kept
+
+
+def test_what_is_surely_a_tuple_is_left_out_of_an_f_string():
+    head = "def f(self, *a):"
+    assert not modernized(method("g('%s' % a)", head=head), method("g(f'{a}')", head=head))[0]
+    assert modernized(method("g('%s' % a[0])", head=head), method("g(f'{a[0]}')", head=head))[0]
+
+
+def test_what_python_tells_apart_needs_no_tlc():
+    pieces = [flow.pieces(*(flow.own(ast.parse(f"def f(a):\n    {s}\n").body[0]) for s in pair), set())[0] for pair in [("g(a); h(a)", "h(a); g(a)"), ("g(a) if a else h(a)", "g(a)")]]
+    checker = cli.Checker(None, None)   # to ask TLC would fail
+    checker.prepare([(p, "f") for p in pieces])
+    for p in pieces:
+        proved, why = checker.piece(p, "f")
+        assert not proved and "it does other things, or in another order" in why
+
+
+def test_every_number_format_gives_what_python_gives():
+    ints = [0, 1, -1, 7, -42, 255, 10 ** 12]
+    floats = [0.0, -0.0, 1.5, -2.25, 1e-9, 123456.789, 1e22, float("inf"), float("-inf"), float("nan")]
+    done = 0
+    for flags in map("".join, itertools.chain.from_iterable(itertools.permutations("+ #0-", n) for n in range(4))):
+        for width, digits, kind in itertools.product(["", "1", "6", "12"], ["", ".0", ".2"], "diuxXfFeEgG"):
+            text = f"%{flags}{width}{digits}{kind}"
+            for value in ints + (floats if kind in "fFeEgG" else []):
+                e = ast.parse(f"{text!r} % v", mode="eval").body
+                same = modern.from_percent(e)
+                if same:
+                    done += 1
+                    got = eval(compile(ast.fix_missing_locations(ast.Expression(same[0])), "", "eval"), {"v": value})
+                    assert got == text % value, (text, value)
+    assert done > 10000
+
+
+def test_a_text_that_is_added_up_is_a_question_and_no_proof(tmp_path):
+    """flynt 1.0.6 breaks web.py so: sqlquote(..) gives a query, and "x" + query is one too, but f"x{query}" is a text."""
+    (tmp_path / "a.py").write_text("def f(a):\n    return 'x' + g(a) + 'y'\n\n\ndef h(a):\n    return 'x' + '%r' % a\n")
+    (tmp_path / "b.py").write_text("def f(a):\n    return f'x{g(a)}y'\n\n\ndef h(a):\n    return f'x{a!r}'\n")
+    checker = Trusting()
+    checker.check = lambda old, new, name: {"function": name, "verdict": "not covered", "why": ""}
+    checker.check_flow = lambda old, new, name, rebound: {"function": name, "verdict": "proved", "why": "", "assumes": []}
+    one, two = cli.against(str(tmp_path / "a.py"), str(tmp_path / "b.py"), None, checker, lambda r: None)
+    assert one["verdict"] == "not proved" and one["why"].startswith("the same if these are plain texts: g(a).")
+    assert two["verdict"] == "proved" and two["assumes"] == ["a is no tuple"]

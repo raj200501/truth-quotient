@@ -16,8 +16,9 @@ python -m tq debt old/ --against new/             # the same for two folders, su
 ```
 
 `--against` sets a changed docstring or type hint aside, and then lists it under `assumes`. When it can't prove a rewrite, it says where the two versions part.
-It reads modern spellings as the old ones: `super()`, f-strings for `.format(..)` and for `%` with a tuple, `{..}` for `set([..])` and `dict(..)`, `OSError` for `IOError`, `open(f)` for `open(f, "r")`, `return v` for `x = v; return x`, `[*a, b]` for `a + [b]`, `contextlib.suppress(E)` for `except E: pass`, `return any(..)` and `return all(..)` for the loops that they stand for, `yield from`. Where that has a condition,
+It reads modern spellings as the old ones: `super()`, f-strings for `.format(..)` and `%`, `{..}` for `set([..])` and `dict(..)`, `OSError` for `IOError`, `open(f)` for `open(f, "r")`, `return v` for `x = v; return x`, `[*a, b]` for `a + [b]`, `contextlib.suppress(E)` for `except E: pass`, `return any(..)` and `return all(..)` for the loops that they stand for, `yield from`. Where that has a condition,
 `assumes` gives it: read those lines, as the proof doesn't cover them.
+For `"x" + a` as `f"x{a}"` it gives no proof, but says which values must be plain texts: flynt broke web.py so.
 Of 2,981 functions that Ruff's safe fixes changed it proved 2,571, and one that it refused was a fix that is wrong ([more](debt/real.md#changes-that-ruff-made)).
 Between releases of ten packages it proved 34 functions that people had rearranged ([the numbers](debt/real.md#changes-that-people-made)).
 
@@ -155,7 +156,7 @@ that does pass: 5,728, of 941 forms. The whole run takes about 15 minutes on 4 c
 of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
 
 [`debt/check_against.py`](debt/check_against.py) attacks `--against` as a whole, with the comparison of spellings, which no proof covers. It plants one mistake, mostly in an
-expression, in the old or the new version of functions that Ruff's fixes or a newer release changed. Of 532,852, none passes, apart from 152 that take back just what had been refused, and those that Python itself
+expression, in the old or the new version of functions that Ruff's fixes or a newer release changed. Of 811,300, none passes, apart from 152 that take back just what had been refused, and those that Python itself
 defines to be the same. `--self-test` breaks the comparison in 17 ways, one at a time, and the attack notices each.
 
 ## Setting it up

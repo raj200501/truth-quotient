@@ -1,8 +1,8 @@
 """Two spellings of one thing that Python 3 made common: `super(C, self)` and `super()`, `"{}".format(x)` and an f-string, ..
 
 For --against.  Both versions of a function are brought to one spelling before they are compared.  Where that is only right
-under a condition, the condition is given, and goes with the verdict.  Where it is too easy to be wrong nothing is done:
-`"%s" % x` is something else if x is a tuple, so it takes a tuple written out.
+under a condition, the condition is given, and goes with the verdict.  Where it is surely wrong nothing is done:
+`"%s" % x` is something else if x is a tuple, as that of `def f(*x)` is.
 """
 import ast
 import copy
@@ -12,7 +12,8 @@ import string
 SAME_ERRORS = ("IOError", "EnvironmentError")   # in Python 3, other names of OSError
 QUIET = "turning values into text doesn't fail and has no effects of its own"
 ORDER = "nothing depends on the order in which a set gives its members, as set([..]) and {..} can differ there"
-SPLIT = re.compile(r"%(.)", re.S)
+DOUBTED = " is a plain str"   # Not enough for a proof: web.py adds texts to its queries, and Jinja2 to Markup, and an f-string of those is something else
+SPLIT = re.compile(r"%([-+ #0]*)(\d*)(\.\d+)?(.)", re.S)
 
 
 def join(parts):
@@ -63,24 +64,118 @@ def from_format(e):
     return join(parts), [QUIET] if len(used) > 1 else []
 
 
-def from_percent(e):
-    """"%s, %r" % (a, b) as an f-string, or None"""
-    if not isinstance(e.right, ast.Tuple) or any(isinstance(a, ast.Starred) for a in e.right.elts):
+def surely_text(x):
+    """A plain str, whatever the names in it are"""
+    return isinstance(x, ast.JoinedStr) or (isinstance(x, ast.Constant) and isinstance(x.value, str)) or (
+        isinstance(x, ast.BinOp) and isinstance(x.op, ast.Mod) and surely_text(x.left)) or (
+        isinstance(x, ast.Call) and isinstance(x.func, ast.Attribute) and x.func.attr in ("format", "join") and surely_text(x.func.value))
+
+
+def surely_int(x, rebound):
+    return isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id in ("len", "id", "ord", "int") and not rebound & {x.func.id, "*"}
+
+
+def surely_no_number(x, word):
+    return surely_text(x) or (isinstance(x, ast.Constant) and type(x.value) not in ((int,) if word == "int" else (int, float)))
+
+
+def number(flags, width, digits, kind, x, rebound):
+    """(the format of an f-string for "%5d", "%.2f", .., what that assumes), or None.  "%d" cuts 1.5 off, and gives 1 for True."""
+    if "-" in flags or (digits and kind in "diuxX") or ("0" in flags and kind not in "diuxX"):   # "%05f" and "05f" differ for infinity
         return None
-    text, parts, at, given = e.left.value, [], 0, list(e.right.elts)
+    spec = "".join(f for f in "+ #0" if f in flags and not (f == " " and "+" in flags) and not (f == "#" and kind in "diu")) + width + (digits or "")
+    spec += "" if kind in "diu" and not spec else "d" if kind in "iu" else kind
+    word = "int" if kind in "diuxX" else "int or float"
+    if surely_no_number(x, word):
+        return None
+    return spec, [] if surely_int(x, rebound) else [f"{ast.unparse(x)} is a plain {word}"]
+
+
+def from_percent(e, tuples=(), rebound=frozenset()):
+    """"%s, %r" % (a, b) as an f-string, or None.  `tuples`: names that are surely tuples."""
+    given, assumed = [e.right], []
+    if isinstance(e.right, ast.Tuple):
+        given = list(e.right.elts)
+        if any(isinstance(a, ast.Starred) for a in given):
+            return None
+    elif any(isinstance(x, ast.Tuple) or (isinstance(x, ast.Name) and x.id in tuples) or (isinstance(x, ast.Call) and ast.unparse(x.func) == "tuple")
+             for x in added_up(e.right)):
+        return None
+    elif not surely_text(e.right) and not surely_int(e.right, rebound):
+        assumed.append(f"{ast.unparse(e.right)} is no tuple")
+    many, text, parts, at = len(given) > 1, e.left.value, [], 0
     for m in SPLIT.finditer(text):
         parts.append(text[at:m.start()])
         at = m.end()
-        if m[1] == "%":
+        flags, width, digits, kind = m.groups()
+        if m[0] == "%%":
             parts.append("%")
-        elif m[1] in "sr" and given:
-            parts.append((given.pop(0), ord("r") if m[1] == "r" else -1, ""))
+        elif m[0] in ("%s", "%r") and given:
+            parts.append((given.pop(0), ord("r") if kind == "r" else -1, ""))
+        elif kind in "diuxXfFeEgG" and given and (same := number(flags, width, digits, kind, given[0], rebound)):
+            parts.append((given.pop(0), -1, same[0]))
+            assumed += same[1]
         else:
             return None
     if given or "%" in text[at:]:
         return None
-    plain = [ast.unparse(p[0]) for p in parts if isinstance(p, tuple) and p[1] == -1]
-    return join([*parts, text[at:]]), [QUIET] * (len(e.right.elts) > 1) + [f"format() and str() give the same for {x}" for x in plain]
+    sure = [a.rsplit(" is a plain ", 1)[0] for a in assumed if " is a plain " in a]
+    assumed = [a for a in assumed if not (a.endswith(" is no tuple") and a[:-len(" is no tuple")] in sure)]
+    plain = [ast.unparse(p[0]) for p in parts if isinstance(p, tuple) and p[1] == -1 and not p[2] and not surely_int(p[0], rebound) and ast.unparse(p[0]) not in sure]
+    return join([*parts, text[at:]]), [QUIET] * many + assumed + [f"format() and str() give the same for {x}" for x in plain]
+
+
+def added_up(e):
+    """a + b + c as [a, b, c]"""
+    return added_up(e.left) + added_up(e.right) if isinstance(e, ast.BinOp) and isinstance(e.op, ast.Add) else [e]
+
+
+def from_texts(parts):
+    """"a" + x, or "".join(["a", x]), as f"a{x}".  If x is something else, adding it up fails, or does something of
+    its own, so what comes out of this is a question and no proof."""
+    if any(isinstance(x, (ast.Constant, ast.List, ast.Tuple, ast.Dict, ast.Set)) and not surely_text(x) for x in parts):
+        return None   # it surely fails
+    values, assumed = [], []
+    for x in parts:
+        if not surely_text(x):
+            assumed.append(ast.unparse(x) + DOUBTED)
+        values.append(x.value if isinstance(x, ast.Constant) else (x, -1, ""))
+    return join(values), assumed
+
+
+def plainer(e, rebound):
+    """An f-string with {x!r} for {repr(x)}, and {x} for {str(x)}, {x!s} and {x:d}, or None if it has none of those"""
+    values, assumed, changed = [], [], False
+    for v in e.values:
+        x = v.value
+        if isinstance(v, ast.FormattedValue):
+            alone, spec = v.format_spec is None, ast.dump(v.format_spec) if v.format_spec else ""
+            made = isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id in ("str", "repr") and not rebound & {x.func.id, "*"} \
+                and len(x.args) == 1 and not x.keywords and not isinstance(x.args[0], ast.Starred)
+            if alone and made and v.conversion == -1:
+                v = ast.FormattedValue(x.args[0], ord("r") if x.func.id == "repr" else ord("s"), None)
+            if alone and v.conversion == ord("s"):
+                v = ast.FormattedValue(v.value, -1, None)
+                assumed.append(f"format() and str() give the same for {ast.unparse(v.value)}")
+            if v.conversion == -1 and spec == ast.dump(ast.JoinedStr([ast.Constant("d")])) and not surely_no_number(x, "int"):
+                v = ast.FormattedValue(x, -1, None)
+                assumed += [] if surely_int(x, rebound) else [f"{ast.unparse(x)} is a plain int"]
+        changed |= v is not e.values[len(values)]
+        values.append(v)
+    return (ast.JoinedStr(values), assumed) if changed else None
+
+
+def one_text(e):
+    """An f-string without f-strings or texts as its parts: f"{f'{a}b'}c" as f"{a}bc"."""
+    values = []
+    for v in e.values:
+        whole = isinstance(v, ast.FormattedValue) and v.conversion == -1 and v.format_spec is None
+        for x in v.value.values if whole and isinstance(v.value, ast.JoinedStr) else [v.value] if whole and surely_text(v.value) and isinstance(v.value, ast.Constant) else [v]:
+            if isinstance(x, ast.Constant) and values and isinstance(values[-1], ast.Constant):
+                values[-1] = ast.Constant(values[-1].value + x.value)
+            else:
+                values.append(x)
+    return ast.JoinedStr(values)
 
 
 def pieces_of(e):
@@ -122,17 +217,23 @@ def from_sum(e, rebound):
 
 
 class Modern(ast.NodeTransformer):
-    """`leave`: dumps of expressions to leave as they are, as both versions have them.  `method`: (class, first parameter) or None."""
+    """`leave`: dumps of expressions to leave as they are, as both versions have them.  `method`: (class, first parameter) or None.
+    `texts`: whether to make f-strings of what adds up texts too.  `tuples`: names that are surely tuples."""
 
-    def __init__(self, leave, rebound, method):
-        self.leave, self.rebound, self.method, self.assumed, self.inner = leave, rebound, method, [], 0
+    def __init__(self, leave, rebound, method, texts=True, tuples=()):
+        self.leave, self.rebound, self.method, self.texts, self.tuples, self.assumed, self.inner = leave, rebound, method, texts, tuples, [], 0
 
     def found(self, e):
         """(the common spelling, what that assumes) of an expression, or None"""
         if isinstance(e, ast.BinOp) and isinstance(e.op, ast.Mod) and isinstance(e.left, ast.Constant) and isinstance(e.left.value, str):
-            return from_percent(e)
+            return from_percent(e, self.tuples, self.rebound) if self.texts or isinstance(e.right, ast.Tuple) else None
         if isinstance(e, ast.BinOp) and isinstance(e.op, ast.Add):
+            parts = added_up(e)
+            if self.texts and any(map(surely_text, parts)) and not any(isinstance(x, (ast.List, ast.Tuple)) for x in parts):
+                return from_texts(parts)
             return from_sum(e, self.rebound)
+        if isinstance(e, ast.JoinedStr) and self.texts:
+            return plainer(e, self.rebound)
         if isinstance(e, ast.Name) and e.id in SAME_ERRORS and isinstance(e.ctx, ast.Load) and not self.rebound & {e.id, "OSError", "*"}:
             return ast.Name("OSError", ast.Load()), []
         if not isinstance(e, ast.Call):
@@ -141,6 +242,9 @@ class Modern(ast.NodeTransformer):
             return from_format(e)
         if isinstance(e.func, ast.Attribute) and not e.keywords:
             on, a = e.func.value, e.args
+            if self.texts and e.func.attr == "join" and isinstance(on, ast.Constant) and isinstance(on.value, str) and len(a) == 1 \
+                    and isinstance(a[0], (ast.List, ast.Tuple)) and not any(isinstance(x, ast.Starred) for x in a[0].elts):
+                return from_texts([y for x in a[0].elts for y in (on, x)][1:])
             if e.func.attr == "get" and len(a) == 2 and isinstance(a[1], ast.Constant) and a[1].value is None:
                 return ast.Call(e.func, a[:1], []), [f"{ast.unparse(e.func)}() gives None if it finds nothing, as that of a dict does"]
             if e.func.attr == "split" and isinstance(on, ast.Constant) and isinstance(on.value, str) and all(
@@ -167,13 +271,16 @@ class Modern(ast.NodeTransformer):
 
     def visit(self, e):
         same = self.found(e) if isinstance(e, ast.expr) and ast.dump(e) not in self.leave else None
-        if same:
+        while same:   # what comes out may have a common spelling itself
             e, assumed = same
             self.assumed += [a for a in assumed if a not in self.assumed]
+            same = self.found(e) if self.texts else None
         inner = isinstance(e, (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and self.top is not e
         self.inner += inner
         e = self.generic_visit(e)
         self.inner -= inner
+        if isinstance(e, ast.JoinedStr):
+            return one_text(e)
         if isinstance(e, ast.With):
             return self.suppressed(e)
         if isinstance(e, ast.ClassDef) and [ast.dump(b) for b in e.bases] == ["Name(id='object', ctx=Load())"] and not self.rebound & {"object", "*"}:
@@ -343,9 +450,15 @@ def alike(old, new, rebound, methods):
     sets = [{ast.dump(n) for n in ast.walk(f) if isinstance(n, (ast.Return, ast.For))} for f in (old, new)]
     first = [a for f, other in zip((old, new), reversed(sets)) for a in written_out(f, set(rebound), other)]
     has = [{ast.dump(n) for n in ast.walk(f) if isinstance(n, ast.expr)} for f in (old, new)]
-    out, assumed = [], list(dict.fromkeys(first))
-    for f, other, method in zip((old, new), reversed(has), methods):
-        modern = Modern(other, set(rebound), method)
-        out.append(ast.fix_missing_locations(modern.run(f)))
-        assumed += [a for a in modern.assumed if a not in assumed]
+    texts = [{d for d in dumps if d.startswith(("JoinedStr(", "Constant(value='", 'Constant(value="'))} for dumps in has]
+    first = list(dict.fromkeys(first))
+    for more in (False, True):   # what adds up texts has more to assume, so it is only for what differs without
+        out, assumed = [], list(first)
+        for f, other, method in zip((old, new), reversed(has), methods):
+            stars = {a.vararg.arg for a in ast.walk(f) if isinstance(a, ast.arguments) and a.vararg}
+            modern = Modern(other, set(rebound), method, more, stars)
+            out.append(ast.fix_missing_locations(modern.run(copy.deepcopy(f))))
+            assumed += [a for a in modern.assumed if a not in assumed]
+        if texts[0] == texts[1] or ast.dump(out[0]) == ast.dump(out[1]):
+            break
     return out, assumed

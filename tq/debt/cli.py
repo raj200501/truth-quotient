@@ -183,9 +183,12 @@ class Checker:
         return found
 
     def prepare(self, pieces, at_once=24):
-        """Decide each form that is new among [(piece, name)], several at a time, for piece() to find."""
+        """Decide each form that is new among [(piece, name)], several at a time, for piece() to find.  Where Python gives other
+        events already nothing is left to prove, so TLC is only asked if there is a folder to keep its files in."""
         forms = {}
         for piece, name in pieces:
+            if not self.evidence and piece.traces(0) != piece.traces(1):
+                continue
             before, after = piece.functions
             files, plain = rattle.crate(before, after, "tq_debt_flow")
             key = tuple(sorted(files.items()))
@@ -225,9 +228,13 @@ class Checker:
     def piece(self, piece, name):
         """(whether it is proved, why not).  Pieces of one form are proved once."""
         self.prepare([(piece, name)])
-        key = tuple(sorted(rattle.crate(*piece.functions, "tq_debt_flow")[0].items()))
         mine = [piece.traces(0), piece.traces(1)]
-        a, b, c = self.known[key]
+        if self.evidence or mine[0] == mine[1]:
+            a, b, c = self.known[tuple(sorted(rattle.crate(*piece.functions, "tq_debt_flow")[0].items()))]
+        else:
+            alike = lambda k: next((i for i, (x, y) in enumerate(zip(mine[0][k], mine[1][k])) if x != y), len(mine[0][k]))   # noqa: E731
+            a = max((k for k, v in mine[0].items() if v != mine[1][k]), key=alike)   # where they part last says most
+            b, c = mine[0][a], mine[1][a]
         if isinstance(a, bool):
             if c != mine:
                 raise RuntimeError(f"{name}: the translation to TLA+ is wrong: CPython gives other events")
@@ -515,6 +522,9 @@ def against(old_path, new_path, only, checker, say):
             second = checker.check_flow(*versions, name, rebound_in(old, new))
             if second["verdict"] == "proved":
                 second["assumes"] += assumed
+                doubted = [a[:-len(modern.DOUBTED)] for a in assumed if a.endswith(modern.DOUBTED)]
+                if doubted:
+                    second.update(verdict="not proved", why=f"the same if these are plain texts: {', '.join(doubted)}.  With others, such as Markup, + does something of its own")
             if second["verdict"] == "not covered":
                 second["why"] += changes(*versions)
             if second["verdict"] == "proved" or record["verdict"] == "not covered":

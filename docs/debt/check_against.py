@@ -41,7 +41,8 @@ def mistakes_at(n, names):
         for i in range(size):
             if size > least:
                 yield f"one of {field} left out", lambda m, i=i: getattr(m, field).pop(i)
-            if i + 1 < size and ast.dump(getattr(n, field)[i]) != ast.dump(getattr(n, field)[i + 1]):
+            one, two = (ast.dump(x).replace(", kind='u'", "") for x in (getattr(n, field)[i], getattr(n, field)[min(i + 1, size - 1)]))
+            if one != two:
                 yield f"two of {field} swapped", lambda m, i=i: getattr(m, field).__setitem__(slice(i, i + 2), getattr(m, field)[i:i + 2][::-1])
 
     if isinstance(n, ast.Name):
@@ -77,7 +78,7 @@ def mistakes_at(n, names):
         yield from of_list("ifs")
     elif isinstance(n, ast.FormattedValue):
         yield "another conversion", lambda m: setattr(m, "conversion", -1 if m.conversion == ord("r") else ord("r"))
-        if n.format_spec:
+        if n.format_spec and ast.unparse(n.format_spec) not in ("f'd'", 'f"d"'):   # {x:d} is {x} for an int, which `assumes` has
             yield "its format left out", lambda m: setattr(m, "format_spec", None)
     elif isinstance(n, ast.ExceptHandler):
         yield "another exception", lambda m: setattr(m, "type", ast.Name("Another", ast.Load()))
@@ -217,6 +218,11 @@ def attack(pair, most=12, statements=True):
 EXAMPLES = [   # each rule of modern.py, before and after
     ("return g('{} {x!r:>5}'.format(a, x=b))", "return g(f'{a} {b!r:>5}')"),
     ("return '%s: %r%%' % (a, b)", "return f'{a}: {b!r}%'"),
+    ("return g('%02x of %.2f' % (a, b))", "return g(f'{a:02x} of {b:.2f}')"),
+    ("return g('x' + a + ':' + b)", "return g(f'x{a}:{b}')"),
+    ("return g('p' + 'q%s' % a + b)", "return g('p' + f'q{a}' + b)"),
+    ("return g(', '.join([a, 'x', b]))", "return g(f'{a}, x, {b}')"),
+    ("return g(f'{repr(a)}: {str(b)}')", "return g(f'{a!r}: {b!s}')"),
     ("return super(C, self).f(a, b)", "return super().f(a, b)"),
     ("return g(set([a, b, 1]))", "return g({a, b, 1})"),
     ("return g(dict(a=a, b=b))", "return g({'a': a, 'b': b})"),
@@ -236,7 +242,9 @@ EXAMPLES = [   # each rule of modern.py, before and after
 BREAKAGES = [   # (what modern.py says, what it says when broken)
     ("ast.FormattedValue(value, conversion,", "ast.FormattedValue(value, -1,"),
     ("ast.JoinedStr([ast.Constant(spec)]) if spec else None", "None"),
-    ('ord("r") if m[1] == "r" else -1', "-1"),
+    ('ord("r") if kind == "r" else -1', "-1"),
+    ("values[-1] = ast.Constant(values[-1].value + x.value)", "pass"),
+    ('ord("r") if x.func.id == "repr" else ord("s")', "-1"),
     ("for x in e.type.elts}", "for x in e.type.elts[:1]}"),
     ('said(kind == "all")', "said(False)"),
     ("else ast.If(ast.UnaryOp(ast.Not(), e.elt)", "else ast.If(e.elt"),

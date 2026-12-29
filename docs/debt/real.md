@@ -158,13 +158,38 @@ Many of the refusals were edits like `super(C, self)` to `super()`, `"{}".format
 Of the 1,512 now proved, 119 assume nothing, 989 only that nothing reads the docstring or type hints, and 404 have a condition to look at under `assumes`, such as
 "format() and str() give the same for x".
 
-These spellings are matched in Python, before the proof, so we checked that part on its own ([`check_modern.py`](check_modern.py)): 7,756 such expressions of the packages here and of
-Python's library. 6,804 could be run in both spellings, with stand-ins that note what happens, and gave the same. Of 46,775 planted mistakes, 96 make no difference and the others are all seen.
+These spellings are matched in Python, before the proof, so we checked that part on its own ([`check_modern.py`](check_modern.py)): 15,975 such expressions of the packages here and of
+Python's library. 13,574 could be run in both spellings, with stand-ins that note what happens, and gave the same. Of 49,709 planted mistakes, 380 make no difference and the others are all seen.
 The first run found an error of ours: `set([7, 8, 47])` and `{7, 8, 47}` are equal, but can give their members in another order. That is now a condition.
-`"%s" % x` is left alone, as it does something else if x is a tuple.
+At first `"%s" % x` was left alone, as it does something else if x is a tuple. [Now](#changes-that-pyupgrade-and-flynt-made) that is a condition.
 
 Some of these work on whole statements, which that check doesn't go over. So we also rewrote [Python's own library](#pythons-standard-library) with every rule wherever it fits: 955 functions got another spelling, 54 return
 directly, and in 37 `any`, `all`, `bool` or a loop that yields changed. All of the 42,206 tests that Python has for it had the same outcome as before. The conditions were not looked at, so that also says that they hold there, as far as the tests see.
+
+## Changes that pyupgrade and flynt made
+
+*29 Dec 2026.* Two more tools that rewrite code, on the same packages: pyupgrade 3.22.0 (`--py39-plus`), and flynt 1.0.6 (`-tc -tj`), which makes f-strings of `%` and of texts that are added up.
+
+| | Functions | Proved | Not proved | Not covered |
+|---|---|---|---|---|
+| pyupgrade | 2,833 | 2,298 | 461 | 74 |
+| flynt | 3,117 | 2,323 | 792 | 2 |
+
+Both make mistakes, which the tool refused or, in the last case, reported as not covered:
+
+- pyupgrade writes `a, b = [x for x in y]` as `a, b = (*y)`, which isn't Python. A test file of nltk can't be read after it.
+- flynt on Python 3.13 writes `"raise TemplateRuntimeError(%r)" % "extended multiple times"` without the quotes, in code of Jinja2 that writes code. A template that extends twice is then a `SyntaxError` without that message.
+- flynt writes `"x" + query` as `f"x{query}"`. In web.py `query` is no text but an `SQLQuery`, which stays one if a text is added. 11 tests fail after it. It is the same with `Markup` in Jinja2, where a test fails.
+- flynt writes `r"0[xX]" + _hex + r"+\b"` as `rf"0[xX]{_hex}" + "+\b"`. Without its `r`, `\b` is no end of a word but a backspace, and Pygments no longer reads those numbers. One test fails.
+
+The third was a lesson for us. We had just taught the tool that `"x" + a` and `f"x{a}"` are the same if a is a plain text, and it said "proved", with that condition, for the very functions that break. So this is
+now "not proved", and says which values to look at: 769 of flynt's functions.
+
+New conditions are "x is no tuple" for `"%s" % x`, and "x is a plain int" for `"%d" % x`. All of the number formats give the same as an f-string on the numbers that we tried, or are left alone.
+
+To check, we put only the proved changes into the packages, 2,179 of flynt's (as run on Python 3.11, like these tests) and 2,271 of pyupgrade's. The 6,647 outcomes of the tests of eight packages stay the same.
+
+At first the comparison with flynt's version didn't end in 9 minutes: the tool started TLC for each function that it refused. Python shows a difference before that, so TLC is now only asked where Python finds none, and it takes 2 minutes.
 
 ## Changes that Ruff made
 
@@ -174,6 +199,8 @@ directly, and in 37 `any`, `all`, `bool` or a loop that yields changed. All of t
 |---|---|---|---|---|---|
 | those it calls safe | 2,981 | 2,571 | 783 | 357 | 53 |
 | and the unsafe ones | 5,798 | 3,282 | 1,516 | 2,176 | 340 |
+
+(That was at first. With the spellings that came with [flynt](#changes-that-pyupgrade-and-flynt-made), 4,544 of the last row are proved.)
 
 We went through the refusals among the safe fixes, one of each kind. Most are right, such as `assertEquals` to `assertEqual`. One is not:
 

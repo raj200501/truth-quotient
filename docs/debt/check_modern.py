@@ -14,6 +14,7 @@ import copy
 import os
 import re
 import sys
+import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
@@ -25,6 +26,9 @@ log = []
 class Thing:
     def __init__(self, path):
         self._path = path
+
+    def __hash__(self):   # so that a set of them has the same order each time
+        return zlib.crc32(self._path.encode())
 
     def __getattr__(self, name):
         if name.startswith("__"):
@@ -45,11 +49,11 @@ class Thing:
         log.append(("item", self._path, repr(i)))
         return Thing(f"{self._path}[{i!r}]")
 
-    def __add__(self, other):   # as the list or tuple that it is assumed to be
-        return type(other)(self) + other if isinstance(other, (list, tuple)) else Sum(self, other) if isinstance(other, Thing) else NotImplemented
+    def __add__(self, other):   # as the list, tuple or text that it is assumed to be
+        return f"{self}{other}" if isinstance(other, str) else type(other)(self) + other if isinstance(other, (list, tuple)) else Sum(self, other) if isinstance(other, Thing) else NotImplemented
 
     def __radd__(self, other):
-        return other + type(other)(self) if isinstance(other, (list, tuple)) else NotImplemented
+        return f"{other}{self}" if isinstance(other, str) else other + type(other)(self) if isinstance(other, (list, tuple)) else NotImplemented
 
     def __iter__(self):
         return iter([Thing(f"first of {self._path}"), Thing(f"second of {self._path}")])
@@ -76,24 +80,52 @@ class Sum(Thing):
     def __iter__(self):
         return (x for part in self._both for x in part)
 
+    def __format__(self, spec=""):   # one that is added to a text is one itself
+        return "".join(format(x) for x in self._both)
+
+    __str__ = __format__
+
 
 class Names(dict):
     def __missing__(self, name):
         if name in ("set", "dict", "list", "tuple", "sorted", "IOError", "EnvironmentError", "OSError", "str", "repr"):
             return getattr(builtins, name)
+        if name in ("len", "id", "ord", "int"):
+            return lambda *a: log.append(("call", name, repr(a))) or zlib.crc32(repr(a).encode()) % 97   # small, as some texts are made that long
         log.append(("name", name))
         return Thing(name)
+
+
+class Joined(ast.NodeTransformer):
+    """What is given to "".join([..]) turned into the text that it is assumed to be"""
+
+    def visit_Call(self, e):
+        e = self.generic_visit(e)
+        if isinstance(e.func, ast.Attribute) and e.func.attr == "join" and isinstance(e.func.value, ast.Constant) and e.args and isinstance(e.args[0], (ast.List, ast.Tuple)):
+            e.args[0].elts = [ast.JoinedStr([ast.FormattedValue(x, -1)]) for x in e.args[0].elts]
+        return e
 
 
 def run(e):
     """(the result, what happened in which order) of an expression; None if the stand-ins can't do it"""
     log.clear()
     try:
-        got = eval(compile(ast.fix_missing_locations(ast.Expression(copy.deepcopy(e))), "", "eval"), {"__builtins__": {}}, Names())   # noqa: S307
+        got = eval(compile(ast.fix_missing_locations(ast.Expression(Joined().visit(copy.deepcopy(e)))), "", "eval"), {"__builtins__": {}}, Names())   # noqa: S307
     except Exception:
         return None
     address = re.compile(r" at 0x[0-9a-f]+")   # of lambdas and generators, which are new each time
     return address.sub("", repr(sorted(map(repr, got)) if isinstance(got, set) else got)), tuple(tuple(address.sub("", x) for x in entry) for entry in log)
+
+
+def holds(assumed):
+    """Whether what must be a plain str or number is one here.  A stand-in is taken for a str, but can't be a number."""
+    what, _, kind = assumed.rpartition(" is a plain ")
+    if not what or kind not in ("str", "int", "int or float"):
+        return True
+    try:
+        return isinstance(eval(what, {"__builtins__": {}}, Names()), (str, Thing) if kind == "str" else (int, float))   # noqa: S307
+    except Exception:
+        return False
 
 
 def happened(entries):
@@ -149,7 +181,7 @@ def main():
                         continue
                     seen.add(hash(ast.dump(e)))
                     func = getattr(e, "func", None)
-                    kind = type(e).__name__ + " " + (func.id if isinstance(func, ast.Name) else func.attr if func else type(e.op).__name__)
+                    kind = type(e).__name__ + " " + (func.id if isinstance(func, ast.Name) else func.attr if func else type(e.op).__name__ if hasattr(e, "op") else "")
                     one, two = run(e), run(same[0])
                     if one is None and two is None:
                         count[kind, "could not be run"] += 1
@@ -157,6 +189,10 @@ def main():
                     ordered = not same[1]
                     good = one and two and one[0] == two[0] and (one[1] == two[1] if ordered else happened(one[1]) == happened(two[1]))
                     count[kind, "the same" + (", in the same order" if ordered else "")] += 1
+                    if not good and not all(map(holds, same[1])):
+                        count[kind, "the same"] -= 1
+                        count[kind, "what it assumes isn't so here"] += 1
+                        continue
                     if not good:
                         wrong.append((path, ast.unparse(e), one, two))
                     if one is None:
