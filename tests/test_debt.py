@@ -401,7 +401,9 @@ def test_forms_are_proved_together_once_each_and_a_refusal_stays_with_its_own(no
     prover = OneBad()
     checker = cli.Checker("jar", prover)
     checker.prepare([(p, "f") for p in PIECES])
-    assert [checker.piece(p, "f") for p in PIECES] == [(True, ""), (True, ""), (False, "open goals")]
+    *good, (proved, why) = [checker.piece(p, "f") for p in PIECES]
+    assert good == [(True, ""), (True, "")] and not proved
+    assert why.startswith("Rattle did not finish the proof, though TLC finds no difference (open goals)")
     assert prover.asked == [["tq_debt_flows_0"], ["tq_debt_flow_0", "tq_debt_flow_1"]]
 
 

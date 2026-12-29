@@ -116,7 +116,7 @@ The exit status is 0 if every change is proved, 1 if one differs, 3 if one is no
 
 ## What it covers
 
-**Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. Files with tabs, form feeds or mixed
+**Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. From 9 on, Rattle may not finish the proof of a right change, and then the tool refuses it. Files with tabs, form feeds or mixed
 line ends are skipped, and the tool names them; Windows line ends are fine, and kept. Skipped too are edits that need a line longer than `--width` (100), and the tool names those functions at the end.
 Of Python 3.13's standard library, it finds something to tidy in 807 functions.
 
@@ -155,7 +155,7 @@ Rattle refused the other 10, and none was proved. Another 103 fell outside the s
 [`debt/check_flow.py`](debt/check_flow.py) does the same for control flow, on the standard library ([log](debt/check_flow.log)). Its judge is an interpreter of
 its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 28,633 one-step
 changes it tells 20,260 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Of the 9,203 pieces that
-do pass, Rattle proves 9,201, and the tool refuses the other two: they make no difference, but have ten conditions each, too many for the proof. The whole run takes about 25 minutes on 4 cores. An earlier run
+do pass, Rattle proves 9,201, and the tool refuses the other two: they make no difference, but have ten conditions each, and from about nine the proof may not finish. The whole run takes about 25 minutes on 4 cores. An earlier run
 of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
 
 [`debt/check_against.py`](debt/check_against.py) attacks `--against` as a whole, with the comparison of spellings, which no proof covers. It plants one mistake, mostly in an

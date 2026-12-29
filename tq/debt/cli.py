@@ -241,6 +241,8 @@ class Checker:
         if isinstance(a, bool):
             if c != mine:
                 raise RuntimeError(f"{name}: the translation to TLA+ is wrong: CPython gives other events")
+            if not a and b.startswith("open goals"):
+                b = f"Rattle did not finish the proof, though TLC finds no difference ({b}). This happens from about 9 tests in one piece"
             return a, b
         if mine[0][tuple(a)] != b or mine[1][tuple(a)] != c:
             raise RuntimeError(f"{name}: the translation to TLA+ is wrong: CPython gives other events")
