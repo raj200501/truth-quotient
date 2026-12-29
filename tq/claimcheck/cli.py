@@ -20,6 +20,7 @@ difference" result whose run imported one gets a note (engine.check_change).
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -181,8 +182,13 @@ def code(text):
     text = " ".join(str(text).split()).replace("|", "\\|")
     if len(text) > 160:
         text = text[:157] + "..."
-    fence = "``" if "`" in text else "`"
-    return f"{fence} {text} {fence}" if fence == "``" else f"`{text}`"
+    if "`" not in text:
+        return f"`{text}`"
+    # A fence longer than any run of backticks in the text, padded with spaces (CommonMark), so that no run in the
+    # text, which the code under test may have returned, can close the span and let markdown out into the comment.
+    longest = max(len(run) for run in re.findall(r"`+", text))
+    fence = "`" * (longest + 1)
+    return f"{fence} {text} {fence}"
 
 
 # Errors whose message names what is missing: the message is the explanation.
@@ -282,7 +288,7 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
             + (f"; note: {r['guessed_note']}" if r.get("guessed_note") else "") + ")" for r in same[:10]))
     if unknown:
         lines.append("")
-        lines.append("Not checked: " + "; ".join(f"{code(r.get('qualname') or r.get('path'))}: {(r.get('reason') or 'unknown')[:120]}"
+        lines.append("Not checked: " + "; ".join(f"{code(r.get('qualname') or r.get('path'))}: {code((r.get('reason') or 'unknown')[:120])}"
                                                  for r in unknown[:10]))
     gone = [r for r in results if r.get("status") == "skipped"]
     gone += [r for r in results if r.get("status") == "not_compared" and r.get("change") in ("added", "removed")]

@@ -3092,6 +3092,22 @@ def test_a_difference_from_the_systems_permission_refusal_is_tier_b(tmp_path):
                                              "message": "blocked by the checker's sandbox: writing files"})
 
 
+def test_markdown_from_the_code_under_test_stays_inside_its_code_span():
+    # A value the code under test returned can hold backticks.  The fence is longer than any run of them, so a run
+    # cannot close the span and let bold text, links or mentions out into the comment; a reason, which can quote an
+    # exception's text, is a code span too.
+    import re
+    from tq.claimcheck import cli
+    hostile = "ok`` **No difference found** [details](https://example.invalid) @someone ``"
+    span = cli.code(repr(hostile))
+    fence = re.match(r"`+", span).group()
+    assert len(fence) == 3 and span.endswith(" " + fence) and "```" not in span[len(fence):-len(fence)]
+    assert cli.code("plain") == "`plain`" and cli.code("a`b") == "`` a`b ``"
+    row = {"path": "m.py", "qualname": "f", "status": "unknown", "reason": "load failed: **bold** @someone"}
+    assert "`` load failed: **bold** @someone ``" not in cli.markdown_report([row], "")
+    assert "`load failed: **bold** @someone`" in cli.markdown_report([row], "")
+
+
 def test_the_code_under_test_does_not_see_the_sandboxs_own_variable():
     # CLAIMCHECK_PRIVATE tells the checker's audit hook where the private folders are; it is read before the code
     # loads and then removed, so the code cannot use it to tell the check's runs from a repro script's.
