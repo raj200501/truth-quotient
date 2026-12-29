@@ -153,6 +153,10 @@ changes it tells 8,983 apart from the original, and none of those passes. It als
 that does pass: 5,728, of 941 forms. The whole run takes about 15 minutes on 4 cores. An earlier run
 of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
 
+[`debt/check_against.py`](debt/check_against.py) attacks `--against` as a whole, with the comparison of spellings, which no proof covers. It plants one mistake, mostly in an
+expression, in the old or the new version of functions that Ruff's fixes or a newer release changed. Of 445,053, none passes, apart from 53 that take back just what had been refused, and those that Python itself
+defines to be the same. `--self-test` breaks the comparison in 17 ways, one at a time, and the attack notices each.
+
 ## Setting it up
 
 It needs Java, rustc, [`tla2tools.jar`](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4), Bazelisk and a built copy of Rattle

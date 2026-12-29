@@ -107,15 +107,15 @@ Many of the refusals were edits like `super(C, self)` to `super()`, `"{}".format
 
 | Release | Lines in the report | Proved before | Proved now |
 |---|---|---|---|
-| nltk 3.6 → 3.6.7 | 1,286 | 238 | 654 |
-| Werkzeug 1.0.1 → 2.0.3 | 773 | 260 | 288 |
+| nltk 3.6 → 3.6.7 | 1,286 | 238 | 680 |
+| Werkzeug 1.0.1 → 2.0.3 | 773 | 260 | 289 |
 | networkx 3.1 → 3.2.1 | 1,237 | 45 | 45 |
-| Jinja2 2.11.3 → 3.1.4 | 695 | 327 | 349 |
-| pyparsing 3.0.9 → 3.1.4 | 254 | 53 | 80 |
+| Jinja2 2.11.3 → 3.1.4 | 695 | 327 | 351 |
+| pyparsing 3.0.9 → 3.1.4 | 254 | 53 | 81 |
 | paramiko 2.12.0 → 3.4.0 | 184 | 41 | 47 |
-| requests 2.25.1 → 2.28.2 | 70 | 2 | 17 |
+| requests 2.25.1 → 2.28.2 | 70 | 2 | 19 |
 
-Of the 1,480 now proved, 118 assume nothing, 989 only that nothing reads the docstring or type hints, and 373 have a condition to look at under `assumes`, such as
+Of the 1,512 now proved, 119 assume nothing, 989 only that nothing reads the docstring or type hints, and 404 have a condition to look at under `assumes`, such as
 "format() and str() give the same for x".
 
 These spellings are matched in Python, before the proof, so we checked that part on its own ([`check_modern.py`](check_modern.py)): 7,756 such expressions of the packages here and of
@@ -179,3 +179,8 @@ The other two are `[*a, b]` for `a + [b]`, and `with contextlib.suppress(E): ..`
 
 Three more came later: `return any(..)` or `return all(..)` for a loop that returns True or False, `return bool(c)` for an `if` that does, and `yield from y` for `for x in y: yield x`. The first has a condition if something is called in it, as a
 StopIteration can't leave `any(..)` unchanged. The last assumes that the function's callers only go over what it gives.
+
+### What the attack on it found
+
+[`check_against.py`](check_against.py) found no wrong verdict here, but one more bug in nltk: `load_chart` and `save_chart` in `app/chartparser_app.py` have a bare `raise` before the line that shows the error, so nobody ever sees
+that message. A change to its text passed, rightly. It is so in nltk 3.5 and still in 3.9.1.

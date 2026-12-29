@@ -5,6 +5,8 @@ import itertools
 import json
 import os
 import re
+import subprocess
+import sys
 
 import pytest
 
@@ -823,3 +825,9 @@ def test_any_of_ones_own():
     old, new, top = "if g(a):\n            return True\n        return False", "return bool(g(a))", "def bool(x): return x\n"
     assert modernized(method(old), method(new))[0]
     assert not modernized(method(old, top), method(new, top))[0]
+
+
+def test_the_attack_on_against_notices_what_is_broken():
+    """docs/debt/check_against.py: it lets no mistake pass in the examples, and does if a rule of modern.py is broken."""
+    done = subprocess.run([sys.executable, os.path.join(ROOT, "docs", "debt", "check_against.py"), "--self-test"], capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
