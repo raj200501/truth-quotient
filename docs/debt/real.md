@@ -251,6 +251,10 @@ It showed that a link in a folder was followed: ansible has 300 such links, and 
 
 *29 Dec 2026.* On ten of the packages above, `tq debt --write` run by Python 3.11, 3.12 and 3.13 gives the same 4,710 records, 1,063 of them proved, and writes the same files, byte for byte.
 
+## futurize, modernize and yapf
+
+*29 Dec 2026.* The first two move code off Python 2. On nine old packages, `--against` proves 8 of the functions that each of them changed, all `sorted(list(x))` for `sorted(x)`, and refuses 661 and 383. That is right for most: `list(d.items())` for `d.items()` gives another object, and whether that matters depends on what is done with it. So `--against` is of little use for judging these two tools. yapf only changes the layout, and the tool says that no function changed. Of 52,037 planted mistakes, no harmful one passes.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
