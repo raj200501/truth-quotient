@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import textwrap
+import time
 
 import pytest
 
@@ -3214,6 +3215,17 @@ def test_a_result_from_the_sandbox_is_read_as_untrusted_and_bounded():
     assert sandbox._job_result(b"", 1, False)["reason"] == "the sandbox process exited (1) without a result"
     forged = sandbox.run_script('import json\nprint("CLAIMCHECK-RESULT {")', seconds=20)
     assert forged["ran"] is False and "result line could not be read" in forged["reason"], forged
+
+
+def test_reading_a_result_with_an_unclosed_string_takes_linear_time():
+    # A quote and then many backslash-quote pairs never closes a string; the count of values before json.loads must
+    # not rescan the rest of the text from each quote (quadratic time in the checker, outside the sandbox's limits).
+    text = '"' + '\\"' * 500_000
+    start = time.monotonic()
+    with pytest.raises(sandbox.Unreadable, match="not JSON"):
+        sandbox.parse_result(text)
+    assert time.monotonic() - start < 2
+    assert sandbox._STRINGS.sub("", '["a,b", "c\\"d", 1]') == "[, , 1]"
 
 
 def test_one_functions_unusable_result_does_not_cost_the_others_theirs(monkeypatch):

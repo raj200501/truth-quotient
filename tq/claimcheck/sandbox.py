@@ -1322,7 +1322,9 @@ def run_job(job, seconds=60, memory_mb=2048, drop=True):
 # cap (OUTPUT_BYTES) bounds the bytes read, not the objects made from them: 60 MiB of "[]," would become some 20
 # million lists, over a gigabyte of the checker's memory.  A genuine result holds far fewer.
 RESULT_VALUES = 1_000_000
-_STRINGS = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"')
+# A JSON string, or, from a quote that is never closed, the rest of the text: such text is not JSON, and without the
+# second branch each later quote would scan to the end again, quadratic time in the checker on text the code wrote.
+_STRINGS = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"|"[\s\S]*')
 
 
 class Unreadable(ValueError):
