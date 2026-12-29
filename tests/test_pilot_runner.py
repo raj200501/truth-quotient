@@ -143,6 +143,19 @@ def test_two_pull_requests_run_at_a_time_unless_told_otherwise():
     assert runner.arguments(["ids.txt", "out.jsonl", "--workers", "3"]).workers == 3
 
 
+def test_the_frame_must_be_the_claim_frame(tmp_path):
+    runner = load_runner()
+    frame = runner.read_frame(os.path.join(os.path.dirname(RUNNER), "data", "claim_frame.jsonl"))
+    assert frame and all(column in row for row in frame.values() for column in runner.FRAME_COLUMNS)
+    # A raw table of pull requests (parquet, or JSON lines without the frame's columns) is refused with a reason.
+    with pytest.raises(ValueError, match="not a claim frame: give the JSON lines file"):
+        runner.read_frame(str(tmp_path / "pull_request.parquet"))
+    raw = tmp_path / "raw.jsonl"
+    raw.write_text(json.dumps({"id": 1, "number": 2, "title": "t", "agent": "a", "html_url": ""}) + "\n")
+    with pytest.raises(ValueError, match="lacks merged, owner_repo, n_commits, modified_py"):
+        runner.read_frame(str(raw))
+
+
 def test_the_install_gets_no_credentials(monkeypatch, fixture_pr):
     """The install runs third-party build code: its environment holds the proxy address, nothing secret."""
     runner = load_runner()

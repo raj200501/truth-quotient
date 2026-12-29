@@ -110,6 +110,7 @@ funnel and the pilot's reach rule (KC1).
 
 Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 2] [--frame FRAME.jsonl] [--install auto|none]
                            [--torch-index cpu|pypi] [--work FOLDER]
+FRAME is the claim frame frame_aidev.py writes (JSON lines; data/claim_frame.jsonl by default), not a raw table.
 """
 import argparse
 import collections
@@ -901,14 +902,22 @@ def run_one(row, work, repro_dir, setting, made_with, torch_index="cpu"):
         shutil.rmtree(folder, ignore_errors=True)
 
 
+FRAME_COLUMNS = ("id", "agent", "merged", "owner_repo", "number", "html_url", "title", "n_commits", "modified_py")
+
+
 def read_frame(path):
-    """{id: row} from the frame (JSON lines; a parquet file needs pandas)."""
-    if path.endswith(".jsonl"):
-        with open(path) as handle:
-            rows = [json.loads(line) for line in handle if line.strip()]
-    else:
-        import pandas as pd
-        rows = pd.read_parquet(path).to_dict("records")
+    """{id: row} from the claim frame that frame_aidev.py writes (JSON lines).  Raises ValueError for anything else:
+    a raw table of pull requests lacks the columns run_pr reads (owner_repo, n_commits, modified_py), and the
+    checker's environment, which the runner runs in, has no library to read parquet."""
+    if not path.endswith(".jsonl"):
+        raise ValueError(f"{path} is not a claim frame: give the JSON lines file frame_aidev.py writes "
+                         "(data/claim_frame.jsonl)")
+    with open(path) as handle:
+        rows = [json.loads(line) for line in handle if line.strip()]
+    for row in rows:
+        missing = [column for column in FRAME_COLUMNS if column not in row]
+        if missing:
+            raise ValueError(f"{path} is not a claim frame: a row lacks {', '.join(missing)}")
     return {int(row["id"]): row for row in rows}
 
 
@@ -918,7 +927,8 @@ def arguments(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("ids")
     parser.add_argument("out")
-    parser.add_argument("--frame", default=os.path.join(HERE, "data", "claim_frame.jsonl"))
+    parser.add_argument("--frame", default=os.path.join(HERE, "data", "claim_frame.jsonl"),
+                        help="the claim frame frame_aidev.py writes (JSON lines)")
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--work", default="/tmp/claimcheck-prs")
     parser.add_argument("--install", choices=("auto", "none"), default="auto",
@@ -931,12 +941,15 @@ def arguments(argv=None):
 
 def main():
     args = arguments()
+    try:
+        frame = read_frame(args.frame)   # before the checker's environment is made, so a wrong frame stops at once
+    except ValueError as error:
+        sys.exit(str(error))
     os.makedirs(args.work, exist_ok=True)
     if args.install == "auto" and not os.environ.get(INSIDE):
         from tq.claimcheck import deps
         python = engine_environment(os.path.abspath(args.work), deps.TorchIndex(args.torch_index))
         os.execve(python, [python, os.path.abspath(__file__), *sys.argv[1:]], {**os.environ, INSIDE: "1"})
-    frame = read_frame(args.frame)
     ids = [int(line) for line in open(args.ids) if line.strip()]
     done = set()
     if os.path.exists(args.out):
