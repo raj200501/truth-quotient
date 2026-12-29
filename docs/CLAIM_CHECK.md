@@ -34,7 +34,7 @@ agents often do, then runs `tq claim-check` on it as a CI job would. The comment
 > | `shop/text.py::slugify` | `slugify('ß')` | `''` | `'ß'` | tier A |
 > | `shop/timeutil.py::to_utc_iso` | `to_utc_iso(1.5)`<br>smallest: `to_utc_iso(0.0)` | `'1970-01-01T00:00:01.500000'` | `'1969-12-31T20:30:01.500000'` | tier A |
 >
-> Each row reproduced in fresh processes. Repro scripts (standard library only; exit status 1 when the versions differ): output/repro/ Where a call has a smallest input under it, the call shown is the most ordinary input found that shows the same difference, and the smallest is the one the search shrank it to; both reproduced in fresh processes.
+> Each row reproduced in fresh processes. Repro scripts (standard library only; exit status 1 when the versions differ): output/repro/. A repro script runs the pull request's code with no sandbox, as whoever runs it: run it only in a throwaway container or virtual machine. Where a call has a smallest input under it, the call shown is the most ordinary input found that shows the same difference, and the smallest is the one the search shrank it to; both reproduced in fresh processes.
 >
 > <details><summary>1 more function(s) differ only with a caveat (such as an input both versions reject or only the new version accepts, an argument of a kind the code does not declare, an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a package installed on a guess)</summary>
 >
@@ -59,9 +59,15 @@ no difference, with the changed lines it ran.
 
 The repro script for the time-zone row is committed, as an example of what the comment links to:
 `python3 docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py` prints both results and exits 1. It carries the
-two dependency slices and the checker's loader, and needs nothing but Python 3.10 or later on Linux or macOS (its
+two dependency slices and the checker's loader, and needs Python 3.10 or later on Linux or macOS (its
 time limits use `signal.setitimer`, which Windows lacks; a script for code that used installed packages names
 them, and imports exactly those).
+
+**A repro script runs the pull request's code with no sandbox,** with the rights of whoever runs it: the
+checker ran that code in its sandbox, the script does not. Run a script from a pull request you do not trust
+only in a throwaway container or virtual machine. Code can tell the two kinds of run apart (the user, the
+network, the environment), so code written to do so can behave one way in the check and another in the
+script. Each script says so at its top, and so does the report wherever it points to the scripts.
 
 ## How it works
 
@@ -351,12 +357,16 @@ flowchart LR
    each version that has one; the report gives how many ran. A counterexample whose input names the fixture
    folder is run once more on a second copy of the folder, its paths moved there, as a repro script run by
    another user or on another machine moves them: a copy in a new folder named as a script names its own,
-   with the permissions a script gives its copy (owner-writable), at a place whose path shares no folder name
+   with the fixture's modes, owned by the user who runs the code (the sandbox's user as root), as a
+   script's own copy is owned by whoever runs it, at a place whose path shares no folder name
    with the fixture's (`/srv`, `/opt` or `/var/lib` as root; without root, `$XDG_RUNTIME_DIR`, or else the
    home folder, which the fixture's path under it shares; failing those, the folder that holds the fixture;
    it cannot be the temporary folder a script would use, which the sandbox may not see). If the difference does not come back (it hangs on the folder's
    path, its length or its text, or on its permissions), it is reported at tier B with the caveat "it
-   depends on where the checker's sample folder is or its permissions". The report says once that paths
+   depends on where the checker's sample folder is or its permissions". A counterexample in which a
+   version was refused by the operating system (a `PermissionError` from EACCES or EPERM, not the
+   sandbox's own refusal) is tier B with the caveat that the check ran the code as an unprivileged user,
+   and a repro script run as root says so too: with other privileges the difference may not show. The report says once that paths
    under the folder name the checker's own sample files, not the project's. Where packages were installed on a guess (see
    [Limits](#limits)), whoever installed them (the GitHub Action, the study's runner, the command line's
    `--guessed`) gives the checker the projects and their folder, and the checker reads, once per check and
@@ -481,7 +491,10 @@ keeps a write or a socket made by accident from changing the comparison, and is 
 Always, the process has a session of its own, no_new_privs, no inherited environment, and limits on CPU
 time, address space, file size (zero: no file it writes can get content), open files (1024) and core
 dumps, and the checker reads at most 64 MiB of what it writes: past that it stops the run, and the
-answer is unknown ("the run wrote more than 64 MiB of output"). As root on Linux (the GitHub Action runs the check through sudo where the runner allows it), it
+answer is unknown ("the run wrote more than 64 MiB of output"). What a run gives as its result is read
+as untrusted: one that is not a JSON object, nests too deeply or holds more than a million values gives
+that function unknown with the reason, and the checker's failure on one function costs only that
+function its result. As root on Linux (the GitHub Action runs the check through sudo where the runner allows it), it
 also gets the layers the host allows, which the checker finds once, with probe runs of its own code,
 never from anything a run does:
 
@@ -512,7 +525,8 @@ never from anything a run does:
   import path, where a script in `/tmp` started the checker) is left out, and the run reads its own empty
   one there. No variable points into the private folders: `tempfile`, and the packages that look for a
   temporary folder, find the private `/tmp` by themselves (matplotlib keeps its configuration in a folder
-  it makes there), and a repro script removes `TMPDIR`, `TEMP`, `TMP`, the XDG folders and `MPLCONFIGDIR`
+  it makes there), and a repro script removes `TMPDIR`, `TEMP`, `TMP`, the XDG folders, `MPLCONFIGDIR` and the login names
+  (`LOGNAME`, `USER`, `LNAME`, `USERNAME`, which the sandbox does not set either)
   before it runs the code, and says so, so that the user's run sees what the search and the confirming
   runs saw. `HOME` stays `/nonexistent`, as the password database has it. The file-size limit is then
   64 MiB. Landlock
@@ -772,7 +786,9 @@ takes its word. CI runs it on every push, as a job of its own. It fails on any o
   checker keeps it for the user running the script, else in a new temporary folder that the input's paths
   are moved to, and which it removes when it ends; the call it prints names the paths it used. It finds
   both places with the variables it removes for the code under test (`TMPDIR`, `XDG_CACHE_HOME`) put back
-  while it does, so the copy goes where that user keeps temporary files. The
+  while it does, so the copy goes where that user keeps temporary files (or `/tmp` or `/var/tmp` when
+  that folder's path holds a character a copy's path may not). The copy has the modes the checker's
+  folder had: read-only when the check ran as root. The
   checker's second copy of the folder (see Confirm and report) cannot be in that temporary folder, which
   the sandbox may not see, so a difference that hangs on the temporary folder's own name (a path that
   starts with `/tmp`) keeps its tier while a script run elsewhere shows none. State built up by calls is
@@ -973,18 +989,20 @@ Limits; nothing is guessed when the declared install failed); the report names t
 `$RUNNER_TEMP/claim-check/guessed.json` lists each with the modules it provides. The check reads that file
 (`--guessed`), so a counterexample whose runs imported one of them is tier B at most, with a caveat that
 names it. `install: none` skips both, and any other
-value is a command to run instead of both, in a copy of those files. Every pip install of the action (the
-checker's own, and both installs of `install: auto`) gets PyTorch's index of builds for the CPU alone,
+value is a command to run instead of both, in a copy of those files. A pip install of `install: auto` that
+names torch, torchvision or torchaudio gets PyTorch's index of builds for the CPU alone,
 `https://download.pytorch.org/whl/cpu`, as an extra index (`torch-index: cpu`, the default; `torch-index:
 pypi` turns it off). torch from PyPI is the build for GPUs, with CUDA libraries that code under test
 never uses (29 wheels, 3.1 GB for torch 2.16.0) and that can fill a runner's disk; from that index torch is
 one wheel of 223 MB. The build for GPUs does not load in the checker's sandbox at all: its libraries do not
-fit in the 2 GiB of address space a run gets, while the CPU build does. PyPI stays the main index and pip
-takes each package's newest version from either, so a
-pin such as `torch==2.16.0` gets `2.16.0+cpu`, the same version built for the CPU, and a package that
-PyTorch's index also serves (30 general ones, such as jinja2, numpy, pillow, requests and setuptools)
-comes from PyTorch's server when it has that package's newest version: the installs trust that server as well as PyPI. Before it installs the project's
-dependencies the action checks that the index answers, and installs without it when it does not, rather
+fit in the 2 GiB of address space a run gets, while the CPU build does. A pin such as `torch==2.16.0` gets
+`2.16.0+cpu`, the same version built for the CPU. pip takes each package's newest version from any index it
+reads, so a package that PyTorch's index also serves (30 general ones, such as jinja2, numpy, pillow,
+requests and setuptools) can come from PyTorch's server in such an install. No other install gets the extra
+index: not the checker's own, not one that does not name torch (a project that gets torch only through
+another package gets the build from PyPI), and not one where the workflow configured an index of its own
+(`PIP_INDEX_URL`, `PIP_EXTRA_INDEX_URL`, an index option in a requirement file, or pip's configuration).
+Before such an install the action checks that the index answers, and installs without it when it does not, rather
 than wait for pip to retry every package there; a custom `install` command gets no extra index. It refuses to run under
 `pull_request_target`, which would put a write token and secrets within the code's reach. The check runs
 through sudo where the runner allows it, as GitHub-hosted runners do, so that the code under test runs in

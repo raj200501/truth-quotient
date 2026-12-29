@@ -26,8 +26,10 @@ It finds a difference in five of the six rewrites, four outright and one only on
 
 The sixth, a loop turned into `sum()`, is reported as no difference on 400 inputs, with the changed lines those inputs
 ran. "No difference" is evidence, not a proof; anything the checker cannot run is listed as not checked, with the
-reason. Every row comes with a one-file script that shows it. Run one yourself (Python 3.10+ on Linux or macOS,
-standard library only; it exits 1 because the versions differ):
+reason. Every row comes with a one-file script that shows it. A script runs the pull request's code with no
+sandbox, as whoever runs it, so run one from an untrusted pull request only in a throwaway container or VM. Run
+this one yourself (Python 3.10+ on Linux or macOS, standard library only; it exits 1 because the versions
+differ):
 
 ```sh
 python3 docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py

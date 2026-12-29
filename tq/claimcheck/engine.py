@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import time
+import traceback
 
 from . import fixture, functions, infer, repro, sandbox
 from .guessed import UNKNOWN as GUESSED_UNKNOWN, attribute as attribute_guessed, caveat as guessed_caveat
@@ -399,6 +400,13 @@ def input_kinds_caveat(notes):
     return INPUT_KINDS + shown
 
 
+def refused_by_the_system(outcome):
+    """Whether an outcome (a summary, see runtime.Outcome.summary) is the operating system refusing the call its
+    permission (EACCES or EPERM, which Python raises as PermissionError), not the sandbox's audit hook refusing it."""
+    return (isinstance(outcome, dict) and outcome.get("kind") == "raise" and outcome.get("error") == "builtins.PermissionError"
+            and str(outcome.get("message", "")).startswith("[Errno"))
+
+
 def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=(), call_seconds=1.0, removed=(),
           set_sources=None, guessed=None, guessed_unknown=False):
     """Tier A: the strongest evidence the checker gives.  Tier B: a reproduced difference with a caveat.  set_sources:
@@ -482,6 +490,9 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     if counterexample.get("hang"):   # set by the checker from the outcomes (see child.ran_past_limit), whatever the class says
         caveats.append(f"the new version ran past the time limit ({call_seconds:g} second{'' if call_seconds == 1 else 's'} "
                        "per call in the search, 10 in the confirmation runs): it hangs, or is far slower, on this input")
+    if any(refused_by_the_system(counterexample.get(side)) for side in ("old", "new")):
+        caveats.append("a version was refused by the operating system (PermissionError): the check ran the code as an "
+                       "unprivileged user, and with other privileges (as root, say) the difference may not show")
     if counterexample.get("fixture_elsewhere") is False:
         caveats.append("it depends on where the checker's sample folder is or its permissions: with a copy of the folder at "
                        "another place, with the permissions a repro script gives its own copy (the input's paths moved "
@@ -1219,8 +1230,16 @@ def check_file(old_tree, new_tree, path, budget=None, sources=(), claim="", sand
                         "reason": change.get("reason")})
             continue
         if change["status"] in ("modified", "renamed", "affected"):
-            out.append(check_change(old_tree, new_tree, path, change, budget, sources or (old_source, new_source), claim,
-                                    sandboxed, real_packages=real_packages, extra_paths=extra_paths, guessed=guessed))
+            try:
+                out.append(check_change(old_tree, new_tree, path, change, budget, sources or (old_source, new_source), claim,
+                                        sandboxed, real_packages=real_packages, extra_paths=extra_paths, guessed=guessed))
+            except Exception as error:
+                # One function's failure (a result from the sandbox the checker cannot use, which the code under test
+                # can forge) costs that function its result, not every other function's: it is unknown, and says why.
+                traceback.print_exc(file=sys.stderr)
+                out.append({"path": path, "qualname": change.get("qualname"), "new_qualname": change.get("new_qualname"),
+                            "change": change["status"], "status": "unknown",
+                            "reason": f"the checker failed on this function ({type(error).__name__})"})
         else:
             out.append({"path": path, "qualname": change.get("qualname"), "change": change["status"], "status": "not_compared",
                         "reason": change.get("reason") or change["status"]})

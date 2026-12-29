@@ -52,6 +52,9 @@ NOBODY = 65534   # sandbox.NOBODY
 
 # The private temporary folders (sandbox.environment), when the sandbox gave the process them.
 PRIVATE = tuple(p for p in os.environ.get("CLAIMCHECK_PRIVATE", "").split(os.pathsep) if os.path.isabs(p))
+# Read once, then gone, before any code under test loads: the variable would tell that code it runs in the checker's
+# sandbox, where a repro script's run outside it has none (code can still tell by other means; see repro.py).
+os.environ.pop("CLAIMCHECK_PRIVATE", None)
 
 
 def _native_allowed():

@@ -1512,16 +1512,26 @@ def test_the_check_that_pytorchs_index_answers():
     finally:
         for index in (answering, failing, files_elsewhere):
             index.close()
-    # Checked once, at the first pip call that reads an index, and never for one that reads none.
+    # Given only to an install that names torch, torchvision or torchaudio, where no index is configured; checked
+    # once, at the first pip call that would get it, and never for one that reads no index.
     checked = []
+    plain = {"PIP_CONFIG_FILE": os.devnull}
     index = deps.TorchIndex("cpu", check=lambda url: checked.append(url) or "")
-    assert index.options(["--no-index"]) == [] and index.options([], {"PIP_NO_INDEX": "true"}) == [] and checked == []
-    assert index.options([], {"PIP_NO_INDEX": "0"}) == ["--extra-index-url", deps.TORCH_INDEXES["cpu"]] == index.options([], {})
+    assert index.options([], plain, ["numpy", "torchmetrics"]) == [] and index.options([], plain) == [] and checked == []
+    assert index.options(["--no-index"], plain, ["torch"]) == [] == index.options([], dict(plain, PIP_NO_INDEX="true"), ["torch"])
+    assert checked == []
+    assert index.options([], dict(plain, PIP_NO_INDEX="0"), ["torch==2.16.0"]) == ["--extra-index-url", deps.TORCH_INDEXES["cpu"]]
+    assert index.options([], plain, ["numpy", "TorchVision>=0.2"]) == ["--extra-index-url", deps.TORCH_INDEXES["cpu"]]
     assert checked == [deps.TORCH_INDEXES["cpu"]] and index.record() == {"torch_index": "cpu", "torch_index_used": True}
+    configured = deps.TorchIndex("cpu", check=lambda url: 1 / 0)
+    assert configured.options([], dict(plain, PIP_INDEX_URL="https://mirror.example.invalid/simple"), ["torch"]) == []
+    assert configured.options(["--index-url", "https://mirror.example.invalid/simple"], plain, ["torch"]) == []
+    assert configured.record() == {"torch_index": "cpu", "torch_index_used": False,
+                                   "torch_index_configured": "the install names an index"}
     silent = deps.TorchIndex("cpu", check=lambda url: "URLError: refused")
-    assert silent.options([], {}) == [] and silent.record() == {
+    assert silent.options([], plain, ["torch"]) == [] and silent.record() == {
         "torch_index": "cpu", "torch_index_used": False, "torch_index_unreachable": "URLError: refused"}
-    assert deps.TorchIndex("pypi", check=lambda url: 1 / 0).options([], {}) == []
+    assert deps.TorchIndex("pypi", check=lambda url: 1 / 0).options([], plain, ["torch"]) == []
     with pytest.raises(ValueError):
         deps.TorchIndex("cuda")
 
@@ -1541,7 +1551,7 @@ def install_only(runner, parent, repo, base, head, name, **options):
 TWO = "import tinydep_cc\nimport otherdep_cc\n\n\ndef bump(x: int) -> int:\n    return tinydep_cc.double(x) + {}\n"
 
 
-def test_every_pip_call_gets_pytorchs_index_when_it_reads_one_and_the_index_answers(parent, monkeypatch):
+def test_a_pip_call_that_names_torch_gets_pytorchs_index_when_it_reads_one_and_the_index_answers(parent, monkeypatch):
     from tq.claimcheck import deps
     # tinydep-cc is declared (its wheel in a folder of the repository that requirements.txt names); otherdep-cc is
     # declared nowhere and the changed file imports it, so the guess installs it, in a second pip call.
@@ -1573,8 +1583,17 @@ def test_every_pip_call_gets_pytorchs_index_when_it_reads_one_and_the_index_answ
 
     monkeypatch.setattr(runner.subprocess, "Popen", Spy)
     try:
-        # Both pip calls read an index: both get PyTorch's, checked once before the first.
+        # Neither install names torch (and PIP_INDEX_URL is set): neither gets PyTorch's index, nor is it checked.
         monkeypatch.setattr(runner, "INFER_PIP_OPTIONS", ("--find-links", wheels))
+        sites, info = install_only(runner, parent, repo, base, head, "plain")
+        assert info["status"] == "installed" and len(commands) == 2, info
+        assert torch.seen == [] and not any("--extra-index-url" in c for c in commands), commands
+        assert info["torch_index_used"] is False and "torch_index_unreachable" not in info, info
+        # Both pip calls named torch, with no index configured (the stand-ins here: pip's rules are set aside): both
+        # get PyTorch's index, checked once before the first.
+        del torch.seen[:], main.seen[:], commands[:]
+        monkeypatch.setattr(deps, "wants_torch", lambda *args, **kwargs: True)
+        monkeypatch.setattr(deps, "configured_index", lambda *args, **kwargs: "")
         sites, info = install_only(runner, parent, repo, base, head, "cpu")
         assert info["status"] == "installed" and info["inferred"]["requirements"] == ["otherdep-cc"], info
         assert len(commands) == 2 and all(c[c.index("--extra-index-url") + 1] == torch.url + "/whl/cpu" for c in commands)

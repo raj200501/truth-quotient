@@ -3186,6 +3186,41 @@ def seccomp_verdict(program, arch, nr, args=()):
         pc += 1
 
 
+def test_a_result_from_the_sandbox_is_read_as_untrusted_and_bounded():
+    # The code under test runs in the process whose result the checker reads, so it can write anything there: a
+    # result that is not a JSON object, or one that nests too deeply or holds so many values that the checker would
+    # build gigabytes of objects from 64 MiB, gives that function "unknown" with a reason, never a crash.
+    assert sandbox.parse_result('{"status": "no_difference", "notes": ["a,[{"]}') == {"status": "no_difference",
+                                                                                       "notes": ["a,[{"]}
+    for text, why in (("[1]", "a JSON list, not an object"), ("{", "not JSON"), ("[" * 100000 + "]" * 100000, "nests"),
+                      ('{"pad": [' + "[]," * (sandbox.RESULT_VALUES + 1) + "[]]}", "more than")):
+        with pytest.raises(sandbox.Unreadable, match=why):
+            sandbox.parse_result(text)
+    result = sandbox._job_result(b"[1]", 0, True)
+    assert result["status"] == "unknown" and "could not be read: it is a JSON list" in result["reason"], result
+    assert sandbox._job_result(b"", 1, False)["reason"] == "the sandbox process exited (1) without a result"
+    forged = sandbox.run_script('import json\nprint("CLAIMCHECK-RESULT {")', seconds=20)
+    assert forged["ran"] is False and "result line could not be read" in forged["reason"], forged
+
+
+def test_one_functions_unusable_result_does_not_cost_the_others_theirs(monkeypatch):
+    # A forged result for f (a list where the checker expects an object, past the sandbox's own check) costs f its
+    # result; g, in the same file, still gets its counterexample.
+    real = engine.sandbox.run_job
+
+    def run_job(job, **kwargs):
+        if job["target_new"]["qualname"] == "f":
+            return {"status": "counterexample", "counterexample": 5, "layers": {}}
+        return real(job, **kwargs)
+
+    monkeypatch.setattr(engine.sandbox, "run_job", run_job)
+    old = "def f(x: int) -> int:\n    return x + 1\n\n\ndef g(x: int) -> int:\n    return x * 2\n"
+    new = "def f(x: int) -> int:\n    return x + 2\n\n\ndef g(x: int) -> int:\n    return x * 3\n"
+    results = {r["qualname"]: r for r in engine.check_file(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", budget=BUDGET)}
+    assert results["f"]["status"] == "unknown" and results["f"]["reason"].startswith("the checker failed on this function")
+    assert results["g"]["status"] == "counterexample", results["g"]
+
+
 def test_the_seccomp_filter_refuses_the_same_calls_by_every_entry_it_covers():
     # io_uring, userfaultfd and perf_event_open, and sockets of any family but Unix, IPv4, IPv6 and netlink (AF_VSOCK
     # reaches a virtual machine's host past the network namespace), on each architecture's numbers: x86_64's and
@@ -3553,6 +3588,96 @@ def test_the_runs_and_the_repro_script_see_the_same_temporary_and_configuration_
     env.update(TMPDIR=str(tmp_path), XDG_CACHE_HOME=str(tmp_path / "cache"))
     run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=120)
     assert run.returncode == 1 and "note: TMPDIR, XDG_CACHE_HOME removed from the environment" in run.stdout, run.stdout
+
+
+@pytest.mark.skipif(os.geteuid() != 0 or not os.path.isdir("/root") or os.stat("/root").st_mode & 0o007,
+                    reason="needs root, and a /root other users cannot list")
+def test_a_difference_from_the_systems_permission_refusal_is_tier_b(tmp_path):
+    # The sandbox runs the code as an unprivileged user, so a version the operating system refuses (EACCES, EPERM)
+    # may not be refused for a reviewer with other privileges: the difference gets a caveat, and the repro script
+    # run as root says that the check ran the code unprivileged.
+    old = "import os\n\ndef count(x: int) -> int:\n    return x\n"
+    new = "import os\n\ndef count(x: int) -> int:\n    return x + len(os.listdir('/root')) * 0\n"
+    result = check(old, new, "count")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("refused by the operating system" in c for c in result["caveats"]), result["caveats"]
+    script = tmp_path / "repro.py"
+    script.write_text(result["repro"]["script"])
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0 and "note: running as root" in run.stdout, run.stdout
+    # The sandbox's own refusals are not the operating system's.
+    assert not engine.refused_by_the_system({"kind": "raise", "error": "builtins.PermissionError",
+                                             "message": "blocked by the checker's sandbox: writing files"})
+
+
+def test_the_committed_example_repro_script_comes_from_this_releases_template():
+    # docs/claim_check/output/ is written by docs/claim_check/demo.py; the example script it holds must be one the
+    # current template makes (it removes the variables the sandbox never sets, says it runs unsandboxed, and its
+    # result line names the modules it imported), not one an earlier template made.
+    import os
+    from tq.claimcheck import repro
+    path = os.path.join(sandbox.ROOT, "docs", "claim_check", "output", "repro", "shop_timeutil__to_utc_iso.py")
+    text = open(path, encoding="utf-8").read()
+    for marker in ("UNSET = json.loads(", '"modules": loaded(cc)', "with NO sandbox", 'os.chdir("/")',
+                   "watch_thread_starts()"):
+        assert marker in text and marker in repro.TEMPLATE, marker
+    assert "UNSET = json.loads(" + repr(json.dumps(sandbox.REPRO_UNSET)) + ")" in text
+
+
+def test_markdown_from_the_code_under_test_stays_inside_its_code_span():
+    # A value the code under test returned can hold backticks.  The fence is longer than any run of them, so a run
+    # cannot close the span and let bold text, links or mentions out into the comment; a reason, which can quote an
+    # exception's text, is a code span too.
+    import re
+    from tq.claimcheck import cli
+    hostile = "ok`` **No difference found** [details](https://example.invalid) @someone ``"
+    span = cli.code(repr(hostile))
+    fence = re.match(r"`+", span).group()
+    assert len(fence) == 3 and span.endswith(" " + fence) and "```" not in span[len(fence):-len(fence)]
+    assert cli.code("plain") == "`plain`" and cli.code("a`b") == "`` a`b ``"
+    row = {"path": "m.py", "qualname": "f", "status": "unknown", "reason": "load failed: **bold** @someone"}
+    assert "`` load failed: **bold** @someone ``" not in cli.markdown_report([row], "")
+    assert "`load failed: **bold** @someone`" in cli.markdown_report([row], "")
+
+
+def test_the_code_under_test_does_not_see_the_sandboxs_own_variable():
+    # CLAIMCHECK_PRIVATE tells the checker's audit hook where the private folders are; it is read before the code
+    # loads and then removed, so the code cannot use it to tell the check's runs from a repro script's.
+    old = "import os\n\ndef f(x: int) -> int:\n    return x\n"
+    new = "import os\n\ndef f(x: int) -> int:\n    return None if 'CLAIMCHECK_PRIVATE' in os.environ else x\n"
+    result = check(old, new, "f")
+    assert result["status"] == "no_difference", result
+
+
+def test_a_repro_script_and_the_report_say_the_script_runs_unsandboxed():
+    # A repro script runs the pull request's code as whoever runs it; the script's own header, the comment and the
+    # terminal report say so, and to run it only in a throwaway container or virtual machine.
+    import io
+    from tq.claimcheck import cli
+    result = check("def f(x: int) -> int:\n    return x\n", "def f(x: int) -> int:\n    return x + 1\n", "f")
+    assert result["status"] == "counterexample", result
+    header = " ".join(result["repro"]["script"].split('"""', 2)[1].split())
+    assert "runs the pull request's code, both versions, with NO sandbox" in header and "throwaway container" in header
+    assert "nothing else" not in header
+    assert cli.REPRO_WARNING in cli.markdown_report([result], "", repro_link="the artifact")
+    assert cli.REPRO_WARNING in cli.markdown_report([result], "")
+    text = io.StringIO()
+    cli.report([dict(result, repro_path="repro/m__f.py")], "", out=text)
+    assert cli.REPRO_WARNING in text.getvalue()
+
+
+def test_a_repro_script_removes_the_login_names_the_sandbox_never_sets(tmp_path):
+    # The sandbox sets no USER or LOGNAME, so getpass.getuser() reads the password database there.  A script run in
+    # an ordinary shell, where USER is set, removes them too, so the difference the check found shows there as well.
+    old = "import getpass\n\ndef owner(prefix: str) -> str:\n    return prefix + getpass.getuser()\n"
+    new = "import os\n\ndef owner(prefix: str) -> str:\n    return prefix + os.environ.get('USER', '')\n"
+    result = check(old, new, "owner")
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    script = tmp_path / "repro.py"
+    script.write_text(result["repro"]["script"])
+    env = dict(os.environ, USER="someone", LOGNAME="someone")
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=120)
+    assert run.returncode == 1 and "LOGNAME, USER" in run.stdout and "removed from the environment" in run.stdout, run.stdout
 
 
 # -- the null device ---------------------------------------------------------------------------------------------

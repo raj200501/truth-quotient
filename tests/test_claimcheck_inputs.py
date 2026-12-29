@@ -572,6 +572,28 @@ def test_copies_for_ordinary_users_and_scripts_can_be_removed_by_their_owner(tmp
         fixture.discard(str(tmp_path / "temporary" / "elsewhere" / fixture.NAME))   # not one it made: left alone
         fixture.discard(made)
         assert os.listdir(tmp_path / "temporary") == []
+        # A copy of the folder root keeps has its modes (read-only): code that asks whether it may write there sees
+        # in the script's copy what it saw in the check.
+        made, note = fixture.for_script(fixture.location(uid=0) + "-missing")
+        assert made and mode_set(made) == {("dir", 0o755), ("file", 0o644)}   # (not root's place: writable)
+        fixture.discard(made)
+        real = fixture.location
+        try:
+            fixture.location = lambda uid=None: "/proc/claimcheck-test/" + fixture.NAME if uid == 0 else str(tmp_path / "mine")
+            made, note = fixture.for_script("/proc/claimcheck-test/" + fixture.NAME)
+            assert made and mode_set(made) == {("dir", 0o555), ("file", 0o444)}, note
+            fixture.discard(made)
+        finally:
+            fixture.location = real
+        assert os.listdir(tmp_path / "temporary") == []
+        # A temporary folder whose path holds a character a copy's path may not (a space): the copy goes in /tmp or
+        # /var/tmp instead, and discard still removes it.
+        os.mkdir(tmp_path / "tmp space")
+        tempfile.tempdir = str(tmp_path / "tmp space")
+        made, note = fixture.for_script("/proc/claimcheck-test/" + fixture.NAME)
+        assert made and os.path.dirname(os.path.dirname(made)) in ("/tmp", "/var/tmp") and "made it at" in note, note
+        fixture.discard(made)
+        assert not os.path.exists(os.path.dirname(made))
     finally:
         tempfile.tempdir = original
 
@@ -603,7 +625,8 @@ def test_a_second_copy_goes_where_its_path_shares_no_folder_name_with_the_fixtur
     assert fixture.elsewhere_base(root) is None   # (no folder holds the fixture at /nowhere)
     assert fixture.elsewhere_base(str(holding / fixture.NAME)) == str(holding)
     monkeypatch.undo()
-    # Where the checker makes it here: owner-writable, as a script's copy is, and removed with its folder.
+    # Where the checker makes it here: with the fixture's modes, owned by the user who runs the code (the sandbox's
+    # user as root), as a script's copy is owned by whoever runs it, and removed with its folder.
     root = fixture.ensure()
     copy = fixture.elsewhere(root)
     assert copy is not None or os.geteuid() != 0   # (as root the folder that holds the fixture will always do)
@@ -612,7 +635,9 @@ def test_a_second_copy_goes_where_its_path_shares_no_folder_name_with_the_fixtur
             above = lambda path: {part for part in os.path.dirname(path).split(os.sep) if part}
             if os.geteuid() == 0 and os.path.dirname(os.path.dirname(copy)) != os.path.dirname(root):
                 assert not above(root) & above(os.path.dirname(copy)), (root, copy)
-            assert fixture.intact(copy, writable=True) and os.path.basename(os.path.dirname(copy)).startswith("claimcheck-fixture-")
+            runner = fixture.SANDBOX_UID if os.geteuid() == 0 else os.geteuid()
+            assert fixture.intact(copy, owner=runner, writable=os.geteuid() != 0), copy
+            assert os.path.basename(os.path.dirname(copy)).startswith("claimcheck-fixture-")
         finally:
             fixture.remove_copy(copy)
         assert not os.path.exists(os.path.dirname(copy))
@@ -754,6 +779,19 @@ def test_a_difference_that_hangs_on_the_sample_folders_place_carries_a_caveat(tm
     assert root in result["counterexample"]["call"] and result["counterexample"]["fixture_elsewhere"] is False
     assert result["tier"] == "B" and any("depends on where the checker's sample folder is or its permissions" in c
                                          for c in result["caveats"])
+    # One that hangs on who owns the folder: the second copy is owned by the user who runs the code, as a script's
+    # own copy is owned by whoever runs it, so the difference does not come back there.
+    if os.geteuid() == 0:
+        owner_old = """
+            import os
+
+            def mine(path: str) -> bool:
+                return os.path.exists(path) and os.stat(path).st_uid == os.geteuid()
+            """
+        owner_new = swap(owner_old, "os.stat(path).st_uid == os.geteuid()", "os.access(path, os.R_OK)")
+        result = check(owner_old, owner_new, "mine")
+        assert result["status"] == "counterexample" and result["counterexample"]["fixture_elsewhere"] is False, result
+        assert result["tier"] == "B" and any("its permissions" in c for c in result["caveats"]), result["caveats"]
     # A difference that does not hang on the folder's place comes back with the folder elsewhere: tier A.
     new = swap(READ_OLD, "readline().strip()", "readline().strip().upper()")
     result = check(READ_OLD, new, "first_line")

@@ -9,7 +9,7 @@
 | `shop/text.py::slugify` | `slugify('ß')` | `''` | `'ß'` | tier A |
 | `shop/timeutil.py::to_utc_iso` | `to_utc_iso(1.5)`<br>smallest: `to_utc_iso(0.0)` | `'1970-01-01T00:00:01.500000'` | `'1969-12-31T20:30:01.500000'` | tier A |
 
-Each row reproduced in fresh processes. Repro scripts (standard library only; exit status 1 when the versions differ): output/repro/ Where a call has a smallest input under it, the call shown is the most ordinary input found that shows the same difference, and the smallest is the one the search shrank it to; both reproduced in fresh processes.
+Each row reproduced in fresh processes. Repro scripts (standard library only; exit status 1 when the versions differ): output/repro/. A repro script runs the pull request's code with no sandbox, as whoever runs it: run it only in a throwaway container or virtual machine. Where a call has a smallest input under it, the call shown is the most ordinary input found that shows the same difference, and the smallest is the one the search shrank it to; both reproduced in fresh processes.
 
 <details><summary>1 more function(s) differ only with a caveat (such as an input both versions reject or only the new version accepts, an argument of a kind the code does not declare, an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a package installed on a guess)</summary>
 

@@ -20,6 +20,7 @@ difference" result whose run imported one gets a note (engine.check_change).
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -78,15 +79,25 @@ def compared(result):
     return counts.get("examples", 0) - set_aside(result)[0]
 
 
+_CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
+
+
+def one_line(text):
+    """`text` on one line, its line breaks and other control characters escaped (\\n, \\x1b): the terminal report
+    quotes the code under test, and a line it starts must not read as a line of the checker's own (a GitHub
+    workflow command starts a line with "::"; a terminal acts on escape sequences)."""
+    return _CONTROL.sub(lambda m: {"\n": "\\n", "\r": "\\r"}.get(m.group(), f"\\x{ord(m.group()):02x}"), str(text))
+
+
 def fmt_outcome(outcome):
     if not outcome:
         return "?"
-    after = f"; afterwards {outcome['state']}" if outcome.get("state") else ""
+    after = f"; afterwards {one_line(outcome['state'])}" if outcome.get("state") else ""
     if outcome.get("kind") == "return":
-        return f"returns {outcome.get('value')}{after}"
+        return f"returns {one_line(outcome.get('value'))}{after}"
     if outcome.get("kind") == "raise":
-        return f"raises {outcome.get('error')}: {outcome.get('message', '')[:120]}{after}"
-    return outcome.get("kind", "?")
+        return f"raises {one_line(outcome.get('error'))}: {one_line(outcome.get('message', '')[:120])}{after}"
+    return one_line(outcome.get("kind", "?"))
 
 
 def coverage_text(result):
@@ -117,10 +128,10 @@ def report(results, claim, out=None):
             ce = r["counterexample"]
             print(f"\nDIFFERS   {name}  ({ce['class']}; evidence tier {r.get('tier', '?')})", file=out)
             if ce.get("minimal_input"):   # (see engine.show_ordinary)
-                print(f"  call:  {ce['call']}  (the most ordinary input found that shows this difference)", file=out)
-                print(f"  smallest input found: {ce['minimal_input']['call']}", file=out)
+                print(f"  call:  {one_line(ce['call'])}  (the most ordinary input found that shows this difference)", file=out)
+                print(f"  smallest input found: {one_line(ce['minimal_input']['call'])}", file=out)
             else:
-                print(f"  call:  {ce['call']}", file=out)
+                print(f"  call:  {one_line(ce['call'])}", file=out)
             print(f"  old:   {fmt_outcome(ce['old'])}", file=out)
             print(f"  new:   {fmt_outcome(ce['new'])}", file=out)
             for caveat in r.get("caveats") or []:
@@ -139,26 +150,26 @@ def report(results, claim, out=None):
             print(f"  inputs typed from: {', '.join(r.get('inputs_from') or []) or '-'}. Not a proof.", file=out)
             if r.get("weak"):
                 w = r["weak"][0]
-                print(f"  note: on an input the old version rejected, they differ ({w.get('class')}): {w['call']} "
+                print(f"  note: on an input the old version rejected, they differ ({w.get('class')}): {one_line(w['call'])} "
                       f"(old {fmt_outcome(w['old'])}; new {fmt_outcome(w['new'])})", file=out)
             if r.get("guessed_note"):
                 print(f"  note: {r['guessed_note']}", file=out)
         elif status == "unknown":
             print(f"\nUNKNOWN   {name}", file=out)
-            print(f"  {r.get('reason')}", file=out)
+            print(f"  {one_line(r.get('reason'))}", file=out)
         elif status == "not_compared" and r.get("change") in ("added", "removed"):
             print(f"\n{r['change'].upper():9} {name}", file=out)
         elif status == "skipped":
             print(f"\nNOT COMPARED  {r.get('path')}  ({r.get('reason')})", file=out)
         elif status == "not_compared" and (r.get("change") == "uncovered" or (r.get("change") == "unparsable" and r.get("qualname"))):
             print(f"\nNOT CHECKED  {r.get('path')}::{r.get('qualname')}", file=out)
-            print(f"  {r.get('reason')}", file=out)
+            print(f"  {one_line(r.get('reason'))}", file=out)
         elif status == "not_compared" and r.get("change") == "unparsable":   # the whole file
             print(f"\nNOT CHECKED  {r.get('path')}", file=out)
-            print(f"  {r.get('reason')}", file=out)
+            print(f"  {one_line(r.get('reason'))}", file=out)
         if status in ("counterexample", "no_difference", "unknown"):
             for note in r.get("notes") or []:
-                print(f"  note: {note}", file=out)
+                print(f"  note: {one_line(note)}", file=out)
     if differ:
         print(f"\n{TIER_RULE}.", file=out)
     sample = sample_folder_text(results)
@@ -167,6 +178,8 @@ def report(results, claim, out=None):
     packages = packages_text(results)
     if packages:
         print(f"\n{packages.replace('`', '')}", file=out)
+    if any(r.get("repro_path") for r in results):
+        print(f"\n{REPRO_WARNING}", file=out)
 
 
 def sample_folder_text(results):
@@ -185,8 +198,13 @@ def code(text):
     text = " ".join(str(text).split()).replace("|", "\\|")
     if len(text) > 160:
         text = text[:157] + "..."
-    fence = "``" if "`" in text else "`"
-    return f"{fence} {text} {fence}" if fence == "``" else f"`{text}`"
+    if "`" not in text:
+        return f"`{text}`"
+    # A fence longer than any run of backticks in the text, padded with spaces (CommonMark), so that no run in the
+    # text, which the code under test may have returned, can close the span and let markdown out into the comment.
+    longest = max(len(run) for run in re.findall(r"`+", text))
+    fence = "`" * (longest + 1)
+    return f"{fence} {text} {fence}"
 
 
 # Errors whose message names what is missing: the message is the explanation.
@@ -249,6 +267,11 @@ TIER_RULE = ("Tier A needs the old version to have accepted the input (returned,
              "and no other caveat; every other difference is tier B, with the caveats that say why")
 
 
+# Said wherever the report points to the repro scripts: they run outside the sandbox (see repro.WARNING).
+REPRO_WARNING = ("A repro script runs the pull request's code with no sandbox, as whoever runs it: run it only in a "
+                 "throwaway container or virtual machine.")
+
+
 def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="sandbox"):
     """A pull request comment: what was contradicted, with inputs, and what was not checked.  Differences
     that carry a caveat (tier B, unless fail_on is "B") are listed apart, folded, so that they do not
@@ -263,7 +286,8 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
     lines = []
     needs = "standard library only" if not packages_used(differ + caveated) else "standard library, plus any installed package a script names"
     reproduced = ("Each row reproduced in fresh processes. " + (f"Repro scripts ({needs}; exit status 1 when the "
-                  f"versions differ): {repro_link}" if repro_link else f"Each has a standalone repro script ({needs})."))
+                  f"versions differ): {repro_link}." if repro_link else f"Each has a standalone repro script ({needs}).")
+                  + " " + REPRO_WARNING)
     if ordinary_note(differ + caveated):
         reproduced += " " + ordinary_note(differ + caveated)
     if differ:
@@ -303,7 +327,7 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
             + (f"; note: {r['guessed_note']}" if r.get("guessed_note") else "") + ")" for r in same[:10]))
     if unknown:
         lines.append("")
-        lines.append("Not checked: " + "; ".join(f"{code(r.get('qualname') or r.get('path'))}: {(r.get('reason') or 'unknown')[:120]}"
+        lines.append("Not checked: " + "; ".join(f"{code(r.get('qualname') or r.get('path'))}: {code((r.get('reason') or 'unknown')[:120])}"
                                                  for r in unknown[:10]))
     gone = [r for r in results if r.get("status") == "skipped"]
     gone += [r for r in results if r.get("status") == "not_compared" and r.get("change") in ("added", "removed")]
