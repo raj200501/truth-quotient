@@ -576,6 +576,8 @@ def method(line, top="", head="def f(self, a, b):"):
     ("g('%d of %5.1f' % (a, b))", "g(f'{a} of {b:5.1f}')", 3),   # a is an int, b a number
     ("g('%d of %i' % (a, len(b)))", "g(f'{a:d} of {len(b)}')", 2),
     ("g('%02x' % a)", "g(f'{a:02x}')", 1),
+    ("g('%d' % (a // 2))", "g(f'{a // 2}')", 1),
+    ("g('%.1f' % (a / 2))", "g(f'{a / 2:.1f}')", 1),
     ("g(f'{repr(a)}')", "g(f'{a!r}')", 0),
     ("g(f'{str(a)}')", "g(f'{a!s}')", 1),
     ("g('a' + 'b')", "g('ab')", 0),
@@ -603,6 +605,8 @@ def test_modern_spellings_are_the_same(old, new, assumed):
     ("g('%s %s' % a)", "g(f'{a} {a}')"),
     ("g('f(%r)' % 'a b')", "g('f(a b)')"),   # as flynt 1.0.6 does to Jinja2
     ("g('%5d' % a)", "g(f'{a}')"),
+    ("g('%d' % (a / 2))", "g(f'{a / 2}')"),   # 1, and 1.5
+    ("g('%02x' % min(255, 50 + a / 10))", "g(f'{min(255, 50 + a / 10):02x}')"),   # from nltk: both fail, each in its own way
     ("g('%d' % True)", "g(f'{True}')"),
     ("g(f'{True:d}')", "g(f'{True}')"),
     ("g('%-5d' % a)", "g(f'{a:5}')"),
@@ -1011,3 +1015,17 @@ def test_what_2to3_writes(old, new, assumed):
 ])
 def test_what_2to3_gets_wrong_or_may(old, new):
     assert not modernized(method(old), method(new))[0]
+
+
+@pytest.mark.parametrize("old, new", [
+    ("x = 1\n        def h(): return x\n        return g(h, dict(a=a))", "x = 2\n        def h(): return x\n        return g(h, {'a': a})"),
+    ("x = 1\n        def h(): return x\n        return g(h)", "def h(): return x\n        return g(h)"),
+    ("x = g(a)\n        async def h():\n            def k(): x.y()\n        return h", "g(a)\n        async def h():\n            def k(): x.y()\n        return h"),
+    ("try: g(a)\n        except E as x:\n            def h(): return x\n            h()", "try: g(a)\n        except E:\n            def h(): return x\n            h()"),
+    ("x = 1\n        def h():\n            nonlocal x\n            x += 1\n        return h", "x = 5\n        def h():\n            nonlocal x\n            x += 1\n        return h"),
+    ("def h(): return x\n        k(h)\n        for x in a:\n            if g(x): return True\n        return False", "def h(): return x\n        k(h)\n        return any(g(x) for x in a)"),
+])
+def test_a_function_inside_reads_the_variables_too(old, new):
+    """The comparison is without the bodies of functions inside.  It must not take a variable that they read for one that nothing reads."""
+    assert not modernized(method(old), method(new))[0]
+    assert flow.mentioned_inside(flow.own(flow.own(tidy.functions(ast.parse(method(old)))["C.f"]))) >= {"x"}

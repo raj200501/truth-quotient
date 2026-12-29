@@ -166,6 +166,34 @@ At first `"%s" % x` was left alone, as it does something else if x is a tuple. [
 Some of these work on whole statements, which that check doesn't go over. So we also rewrote [Python's own library](#pythons-standard-library) with every rule wherever it fits: 955 functions got another spelling, 54 return
 directly, and in 37 `any`, `all`, `bool` or a loop that yields changed. All of the 42,206 tests that Python has for it had the same outcome as before. The conditions were not looked at, so that also says that they hold there, as far as the tests see.
 
+### The same releases again
+
+*29 Dec 2026.* With all that was added below for the tools that rewrite code, more of what people changed is proved, and nothing that was is lost:
+
+| Release | Proved then | Proved now |
+|---|---|---|
+| nltk 3.6 → 3.6.7 | 680 | 724 |
+| Werkzeug 1.0.1 → 2.0.3 | 289 | 306 |
+| networkx 3.1 → 3.2.1 | 45 | 45 |
+| Jinja2 2.11.3 → 3.1.4 | 351 | 376 |
+| pyparsing 3.0.9 → 3.1.4 | 81 | 87 |
+| paramiko 2.12.0 → 3.4.0 | 47 | 49 |
+| requests 2.25.1 → 2.28.2 | 19 | 28 |
+| Python's library 3.12 → 3.13 | 288 | 303 |
+
+We read most of the new ones, and one was wrong. It said that `"%02x" % min(255, 50 + n / 10)` and `"{:02x}".format(..)` are the same if that is a plain int, but what is divided with `/` never is. Such a value is refused now.
+It is also a mistake in nltk: `ChartMatrixView.update`, in the window for chart parsers, fails with a TypeError in 3.6 and with a ValueError in 3.9.1, once there is an edge to color. We ran both, with a stand-in for the window.
+
+The attack with planted mistakes, on 12 pairs of releases, most of them new to it, found a worse one, which was ours. For a while `--against` took a variable for unread if only a function inside reads it:
+
+    def f(a):
+        text = b"one"        # b"two" in the new version: "proved"
+        def inner(sock):
+            sock.send(text)
+        return g(dict(a=a), inner)
+
+It now knows what the functions inside mention, and the attack has this case among its own examples. We ran the comparisons since then again, and no verdict had come from it.
+
 ## Changes that pyupgrade and flynt made
 
 *29 Dec 2026.* Two more tools that rewrite code, on the same packages: pyupgrade 3.22.0 (`--py39-plus`), and flynt 1.0.6 (`-tc -tj`), which makes f-strings of `%` and of texts that are added up.

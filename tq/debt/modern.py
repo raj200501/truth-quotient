@@ -9,6 +9,8 @@ import copy
 import re
 import string
 
+from .flow import mentioned_inside
+
 SAME_ERRORS = ("IOError", "EnvironmentError")   # in Python 3, other names of OSError
 UNITTEST = {"assertEquals": "assertEqual", "assertNotEquals": "assertNotEqual", "assertAlmostEquals": "assertAlmostEqual", "assertNotAlmostEquals": "assertNotAlmostEqual",
             "assertRegexpMatches": "assertRegex", "assertNotRegexpMatches": "assertNotRegex", "assertRaisesRegexp": "assertRaisesRegex", "assert_": "assertTrue"}
@@ -77,8 +79,15 @@ def surely_int(x, rebound):
     return isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id in ("len", "id", "ord", "int") and not rebound & {x.func.id, "*"}
 
 
+def divides(x):
+    """Whether a number is worked out with /, which gives a float"""
+    inner = [x.left, x.right] if isinstance(x, ast.BinOp) else [x.operand] if isinstance(x, ast.UnaryOp) else [x.body, x.orelse] if isinstance(x, ast.IfExp) else \
+        x.args if isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id in ("min", "max", "abs", "sum") else []
+    return isinstance(x, ast.BinOp) and isinstance(x.op, ast.Div) or any(map(divides, inner))
+
+
 def surely_no_number(x, word):
-    return surely_text(x) or (isinstance(x, ast.Constant) and type(x.value) not in ((int,) if word == "int" else (int, float)))
+    return surely_text(x) or (word == "int" and divides(x)) or (isinstance(x, ast.Constant) and type(x.value) not in ((int,) if word == "int" else (int, float)))
 
 
 def number(flags, width, digits, kind, x, rebound):
@@ -374,6 +383,7 @@ def unread(f, others):
     names = [n for n in ast.walk(f) if isinstance(n, ast.Name)]
     kept = {n.id for n in names if not isinstance(n.ctx, ast.Store)} | {a.arg for a in ast.walk(f) if isinstance(a, ast.arg)}
     kept |= {n for x in ast.walk(f) if isinstance(x, (ast.Global, ast.Nonlocal)) for n in x.names}
+    kept |= mentioned_inside(f)
     kept |= {x.target.id for x in ast.walk(f) if isinstance(x, ast.AugAssign) and isinstance(x.target, ast.Name)}
     if kept & {"locals", "vars", "eval", "exec", "dir"} or any(isinstance(x, ast.ClassDef) for x in ast.walk(f)):
         return []
@@ -402,7 +412,7 @@ def written_out(f, rebound, leave):
     """`return any(..)`, `return all(..)` and `return bool(..)` as the loops and ifs that they stand for, `for x in y: yield x` as
     `yield from y`, and what that assumes.  `leave`: dumps of statements that the other version has too."""
     assumed = []
-    outside = {n for x in ast.walk(f) if isinstance(x, (ast.Global, ast.Nonlocal)) for n in x.names}
+    outside = {n for x in ast.walk(f) if isinstance(x, (ast.Global, ast.Nonlocal)) for n in x.names} | mentioned_inside(f)
     everything = [n.id for n in ast.walk(f) if isinstance(n, ast.Name)] + [a.arg for a in ast.walk(f) if isinstance(a, ast.arg)]
     said = lambda value: ast.Return(ast.Constant(value))   # noqa: E731
 

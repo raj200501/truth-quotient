@@ -174,6 +174,7 @@ def read_names(function):
     """The names that are read, set for others to see, or among the variables of a function that lists them"""
     names = [n for n in ast.walk(function) if isinstance(n, ast.Name)]
     read = {n.id for n in names if not isinstance(n.ctx, ast.Store)} | {n for x in ast.walk(function) if isinstance(x, (ast.Global, ast.Nonlocal)) for n in x.names}
+    read |= flow.mentioned_inside(function)
     read |= {x.target.id for x in ast.walk(function) if isinstance(x, ast.AugAssign) and isinstance(x.target, ast.Name)}
     listed = read & {"locals", "vars", "eval", "exec", "dir"} or any(isinstance(n, ast.ClassDef) for n in ast.walk(function))
     return sorted(n.id for n in names if listed or n.id in read)
@@ -238,8 +239,9 @@ def attack(pair, most=12, statements=True):
                     continue   # while 2
                 count["mistakes planted"] += 1
                 if judge(*((one, bad) if side else (bad, two)), taken, methods, rebound):
-                    if what == "statements" and (check_flow.apart(runs, bad) is None or check_flow.apart(check_flow.runs(without_unread(good)), without_unread(bad)) is None):
-                        count["changes of statements that make no difference"] += 1
+                    runs = runs or check_flow.runs(good)
+                    if what in ("statements", "not left out", "another comparison") and (check_flow.apart(runs, bad) is None or check_flow.apart(check_flow.runs(without_unread(good)), without_unread(bad)) is None):
+                        count["changes that make no difference"] += 1
                     elif not fine and (far(bad, one if side else two) < far(one, two) or (
                             what == "its test left out" and own_test(good, bad) not in tests_of(one if side else two))):
                         count["mistakes that take back what was refused"] += 1
@@ -258,6 +260,7 @@ EXAMPLES = [   # each rule of modern.py, before and after
     ("return g(', '.join([a, 'x', b]))", "return g(f'{a}, x, {b}')"),
     ("return g(f'{repr(a)}: {str(b)}')", "return g(f'{a!r}: {b!s}')"),
     ("x = g(a, b)\n        h(b)", "y = g(a, b)\n        h(b)"),
+    ("x = 'c'\n        def i(): return x\n        return g(i, dict(a=a))", "x = 'c'\n        def i(): return x\n        return g(i, {'a': a})"),
     ("return super(C, self).f(a, b)", "return super().f(a, b)"),
     ("return g(set([a, b, 1]))", "return g({a, b, 1})"),
     ("self.assertEquals(a, b)", "self.assertEqual(a, b)"),
@@ -287,6 +290,7 @@ BREAKAGES = [   # (what modern.py says, what it says when broken)
     ('ord("r") if x.func.id == "repr" else ord("s")', "-1"),
     ("block[i] = ast.Pass() if isinstance(s.value, ast.Constant) else ast.Expr(s.value)", "block[i] = ast.Pass()"),
     ("ast.SetComp(one.elt, one.generators)", "ast.SetComp(one.elt, one.generators[:0] or [ast.comprehension(one.generators[0].target, one.generators[0].iter, [], 0)])"),
+    ("    kept |= mentioned_inside(f)\n", ""),
     ("for x in e.type.elts}", "for x in e.type.elts[:1]}"),
     ('said(kind == "all")', "said(False)"),
     ("else ast.If(ast.UnaryOp(ast.Not(), e.elt)", "else ast.If(e.elt"),
