@@ -36,24 +36,30 @@ def from_format(e):
     if any(isinstance(a, ast.Starred) for a in e.args) or any(k.arg is None for k in e.keywords):
         return None
     given = {**{str(i): a for i, a in enumerate(e.args)}, **{k.arg: k.value for k in e.keywords}}
-    parts, used, count = [], [], 0
+    parts, used, count, styles = [], [], 0, set()
     try:
         for text, field, spec, conversion in string.Formatter().parse(e.func.value.value):
             parts.append(text)
             if field is None:
                 continue
+            field, *attributes = field.split(".")
+            if field == "" or field.isdigit():
+                styles.add(field == "")
+            if len(styles) > 1:
+                return None   # "{} {0}" is an error, and must not become something that runs
             if field == "":
                 field, count = str(count), count + 1
-            elif count and field.isdigit():
-                return None   # "{} {0}" is an error, or at least not simple
-            if field not in given or "{" in spec or "}" in spec or conversion not in (None, "r", "s", "a"):
+            if field not in given or not all(a.isidentifier() for a in attributes) or "{" in spec or "}" in spec or conversion not in (None, "r", "s", "a"):
                 return None
             used.append(field)
-            parts.append((given[field], ord(conversion) if conversion else -1, spec))
+            value = given[field]
+            for a in attributes:
+                value = ast.Attribute(value, a, ast.Load())
+            parts.append((value, ord(conversion) if conversion else -1, spec))
     except ValueError:
         return None
-    if used != list(given):   # each is worked out once, in the order they are written
-        return None
+    if used != list(given) and not (set(used) == set(given) and all(isinstance(a, ast.Name) for a in given.values())):
+        return None   # each is worked out once, in the order they are written; for a name that doesn't matter
     return join(parts), [QUIET] if len(used) > 1 else []
 
 
@@ -93,6 +99,16 @@ class Modern(ast.NodeTransformer):
             return None
         if isinstance(e.func, ast.Attribute) and e.func.attr == "format" and isinstance(e.func.value, ast.Constant) and isinstance(e.func.value.value, str):
             return from_format(e)
+        if isinstance(e.func, ast.Attribute) and not e.keywords:
+            on, a = e.func.value, e.args
+            if e.func.attr == "get" and len(a) == 2 and isinstance(a[1], ast.Constant) and a[1].value is None:
+                return ast.Call(e.func, a[:1], []), [f"{ast.unparse(e.func)}() gives None if it finds nothing, as that of a dict does"]
+            if e.func.attr == "split" and isinstance(on, ast.Constant) and isinstance(on.value, str) and all(
+                    isinstance(x, ast.Constant) and isinstance(x.value, str) and x.value for x in a) and len(a) < 2:
+                return ast.List([ast.Constant(x) for x in on.value.split(*(x.value for x in a))], ast.Load()), []
+            if e.func.attr == "encode" and isinstance(on, ast.Constant) and isinstance(on.value, str) and len(a) == 1 \
+                    and isinstance(a[0], ast.Constant) and str(a[0].value).lower() in ("utf-8", "utf8"):
+                return ast.Call(e.func, [], []), []
         if not isinstance(e.func, ast.Name) or self.rebound & {e.func.id, "*"}:
             return None
         if e.func.id == "super" and self.method and not self.inner and not e.keywords and len(e.args) == 2 \
@@ -103,6 +119,8 @@ class Modern(ast.NodeTransformer):
             return ast.Set(e.args[0].elts), [ORDER]
         if e.func.id == "dict" and not e.args and all(k.arg for k in e.keywords):
             return ast.Dict([ast.Constant(k.arg) for k in e.keywords], [k.value for k in e.keywords]), []
+        if e.func.id == "open" and len(e.args) == 2 and isinstance(e.args[1], ast.Constant) and e.args[1].value in ("r", "rt"):
+            return ast.Call(e.func, e.args[:1], e.keywords), []
         if e.func.id == "list" and not e.args and not e.keywords:
             return ast.List([], ast.Load()), []
         return None
@@ -116,6 +134,8 @@ class Modern(ast.NodeTransformer):
         self.inner += inner
         e = self.generic_visit(e)
         self.inner -= inner
+        if isinstance(e, ast.ClassDef) and [ast.dump(b) for b in e.bases] == ["Name(id='object', ctx=Load())"] and not self.rebound & {"object", "*"}:
+            e.bases = []
         if isinstance(e, ast.ExceptHandler) and isinstance(e.type, ast.Tuple):
             names = {ast.dump(x): x for x in e.type.elts}
             if len(names) < len(e.type.elts) and "Name(id='OSError', ctx=Load())" in names:
@@ -143,10 +163,15 @@ def method_of(tree, node):
 
 def alike(old, new, rebound, methods):
     """The two versions with what both spell differently in one spelling, and what that assumes."""
+    old, new = copy.deepcopy(old), copy.deepcopy(new)
+    for f in (old, new):
+        for n in ast.walk(f):
+            if isinstance(n, ast.Constant):
+                n.kind = None   # u"x" is "x"
     has = [{ast.dump(n) for n in ast.walk(f) if isinstance(n, ast.expr)} for f in (old, new)]
     out, assumed = [], []
     for f, other, method in zip((old, new), reversed(has), methods):
         modern = Modern(other, set(rebound), method)
-        out.append(ast.fix_missing_locations(modern.run(copy.deepcopy(f))))
+        out.append(ast.fix_missing_locations(modern.run(f)))
         assumed += [a for a in modern.assumed if a not in assumed]
     return out, assumed

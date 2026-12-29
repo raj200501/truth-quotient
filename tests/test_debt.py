@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from tq.debt import cli, flow, rattle, rules, tidy, tla
+from tq.debt import cli, flow, modern, rattle, rules, tidy, tla
 from tq.debt.model import Module, Unsupported, read
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -571,6 +571,11 @@ def method(line, top="", head="def f(self, a, b):"):
     ("g(set([a, b]))", "g({a, b})", 1),
     ("g(dict(a=a, b=1), dict(), list())", "g({'a': a, 'b': 1}, {}, [])", 0),
     ("raise IOError(a)", "raise OSError(a)", 0),
+    ("g(u'x', a.get(b, None))", "g('x', a.get(b))", 1),
+    ("g('{0.x}: {0.y} {1}'.format(a, b))", "g(f'{a.x}: {a.y} {b}')", 1),
+    ("g('a b  c'.split(), 'a,,b'.split(','))", "g(['a', 'b', 'c'], ['a', '', 'b'])", 0),
+    ("g(open(a, 'r', encoding=b), 'x'.encode('utf-8'))", "g(open(a, encoding=b), 'x'.encode())", 0),
+    ("class E(object):\n            x = 1", "class E:\n            x = 1", 0),
 ])
 def test_modern_spellings_are_the_same(old, new, assumed):
     good, why = modernized(method(old), method(new))
@@ -595,6 +600,17 @@ def test_modern_spellings_are_the_same(old, new, assumed):
     ("g(set(a))", "g({a})"),
     ("g(dict(a=a))", "g({a: a})"),
     ("g(dict(**a))", "g({})"),
+    ("g(a.get(b, 0))", "g(a.get(b))"),
+    ("g(b in a and a[b])", "g(a.get(b))"),   # not if a is a dict of its own kind
+    ("g('{0.x} {0.x}'.format(a()))", "g(f'{a().x} {a().x}')"),   # calls it twice
+    ("g('{0[x]}'.format(a))", "g(f'{a.x}')"),
+    ("g('a b'.split())", "g(['a b'])"),
+    ("g(a.split('x'))", "g([a])"),
+    ("g(open(a, 'w'))", "g(open(a))"),
+    ("g(open(a, 'rb'))", "g(open(a))"),
+    ("g(a.encode('utf-8'))", "g(a.encode())"),
+    ("g('x'.encode('latin1'))", "g('x'.encode())"),
+    ("g(b'x')", "g('x')"),
 ])
 def test_what_only_looks_like_a_modern_spelling_is_not(old, new):
     assert not modernized(method(old), method(new))[0]
@@ -613,3 +629,44 @@ def test_two_errors_that_are_one_in_an_except_clause():
     assert modernized(old, old.replace("(IOError, OSError)", "OSError")) == (True, [])
     assert not modernized(old, old.replace("(IOError, OSError)", "KeyError"))[0]
     assert not modernized(old.replace("OSError)", "KeyError)"), old.replace("(IOError, OSError)", "OSError"))[0]
+
+
+def test_every_small_format_gives_what_python_gives_or_is_left_alone():
+    """Also those that are errors, such as "{} {0}": they must not become something that runs."""
+    class Thing:
+        def __init__(self, n, inner=True):
+            self.n, self.y = n, Thing(n + "y", False) if inner else None
+
+        def __str__(self):
+            return "s" + self.n
+
+        def __repr__(self):
+            return "r" + self.n
+
+    def run(e):
+        try:
+            return eval(compile(ast.fix_missing_locations(ast.Expression(e)), "", "eval"), {"a": Thing("a"), "b": Thing("b")})
+        except Exception as error:
+            return type(error)
+
+    done = 0
+    fields = ["{}", "{0}", "{1}", "{x}", "{.y}", "{0.y}", "{!r}", "{0!s}", "{{", "{1.y!r}"]
+    for n in (1, 2, 3):
+        for text in map(" ".join, itertools.product(fields, repeat=n)):
+            for given in ("a", "a, b", "a, x=b", "x=a", "b, a.y"):
+                e = ast.parse(f"{text!r}.format({given})", mode="eval").body
+                same = modern.from_format(e)
+                if same:
+                    done += 1
+                    assert run(same[0]) == run(e), ast.unparse(e)
+    assert done > 300
+    done = 0
+    for n in (1, 2, 3):
+        for text in map(" ".join, itertools.product(["%s", "%r", "%%", "%d", "%", "%5s", "%(x)s", "{}"], repeat=n)):
+            for given in ("(a,)", "(a, b)", "()", "a", "(a, b, 1)"):
+                e = ast.parse(f"{text!r} % {given}", mode="eval").body
+                same = modern.from_percent(e)
+                if same:
+                    done += 1
+                    assert run(same[0]) == run(e), ast.unparse(e)
+    assert done > 40

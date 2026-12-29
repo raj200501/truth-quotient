@@ -33,6 +33,8 @@ class Thing:
         return Thing(f"{self.path}.{name}")
 
     def __call__(self, *a, **k):
+        if (self.path.endswith(".get") and a[1:] == (None,)) or (self.path == "open" and a[1:] in (("r",), ("rt",))):
+            a = a[:1]   # what dict.get and open do without it
         log.append(("call", self.path, repr(a), repr(k)))
         return Thing(f"{self.path}({a!r},{k!r})")
 
@@ -72,6 +74,11 @@ def run(e):
         return None
     address = re.compile(r" at 0x[0-9a-f]+")   # of lambdas and generators, which are new each time
     return address.sub("", repr(sorted(map(repr, got)) if isinstance(got, set) else got)), tuple(tuple(address.sub("", x) for x in entry) for entry in log)
+
+
+def happened(entries):
+    """What happened, in any order.  To read a variable once more is nothing."""
+    return collections.Counter(x for x in entries if x[0] != "name"), {x for x in entries if x[0] == "name"}
 
 
 def mistakes(e):
@@ -116,13 +123,14 @@ def main():
                     if not same or hash(ast.dump(e)) in seen:
                         continue
                     seen.add(hash(ast.dump(e)))
-                    kind = type(e).__name__ + " " + (ast.unparse(e.func) if isinstance(getattr(e, "func", None), ast.Name) else "text")
+                    func = getattr(e, "func", None)
+                    kind = type(e).__name__ + " " + (func.id if isinstance(func, ast.Name) else func.attr if func else "%")
                     one, two = run(e), run(same[0])
                     if one is None and two is None:
                         count[kind, "could not be run"] += 1
                         continue
                     ordered = not same[1]
-                    good = one and two and one[0] == two[0] and (one[1] == two[1] if ordered else collections.Counter(one[1]) == collections.Counter(two[1]))
+                    good = one and two and one[0] == two[0] and (one[1] == two[1] if ordered else happened(one[1]) == happened(two[1]))
                     count[kind, "the same" + (", in the same order" if ordered else "")] += 1
                     if not good:
                         wrong.append((path, ast.unparse(e), one, two))

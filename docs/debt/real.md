@@ -107,7 +107,27 @@ Many of the refusals were edits like `super(C, self)` to `super()`, `"{}".format
 Of the 1,434 now proved, 101 assume nothing, 962 only that nothing reads the docstring or type hints, and 371 have a condition to look at under `assumes`, such as
 "format() and str() give the same for x".
 
-These spellings are matched in Python, before the proof, so we checked that part on its own ([`check_modern.py`](check_modern.py)): 5,644 such expressions of the packages here and of
-Python's library. 4,920 could be run in both spellings, with stand-ins that note what happens, and gave the same. Of 22,800 planted mistakes, 87 make no difference and the others are all seen.
+These spellings are matched in Python, before the proof, so we checked that part on its own ([`check_modern.py`](check_modern.py)): 6,422 such expressions of the packages here and of
+Python's library. 5,683 could be run in both spellings, with stand-ins that note what happens, and gave the same. Of 23,171 planted mistakes, 89 make no difference and the others are all seen.
 The first run found an error of ours: `set([7, 8, 47])` and `{7, 8, 47}` are equal, but can give their members in another order. That is now a condition.
 `"%s" % x` is left alone, as it does something else if x is a tuple.
+
+## Changes that Ruff made
+
+*29 Dec 2026.* Ruff 0.16.9 rewrote the 12 older packages, tests included, with its rules SIM, RET, UP, PIE, C4, RUF and a few of PL and E, for Python 3.11. Then `--against` judged the functions that changed:
+
+| Ruff's fixes | Functions | Proved | of these, with a condition | Not proved | Not covered |
+|---|---|---|---|---|---|
+| those it calls safe | 2,981 | 2,570 | 781 | 358 | 53 |
+| and the unsafe ones | 5,798 | 2,949 | 1,297 | 2,364 | 485 |
+
+We went through the refusals among the safe fixes, one of each kind. Most are right, such as `assertEquals` to `assertEqual`. One is not:
+
+    '{0} {}'.format(a, b)      # an error: Python doesn't allow the two ways of numbering together
+    f'{a} {a}'                 # what Ruff makes of it: runs, with the wrong value
+
+That is in `timer` of nltk's `sentiment/util.py`, which crashes in nltk 3.5 for this reason. After the fix it is still a crash, as it formats the name of the function as a number. nltk 3.9.1 has the same line, so
+`timer` crashes there too. `cmp_chunks` in nltk 3.9.1 has the first kind of error on one line, and crashes at the first word outside a chunk. We ran both to see it.
+
+Our own rule for `.format` made the same mistake if there was one argument. It is fixed, and a test now goes through all small formats. No verdict above depended on it.
+We did not go through the refusals among the unsafe fixes.
