@@ -468,10 +468,12 @@ already trusts. Packages that the changed files import there but that nothing de
 Python lacks are a guess, so they are treated as the code under test is: installed from wheels only (no
 package code runs while a wheel is installed), with an environment that holds no credentials and reads
 no pip configuration, into a folder of their own that only the sandbox imports from (its `.pth` files
-never run) and that is removed after the check. A guess never touches a project that the repository
+never run) and that is removed after the check. A guess never names a project that the repository
 names as a dependency (in the files listed under Limits), whatever version it pins and whether or not
-that version installed, so a pinned package that failed to install stays a stand-in rather than come in
-at its newest release. Nothing is guessed when the install of what the repository declares failed (pip
+that version installed. Such a project can still come in as a requirement of a guessed package, at
+whatever version pip picks for it; it then counts as installed on a guess like the package that brought
+it, so a counterexample whose runs imported it is graded tier B at most and a "no difference" result
+gets a note. Nothing is guessed when the install of what the repository declares failed (pip
 installs all of it or none of it, so the versions it would have brought in are unknown), when a file
 that declares dependencies cannot be read in full without running the build, or when the files cannot
 all be read within the guess's limits; the report then names the packages that were not installed. On

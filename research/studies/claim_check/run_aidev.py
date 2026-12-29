@@ -41,7 +41,8 @@ and names usually local, such as `config`, left out; a module mapped to its dist
 and names whose PyPI project is another library, such as `acme`, never guessed; only distributions among the
 8,000 most downloaded on PyPI, tq/claimcheck/data/top_pypi_projects.txt; never a project that the
 repository declares, in a declaration file of any folder or as a pinned requirement in any other text file,
-whatever its version and whether or not its install worked, which stays a stand-in; never what a declared
+whatever its version and whether or not its install worked (one can still come in as a requirement of a
+guessed package: it is then among what the guess installed, installed_modules, and counts as guessed); never what a declared
 project that did not install needs, read from PyPI's JSON metadata two levels deep (declared_closure); and
 nothing at all when a file that declares dependencies could not be read in full, when that metadata could
 not be had, or when the guess runs past its time limit).  Installing a wheel runs
@@ -608,8 +609,8 @@ def install(pr, work, setting, paths=(), torch_index="cpu"):
                 return [], info
         # Imports nobody declared: a second pip call into the same folder, which keeps what is there.  Versions
         # already installed are given to pip as constraints, so that what it adds fits them.  deps.guess never
-        # guesses a project the repository declares (one whose declared version did not install stays a stand-in),
-        # and guesses nothing when the repository's declarations could not all be read.  Nor anything that a
+        # names a project the repository declares (pip may still bring one in as a requirement of a guessed package;
+        # it is then in installed_modules below and counts as guessed), and guesses nothing when the repository's declarations could not all be read.  Nor anything that a
         # declared project that did not install would have brought in (declared_closure): pip installs a project
         # with its requirements, so when the project is missing they are missing too, and a guess would bring them
         # in at their newest version rather than the one the project asks for.  When those cannot be known (a fetch

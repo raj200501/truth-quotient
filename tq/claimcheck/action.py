@@ -18,8 +18,9 @@ history.  Like any CI install, it runs the dependencies' own install code, as yo
 them.  Packages that the changed files (the modified Python files other than tests, as for the study's
 runner) import there but that nothing declares (tq/claimcheck/deps.py, guess) are a guess, so they get
 what the code under test gets: wheels only, an environment without credentials, and a folder of their
-own that only the sandbox imports from (install_inferred).  A guess never brings in a project that the
-repository declares anywhere: a pinned version that did not install stays a stand-in.  Nor is anything guessed
+own that only the sandbox imports from (install_inferred).  A guess never names a project that the
+repository declares anywhere; one can still come in as a requirement of a guessed package, and then counts as
+installed on a guess (it is in guessed.json, so its runs are graded as below).  Nor is anything guessed
 when the install of what the project declares failed: that install is all or nothing, so the versions it would
 have brought in are unknown, and a guess could bring in another.  What a guess installed comes at its newest
 version, which may not be the one the project's users run: the step lists it in guessed.json and hands that to

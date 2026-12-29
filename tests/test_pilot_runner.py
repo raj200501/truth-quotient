@@ -768,6 +768,30 @@ def test_a_project_the_repository_pins_is_never_guessed_at_another_version(paren
     assert result["status"] != "counterexample", result
 
 
+def test_a_pinned_project_a_guessed_package_requires_comes_in_and_counts_as_guessed(parent, monkeypatch):
+    """docs/setup.md pins fakepin-cc==1.0, so the guess never names it; but the changed file also imports
+    carrier-cc, which nothing declares and which requires fakepin-cc.  pip brings fakepin-cc 2.0 in with it: the
+    record lists it among what the guess installed, and a counterexample whose runs import it is tier B."""
+    wheels = os.path.join(parent, "wheels")
+    os.makedirs(wheels)
+    hand_wheel(wheels, "fakepin-cc", "2.0", body="def encode(x):\n    return 'tok' + str(x)\n")
+    hand_wheel(wheels, "carrier-cc", "1.0", requires=("fakepin-cc",))
+    old = "import carrier_cc\nimport fakepin_cc\n\n\ndef token(x: int) -> str:\n    return fakepin_cc.encode(x)\n"
+    new = "import carrier_cc\nimport fakepin_cc\n\n\ndef token(x: int) -> str:\n    return fakepin_cc.encode(x + 1)\n"
+    repo, base, head = committed(parent, {"docs/setup.md": "pip install fakepin-cc==1.0\n", "pkg/__init__.py": "",
+                                          "pkg/mod.py": old}, {"pkg/mod.py": new})
+    runner = load_runner()
+    monkeypatch.setattr(runner, "TOP_PROJECTS", frozenset({"fakepin-cc", "carrier-cc"}))
+    monkeypatch.setattr(runner, "INFER_PIP_OPTIONS", ("--no-index", "--find-links", wheels))
+    record = run(runner, parent, repo, base, head, "auto")
+    inferred = record["install"]["inferred"]
+    assert inferred["requirements"] == ["carrier-cc"] and inferred["declared"] == ["fakepin-cc"], inferred
+    assert inferred["installed_modules"] == {"carrier-cc": ["carrier_cc"], "fakepin-cc": ["fakepin_cc"]}, inferred
+    [result] = record["functions"]
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["guessed_imports"]["fakepin-cc"] == ["fakepin_cc"], result
+
+
 def test_every_project_the_repository_declares_anywhere_is_left_out_of_the_guess(tmp_path):
     top = frozenset({"requests", "numpy", "pyyaml", "orjson", "black", "certifi", "opencv-python-headless", "lxml",
                      "tensorflow", "azure-storage-blob", "google-cloud-storage", "six"})
