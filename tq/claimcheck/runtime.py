@@ -20,6 +20,7 @@ import errno
 import fractions
 import functools
 import gc
+import hashlib
 import heapq
 import importlib
 import importlib.machinery
@@ -1771,6 +1772,21 @@ class Probe:
 
 PROBE = Probe()
 
+SHOWN = 4000   # characters of each stream an outcome keeps as text (for the report and the repro script's expectation)
+
+
+def set_output(outcome, out, err):
+    """What the call printed, on each stream (see clean): outcome.output keeps the first SHOWN characters, and
+    outcome.whole, for a longer text, its length and a SHA-256 digest of all of it, so that a difference past the
+    part kept still counts (see child.output_grade); all the text was captured, within the sandbox's output and
+    memory limits."""
+    shown, whole = [], []
+    for buffer in (out, err):
+        text = clean(buffer.getvalue())
+        shown.append(text[:SHOWN])
+        whole.append(None if len(text) <= SHOWN else (len(text), hashlib.sha256(text.encode("utf-8")).hexdigest()))
+    outcome.output, outcome.whole = tuple(shown), tuple(whole)
+
 
 def clean(text):
     # A traceback the code prints names its file under its copy's tag (<cc:old>/m.py, <cc:n0>/m.py): as m.py,
@@ -3223,7 +3239,7 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 class Outcome:
     __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
                  "raised_by", "package", "output", "exit_code", "exit_status", "between", "read_raised_by", "elapsed", "limit",
-                 "own_classes", "slow_read", "cut", "pending", "garbage", "missed", "uses", "stand_in")
+                 "own_classes", "slow_read", "cut", "pending", "garbage", "missed", "uses", "stand_in", "whole")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | resources | invalid
@@ -3241,7 +3257,8 @@ class Outcome:
         self.own_classes = ()          # for a raise: those of them the code under test defines
         self.raised_by = None          # "raise statement" when the code under test raised it explicitly
         self.package = None            # for a raise: the installed package it came from (see package_origin)
-        self.output = ("", "")          # what the call printed: (stdout, stderr)
+        self.output = ("", "")          # what the call printed: (stdout, stderr), the first SHOWN characters of each
+        self.whole = (None, None)       # for a stream longer than that: (its length, a digest of all of it), see set_output
         self.exit_code = None          # for SystemExit: repr of its code
         self.exit_status = None        # for SystemExit: the status the process would exit with (see exit_status)
         self.between = None            # for a second call: (change to the first result, change to the instance)
@@ -3282,6 +3299,9 @@ class Outcome:
             out["printed"] = self.output[0][:200]
         if self.output and self.output[1]:
             out["stderr"] = self.output[1][:200]
+        for key, whole in zip(("printed_chars", "stderr_chars"), self.whole or (None, None)):
+            if whole:
+                out[key] = whole[0]
         for key, lines in zip(("printed_while_collecting", "stderr_while_collecting"), self.garbage or ((), ())):
             if lines:
                 out[key] = "\n".join(lines)[:200]
@@ -4418,7 +4438,7 @@ class _Chain:
                                         reached=list(REACHED)), True
             outcome.elapsed = time.monotonic() - call.began
         if complete:
-            outcome.output = (clean(call.out.getvalue())[:4000], clean(call.err.getvalue())[:4000])
+            set_output(outcome, call.out, call.err)
             outcome.keep = (call.args, call.kwargs, call.instance, call.result, call.ctor)
         return self.ended(call, outcome).outcome
 
@@ -4599,7 +4619,7 @@ class _Chain:
             outcome, complete = _async_failure(world, error, began, seconds)
             if not complete:
                 return self.ended(call, outcome)
-        outcome.output = (clean(out.getvalue())[:4000], clean(err.getvalue())[:4000])
+        set_output(outcome, out, err)
         outcome.garbage = self.garbage.lines()
         outcome.keep = (args, kwargs, instance, result, ctor)
         outcome.pending = call.pending
@@ -4829,7 +4849,7 @@ def _run_plain_call(world, target, call_input, seconds, reuse, garbage):
         outcome = _raised(world, error, began)
         if outcome.kind != "raise":
             return outcome
-    outcome.output = (clean(out.getvalue())[:4000], clean(err.getvalue())[:4000])
+    set_output(outcome, out, err)
     outcome.keep = (args, kwargs, instance, result, ctor)
     return outcome
 

@@ -289,8 +289,10 @@ flowchart LR
 6. **Compare what a caller can observe:** the return value under Python's `==`; the exception type,
    and whether `except` clauses that caught it still do (a base class it lost; one the code itself
    defines counts at tier B, since an alias the new version keeps would still catch it); changes to
-   the arguments, the instance and module-level data; printed output (with the line numbers of the code's
-   own files left out, as in `m.py:?: UserWarning`: an edit above a line moves it) and the status a
+   the arguments, the instance and module-level data; printed output, all of it (with the line numbers of
+   the code's own files left out, as in `m.py:?: UserWarning`: an edit above a line moves it; past the first
+   4,000 characters of a stream, which are kept as text, by the stream's length and a digest of all of it, so
+   the report shows a long stream's length but not where past that point it differs) and the status a
    `sys.exit` would exit the process with; returned functions (called on derived inputs); returned context managers
    (entered and left, normally and with an exception raised inside); and which objects are shared. A
    new version that runs past the call limit (1 second unless set) on an input the old version answered

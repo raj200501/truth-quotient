@@ -898,11 +898,14 @@ def state_part(a, b):
 
 def output_grade(old, new):
     """What the call printed: a different stdout is strong; a different stderr (warnings, log
-    messages) is subtle."""
+    messages) is subtle.  All of each stream counts: past the part an outcome keeps as text, by its
+    length and digest (see runtime.set_output)."""
     (out_old, err_old), (out_new, err_new) = old.output or ("", ""), new.output or ("", "")
-    if out_old != out_new:
+    (whole_out_old, whole_err_old) = getattr(old, "whole", None) or (None, None)
+    (whole_out_new, whole_err_new) = getattr(new, "whole", None) or (None, None)
+    if out_old != out_new or whole_out_old != whole_out_new:
         return "strong", "printed output differs"
-    if err_old != err_new:
+    if err_old != err_new or whole_err_old != whole_err_new:
         return "subtle", "error output differs (warnings or log messages on stderr)"
     return None
 

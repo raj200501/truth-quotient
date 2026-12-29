@@ -1196,6 +1196,43 @@ def test_printed_output_exit_status_and_exception_classes_are_compared():
     assert result["status"] == "counterexample" and "no longer a ValueError" in result["counterexample"]["class"], result
 
 
+def test_all_of_the_printed_output_is_compared_not_only_its_start():
+    # What a call printed was compared on its first 4000 characters per stream, so a difference past them (the total
+    # line under a long report, the end of a large dump) was no difference.  The whole of each stream counts now: the
+    # first 4000 characters as text, and, for a longer stream, its length and a digest of all of it.
+    from tq.claimcheck import runtime
+    report = """
+    def report(rows: list[int]) -> int:
+        print("=" * 80)
+        for i in range(60):
+            print(f"row {i:3}: " + "." * 58)
+        print("total:", sum(rows))
+        return len(rows)
+    """
+    result = check(report, report.replace("sum(rows))", "sum(rows) + 1)"), "report")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    found = result["counterexample"]
+    assert found["class"] == "printed output differs", found
+    assert found["old"]["printed_chars"] > runtime.SHOWN and "printed_chars" in found["new"], found
+    assert result["repro"]["reproduced"], result["repro"]
+    tail = """
+    def dump(n: int) -> int:
+        print("a" * 4010 + "X")
+        return n
+    """
+    result = check(tail, tail.replace('"X"', '"Y"'), "dump")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    on_stderr = tail.replace("print(", "__import__('sys').stderr.write(").replace('+ "X")', '+ "X\\n")')
+    assert on_stderr.count("stderr.write") == 1 and "X\\n" in on_stderr
+    result = check(on_stderr, on_stderr.replace('"X', '"Y'), "dump")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["class"] == "error output differs (warnings or log messages on stderr)", result
+    # The same long text, built another way, is no difference.
+    joined = tail.replace('print("a" * 4010 + "X")', 'print("".join(["a"] * 4010) + "X")')
+    result = check(tail, joined, "dump")
+    assert result["status"] == "no_difference", result
+
+
 def test_printed_output_before_the_same_crash_is_not_a_counterexample():
     # Found on a real agent pull request: both versions crash on a setting the checker cannot
     # provide, after printing a different model path.  Neither version handled the input, so the
