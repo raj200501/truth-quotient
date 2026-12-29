@@ -40,7 +40,7 @@ That one is a matter of taste; `--skip "else after"` leaves it alone, and the sa
 
 On 12 older packages, from 2014 to 2021, it changed 1,087 functions, each proved, and none of the 7,235 test outcomes that we compared changed.
 In a copy of Python's own standard library it changed 806 functions, each proved, and Python's 42,206 tests came out as before; 655 of the 806 ran in them.
-In Django 4.2 it was 505 functions in 2 minutes, with the same outcome of its 16,338 tests; 368 of the 505 ran in them.
+In SQLAlchemy it was 969 functions, in 2¼ minutes, with the same outcome of 21,923 tests. In Django 4.2 it was 505 functions in 1½ minutes, with the same outcome of its 16,338 tests; 368 of the 505 ran in them.
 
 It also left alone what looks dead but isn't. Nine methods of `pycparser` end like this, where removing the last line would make them return
 nothing instead of an empty iterator:

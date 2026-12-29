@@ -831,3 +831,29 @@ def test_the_attack_on_against_notices_what_is_broken():
     """docs/debt/check_against.py: it lets no mistake pass in the examples, and does if a rule of modern.py is broken."""
     done = subprocess.run([sys.executable, os.path.join(ROOT, "docs", "debt", "check_against.py"), "--self-test"], capture_output=True, text=True)
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+OUTSIDE = "import a\n\n\nclass C(D):\n    x = 1\n\n    @a.b\n    def f(self, y: int) -> int:\n        if y:\n            return 1\n        else:\n            return 2\n\n    def g(self): pass\n\n\nz = 'a\\x0cb'\n"
+
+
+@pytest.mark.parametrize("before, after, same", [
+    ("        else:\n            return 2", "        return 2", True),
+    ("y: int", "y: str", True),   # its own hints go with it
+    ("x = 1", "x = 2", False),
+    ("class C(D)", "class C(E)", False),
+    ("@a.b", "@a.c", False),
+    ("def g(self): pass", "def g(self, h): pass", False),
+    ("z = ", "y = ", False),
+    ("import a\n", "import a\nimport b\n", False),
+    ("import a\n", "import a   # and more\n", True),
+    ("class C(D):\n", "class C(D):\n    'text'\n", False),
+    ("self, y: int", "self, w: int", False),
+])
+def test_what_is_outside_a_function(before, after, same):
+    assert before in OUTSIDE
+    texts = OUTSIDE, OUTSIDE.replace(before, after)
+    trees = [ast.parse(t) for t in texts]
+    kept = [ast.dump(t) for t in trees]
+    assert cli.same_outside(trees, texts, [tidy.functions(t)["C.f"] for t in trees]) == same
+    assert (cli.outside(texts[0], ["C.f"]) == cli.outside(texts[1], ["C.f"])) == same   # the plain way
+    assert [ast.dump(t) for t in trees] == kept

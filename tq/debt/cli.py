@@ -272,14 +272,20 @@ def tidied(text, only, done, checker, say, width, skip=()):
     records = []
     module = Module(text)
     rebound = set(module.bound) | (flow.ALWAYS_BOOL if "*" in module.top else set())
+    first, edited = text, []
     for name in tidy.functions(module.tree):
         if name in done or (only and name not in only):
+            continue
+        # Nothing to do in the file as it was is nothing to do now, unless a function around this one, or in it, has been edited.
+        if not any((name + ".").startswith(e + ".") or (e + ".").startswith(name + ".") for e in edited) \
+                and not tidy.possible(first, name, frozenset(rebound), width, tuple(skip)):
             continue
         changed, did = tidy.tidy(text, name, rebound, width, skip)
         if not did:
             continue
-        old, new = tidy.functions(ast.parse(text)), tidy.functions(ast.parse(changed))
-        if list(old) != list(new) or outside(text, [name]) != outside(changed, [name]):
+        trees = ast.parse(text), ast.parse(changed)
+        old, new = map(tidy.functions, trees)
+        if list(old) != list(new) or not same_outside(trees, (text, changed), (old[name], new[name])):
             record = {"function": name, "verdict": "not covered", "why": "the edit reached beyond the function"}
         else:
             record = checker.check_flow(old[name], new[name], name, rebound)
@@ -287,6 +293,7 @@ def tidied(text, only, done, checker, say, width, skip=()):
         say(records[-1])
         if record["verdict"] == "proved":
             text = changed
+            edited.append(name)
     return text, records
 
 
@@ -335,6 +342,47 @@ def outside(text, names):
                     other.annotation = None
             node.body, node.returns = [], None
     return ast.dump(tree)
+
+
+def same_outside(trees, texts, functions):
+    """Are two files the same outside a function that both have?  A statement that is spelled the same is the same: only the others are compared."""
+    lines = [t.split("\n") for t in texts]   # as Python counts them; splitlines() also stops at other characters
+
+    def spelled(side, s):
+        top = min([s.lineno, *(d.lineno for d in getattr(s, "decorator_list", []))])
+        return s.col_offset, s.end_col_offset, lines[side][top - 1:s.end_lineno]
+
+    def same(one, two):
+        if len(one) != len(two):
+            return False
+        for x, y in zip(one, two):
+            if type(x) is not type(y):
+                return False
+            if spelled(0, x) == spelled(1, y):
+                continue
+            if isinstance(x, ast.ClassDef):
+                bodies = x.body, y.body
+                x.body, y.body = [], []
+                head = ast.dump(x) == ast.dump(y)
+                x.body, y.body = bodies
+                if not head or not same(*bodies):
+                    return False
+            elif ast.dump(x) != ast.dump(y):
+                return False
+        return True
+
+    kept = [(f.body, f.returns, [(a, a.annotation) for a in ast.walk(f) if isinstance(a, ast.arg)]) for f in functions]
+    for f, (_, _, hints) in zip(functions, kept):
+        f.body, f.returns = [], None
+        for a, _ in hints:
+            a.annotation = None
+    try:
+        return same(trees[0].body, trees[1].body)
+    finally:
+        for f, (body, returns, hints) in zip(functions, kept):
+            f.body, f.returns = body, returns
+            for a, hint in hints:
+                a.annotation = hint
 
 
 def python_files(paths):
@@ -578,7 +626,7 @@ def main(argv=None):
             records, failed = folders_against(args.file[0], args.against, args.function, checker, say)
         elif args.against:
             records = against(args.file[0], args.against, args.function, checker, say)
-        elif many:   # the proofs that all files need, together
+        else:   # the proofs that are needed, together
             ahead = []
             for path in python_files(args.file):
                 try:

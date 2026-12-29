@@ -59,7 +59,7 @@ At first Rattle left one right rewrite unproved, `modified` in web.py, as it got
 
 ## Python's standard library
 
-*29 Dec 2026.* The library of Python 3.13.18, 540 files without its tests. `tq debt --write` changed 806 functions in 201 files, each proved, in 4 minutes: 2,558 lines out, 1,793 in. By far the most edits drop
+*29 Dec 2026.* The library of Python 3.13.18, 540 files without its tests. `tq debt --write` changed 806 functions in 201 files, each proved, in 2¼ minutes: 2,558 lines out, 1,793 in. By far the most edits drop
 an `else` or `elif` after a branch that has already left. One rewrite was refused.
 
 Then Python's own tests, on the original and on the changed library: 471 of the 481 test files, 42,206 tests by its count. Each had the same outcome. In both runs the same 17 files have failures, as this
@@ -70,11 +70,33 @@ read from the file, and 14 in the interactive prompt. For these there is only th
 
 ## Django
 
-*29 Dec 2026.* Django 4.2.16, 871 files and 151,569 lines without its tests. `tq debt --write` changed 505 functions in 203 files, each proved, in 2 minutes: 1,792 lines out, 1,347 in. Nearly all, 456, have an `else` or `elif` after
+*29 Dec 2026.* Django 4.2.16, 871 files and 151,569 lines without its tests. `tq debt --write` changed 505 functions in 203 files, each proved, in 1½ minutes: 1,792 lines out, 1,347 in. Nearly all, 456, have an `else` or `elif` after
 a branch that has already left; if you like those, `--skip "else after"` leaves them alone.
 
 Django's own 16,338 tests, with SQLite on Python 3.12, had the same outcome before and after. 1,375 are skipped and 5 fail in both. 368 of the 505 functions ran in them. Most of the others are for maps
 (`contrib/gis`), or for PostgreSQL, MySQL and Oracle, which we didn't set up.
+
+## Modern code
+
+*29 Dec 2026.* Packages with much `async`, `match` and newer type syntax. Each function that changed is proved:
+
+| Package | Functions changed | Test outcomes compared | Changed |
+|---|---|---|---|
+| SQLAlchemy 2.0.36 | 969 | 21,923 | 0 |
+| mypy 1.13.0 | 456 | not run | |
+| textual 0.85.2 | 83 | not run | |
+| trio 0.27.0 | 68 | 691 | 0 |
+| anyio 4.6.2 | 40 | 1,067 | 0 |
+| black 24.10.0 | 36 | 377 | 0 |
+| rich 13.9.4 | 31 | not run | |
+| httpx 0.27.2 | 15 | not run | |
+| starlette 0.41.2 | 13 | 851 | 0 |
+| attrs 24.2.0 | 0 | not run | |
+
+Some tests fail or can't start in both, mostly as this machine has newer versions of what they need.
+
+At first mypy didn't end in 9 minutes, as its longest files have 7,000 to 9,000 lines and the time grew with the square of that. The tool read the whole file again for each function in it, and asked Rattle about one function
+at a time if it was given one file. Now mypy and SQLAlchemy take 2¼ minutes each. On Django and on Python's library it writes the same as before, to the byte.
 
 ## Changes that people made
 
