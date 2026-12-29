@@ -57,6 +57,17 @@ In all, 1,087 functions in 409 files, with 4,112 lines out and 3,066 in. By edit
 
 At first Rattle left one right rewrite unproved, `modified` in web.py, as it got 9 tests in one piece. The tool now goes through such parts statement by statement.
 
+## Python's standard library
+
+*29 Dec 2026.* The library of Python 3.13.18, 540 files without its tests. `tq debt --write` changed 806 functions in 201 files, each proved, in 4 minutes: 2,558 lines out, 1,793 in. By far the most edits drop
+an `else` or `elif` after a branch that has already left. One rewrite was refused.
+
+Then Python's own tests, on the original and on the changed library: 471 of the 481 test files, 42,206 tests by its count. Each had the same outcome. In both runs the same 17 files have failures, as this
+machine is not set up for them all, and 43 files are skipped, such as those for Windows or for modules that this build of Python doesn't have.
+
+The same tests can also mean that nothing looked. So we ran them once more, noting which of the changed functions ran: 655 of the 806. Of the other 151, 28 are in `importlib`, whose core Python has built in and doesn't
+read from the file, and 14 in the interactive prompt. For these there is only the proof.
+
 ## Changes that people made
 
 *29 Dec 2026.* 24 pairs of releases that follow each other, of ten packages (nltk 3.5 to 3.9.1, Jinja2 2.11.3 to 3.1.4, Werkzeug 0.16.1 to 2.3.8, and so on). Which of the changes
