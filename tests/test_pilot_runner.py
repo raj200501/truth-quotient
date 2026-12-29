@@ -241,7 +241,7 @@ def test_a_whole_run_from_fetch_to_summary(fixture_pr):
         assert record["functions"][0]["stand_ins"] == []
         assert record["made_with"]["engine_commit"] and record["made_with"]["python"] == sys.version.split()[0]
         assert os.path.exists(os.path.join(parent, "repros", record["functions"][0]["repro"]["file"]))
-    assert os.listdir(paths["work"]) == []                       # each pull request's own folder is gone
+    assert os.listdir(paths["work"]) == ["install.lock"]         # each pull request's own folder is gone
     again = subprocess.run(command, env=environment, capture_output=True, text=True)
     assert "6 done, 0 to run" in again.stdout, again.stdout
     summary = load_runner(SUMMARIZE).summarize(ids, {i: {"tier": "AB"[i % 2]} for i in ids}, records)
@@ -1411,6 +1411,46 @@ def test_an_install_waits_for_room_on_the_disk_and_gives_up_after_an_hour(tmp_pa
     assert sites == [] and info["status"] == "no_room", info
     assert 0.2 <= info["room_wait_seconds"] < 5 and info["free_bytes"] == 7 * 4096 and info["needed_bytes"] == needed, info
     assert started == [] and not os.path.exists(tmp_path / "install"), started
+
+
+def test_installs_hold_a_shared_lock_from_the_room_check_to_their_end(tmp_path, monkeypatch):
+    """Two installs that start together could each find room for one and then need room for two: an install holds
+    the run's install lock from its check for room to its end, and the record keeps how long it waited for it."""
+    import fcntl
+    import threading
+    import time
+    runner = load_runner()
+    lock = str(tmp_path / "install.lock")
+    inside = []
+
+    def fake(pr, work, setting, paths, torch_index):
+        with open(lock) as handle:        # the lock is held while the install runs
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        inside.append(time.monotonic())
+        return [], {"setting": setting, "status": "nothing_declared"}
+
+    monkeypatch.setattr(runner, "_install", fake)
+    holder = open(lock, "a")
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    out = []
+    thread = threading.Thread(target=lambda: out.append(runner.install(None, str(tmp_path), "auto", lock=lock)))
+    started = time.monotonic()
+    thread.start()
+    time.sleep(0.5)
+    assert inside == []                   # still waiting for the lock
+    fcntl.flock(holder, fcntl.LOCK_UN)
+    holder.close()
+    thread.join(10)
+    [(sites, info)] = out
+    assert sites == [] and inside and inside[0] - started >= 0.5, (info, inside)
+    assert info["lock_wait_seconds"] >= 0.4 and info["status"] == "nothing_declared", info
+    # Released at the end: the next install takes it at once.
+    sites, info = runner.install(None, str(tmp_path), "auto", lock=lock)
+    assert info["lock_wait_seconds"] < 0.5, info
+    # Without a lock (a test's direct call) or with stand-ins only, no lock is taken and nothing is recorded.
+    monkeypatch.setattr(runner, "_install", lambda *args: ([], {"status": "nothing_declared"}))
+    assert "lock_wait_seconds" not in runner.install(None, str(tmp_path), "auto")[1]
 
 
 def test_a_guess_the_guard_stopped_counts_as_nothing_installed_on_a_guess(parent, monkeypatch):

@@ -67,10 +67,12 @@ every package outside the standard library, as the dev run of 13 Dec did.
 
 Disk (an engineering run of the pilot's 60 pull requests filled 18 GB with one install: torch with its GPU
 libraries, pip's cache and pip's unpack folder).  An install starts only once the file system of the work
-folder has INSTALL_CAP (10 GiB) and 2 GiB more free, checked every 10 seconds for at most an hour, since the
-install of another pull request may hold the room; when there is still none, the install's status is
-"no_room" and nothing is installed.  The record keeps the seconds waited (room_wait_seconds), and the
-install's 15 minutes start after them.  The install folder holds the --target folder, HOME and TMPDIR, so
+folder has INSTALL_CAP (10 GiB) and 2 GiB more free, checked every 10 seconds for at most an hour, since
+something else may hold the room; when there is still none, the install's status is "no_room" and nothing is
+installed.  Installs run one at a time: each holds a lock that the run's pull requests share (work/install.lock)
+from that check to its end, since two installs that started together could each pass the check and then need
+twice the cap between them.  The record keeps the seconds waited for the lock (lock_wait_seconds) and for room
+(room_wait_seconds), and the install's 15 minutes start after them.  The install folder holds the --target folder, HOME and TMPDIR, so
 pip's temporary folders too, and pip runs without its cache (--no-cache-dir).  Every pip call starts in a
 session of its own, and while it runs the runner measures that folder every 5 seconds (bytes allocated on
 disk, links not followed): past INSTALL_CAP it kills the call's process group (also when the folder is past
@@ -106,6 +108,7 @@ Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 3] [--frame FRAME.jsonl]
 """
 import argparse
 import collections
+import fcntl
 import hashlib
 import json
 import os
@@ -488,7 +491,26 @@ def installed_from(folder, urls):
     return found
 
 
-def install(pr, work, setting, paths=(), torch_index="cpu"):
+def install(pr, work, setting, paths=(), torch_index="cpu", lock=None):
+    """_install with the install lock `lock` (a file every pull request of the run shares) held from the check for
+    room on the disk to the end of the install, so that installs run one at a time: two that started together could
+    each find INSTALL_CAP + ROOM_MARGIN free and then need twice INSTALL_CAP between them.  The seconds spent waiting
+    for the lock are kept (lock_wait_seconds); the install's 15 minutes start after them."""
+    if setting == "none" or lock is None:
+        return _install(pr, work, setting, paths, torch_index)
+    started = time.monotonic()
+    with open(lock, "a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        waited = time.monotonic() - started
+        try:
+            sites, info = _install(pr, work, setting, paths, torch_index)
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+    info["lock_wait_seconds"] = round(waited, 1)
+    return sites, info
+
+
+def _install(pr, work, setting, paths=(), torch_index="cpu"):
     """Install what the pull request's repository needs at its base commit into one fresh folder.
     Returns (the folders, empty when nothing was installed; a record for the output).
 
@@ -701,9 +723,9 @@ def install(pr, work, setting, paths=(), torch_index="cpu"):
         shutil.rmtree(base, ignore_errors=True)
 
 
-def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu"):
+def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu", lock=None):
     """One output record for one pull request (`pr`: an already fetched PullRequest, for tests; `torch_index`: the
-    extra index of its install, see install)."""
+    extra index of its install and `lock` the run's install lock, see install)."""
     from tq.claimcheck import engine, functions
     from tq.claimcheck.repro import file_name
     from tq.claimcheck.prsource import PullRequest
@@ -731,11 +753,13 @@ def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu"):
         paths = deps.modified_code(changed)   # the files checked, and the files whose imports are guessed (the Action's too)
         try:
             # What the changed files import is read from the base commit.
-            sites, record["install"] = install(pr, work, setting, paths=paths, torch_index=torch_index)
+            sites, record["install"] = install(pr, work, setting, paths=paths, torch_index=torch_index, lock=lock)
         except Exception:
             sites, record["install"] = [], {"setting": setting, "status": "error", "reason": traceback.format_exc()[-300:]}
-        # The 15 minutes for checks start when the install ends, after any wait for room on the disk.
-        paused = record["install"].get("room_wait_seconds", 0) + record["install"].get("seconds", 0)
+        # The 15 minutes for checks start when the install ends, after any wait for the install lock or for room on
+        # the disk.
+        paused = (record["install"].get("lock_wait_seconds", 0) + record["install"].get("room_wait_seconds", 0)
+                  + record["install"].get("seconds", 0))
         started += paused
         packages = {"real_packages": engine.INSTALLED, "extra_paths": sites} if setting != "none" else {}
         inferred = record["install"].get("inferred") or {}
@@ -849,11 +873,12 @@ def unsafe(work):
 
 def run_one(row, work, repro_dir, setting, made_with, torch_index="cpu"):
     """run_pr in a folder of the pull request's own.  Pull requests that run at the same time must not share
-    one: each starts by clearing the install folder."""
+    one: each starts by clearing the install folder.  They share the install lock, work/install.lock."""
     folder = os.path.join(work, f"pr{int(row['id'])}")
     os.makedirs(folder, exist_ok=True)
     try:
-        return {**run_pr(row, folder, repro_dir, setting, torch_index=torch_index), "made_with": made_with}
+        return {**run_pr(row, folder, repro_dir, setting, torch_index=torch_index, lock=os.path.join(work, "install.lock")),
+                "made_with": made_with}
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
