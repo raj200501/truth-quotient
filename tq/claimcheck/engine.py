@@ -1120,7 +1120,11 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     guess, the table of their files (guessed.table, made once per check by whoever installed them).  The result then
     has "guessed_imports": which of them the search and the confirmation runs imported ({project: [modules]}; see
     guessed_imports), and a counterexample that imported one is graded at most tier B, with a caveat that names them
-    (grade); a "no difference" result that imported one keeps its verdict and gets "guessed_note"."""
+    (grade); a "no difference" result that imported one keeps its verdict and gets "guessed_note".
+
+    Bookkeeping of time, which changes no limit and no verdict: "seconds" is the whole check; "job_seconds" the
+    search's sandboxed process, from its start to its result (null when no job ran); "load_seconds" the part of it
+    spent loading the modules of both versions (null when the process wrote no result)."""
     started = time.monotonic()
     base = {"path": path, "qualname": change["qualname"], "new_qualname": change.get("new_qualname"),
             "change": change["status"], "changed_lines": {"old": change.get("changed_old", []), "new": change.get("changed_new", [])}}
@@ -1131,7 +1135,8 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     except RecursionError:
         job, reason = None, "slicing recursion limit"
     if job is None:
-        return dict(base, status="unknown", reason=reason, seconds=round(time.monotonic() - started, 3))
+        return dict(base, status="unknown", reason=reason, seconds=round(time.monotonic() - started, 3), job_seconds=None,
+                    load_seconds=None)
     job["sandbox"] = sandboxed
     tracked = guessed is not None and real_packages == INSTALLED
     if tracked and (guessed.get("files") or {}):
@@ -1140,7 +1145,10 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     try:
         seconds = job["budget"]["seconds"]
         job["process_seconds"] = seconds * 3 + 40   # (the search process's limit: see child.Search.ordinary_skip)
+        job_started = time.monotonic()
         result = sandbox.run_job(job, seconds=job["process_seconds"], drop=sandboxed)
+        result["job_seconds"] = round(time.monotonic() - job_started, 3)
+        result.setdefault("load_seconds", None)   # the process wrote no result
         candidate = result.pop("ordinary_candidate", None)   # a more ordinary input (see show_ordinary)
         result.update(base)
         if job.get("notes"):

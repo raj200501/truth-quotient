@@ -134,6 +134,75 @@ def test_with_stand_ins_only_nothing_is_claimed(fixture_pr):
     assert record["install"]["status"] == "off"
     [result] = record["functions"]
     assert result["status"] != "counterexample", result
+    # The machine's load at the start and end of the pull request and of each function: input counts depend on it.
+    for kept in (record, result):
+        assert sorted(kept["load_average"]) == ["end", "start"], kept
+        assert all(len(value) == 3 and min(value) >= 0 for value in kept["load_average"].values()), kept
+    # And the time of the function's sandboxed job and of loading its modules (bookkeeping only).
+    assert 0 < result["load_seconds"] <= result["job_seconds"] <= result["seconds"], result
+
+
+def test_two_pull_requests_run_at_a_time_unless_told_otherwise():
+    runner = load_runner()
+    assert runner.arguments(["ids.txt", "out.jsonl"]).workers == 2
+    assert runner.arguments(["ids.txt", "out.jsonl", "--workers", "3"]).workers == 3
+
+
+def test_the_frame_must_be_the_claim_frame(tmp_path):
+    runner = load_runner()
+    frame = runner.read_frame(os.path.join(os.path.dirname(RUNNER), "data", "claim_frame.jsonl"))
+    assert frame and all(column in row for row in frame.values() for column in runner.FRAME_COLUMNS)
+    # A raw table of pull requests (parquet, or JSON lines without the frame's columns) is refused with a reason.
+    with pytest.raises(ValueError, match="not a claim frame: give the JSON lines file"):
+        runner.read_frame(str(tmp_path / "pull_request.parquet"))
+    raw = tmp_path / "raw.jsonl"
+    raw.write_text(json.dumps({"id": 1, "number": 2, "title": "t", "agent": "a", "html_url": ""}) + "\n")
+    with pytest.raises(ValueError, match="lacks merged, owner_repo, n_commits, modified_py"):
+        runner.read_frame(str(raw))
+
+
+def test_an_install_the_runner_failed_on_says_its_size_is_not_known(monkeypatch, fixture_pr):
+    runner = load_runner()
+
+    def broken(*args):
+        raise RuntimeError("a defect of the runner's own")
+
+    monkeypatch.setattr(runner, "_install", broken)
+    record = run(runner, *fixture_pr, "auto")
+    assert record["install"]["status"] == "error" and record["install"]["peak_bytes"] is None, record["install"]
+    assert "a defect of the runner's own" in record["install"]["reason"], record["install"]
+
+
+def test_the_runner_refuses_an_engine_its_records_could_not_name(tmp_path, monkeypatch):
+    runner = load_runner()
+    repo = tmp_path / "checkout"
+    (repo / "tq" / "claimcheck").mkdir(parents=True)
+    (repo / "tq" / "claimcheck" / "engine.py").write_text("x = 1\n")
+    (repo / "other.txt").write_text("a\n")
+    monkeypatch.setattr(runner, "ROOT", str(repo))
+    monkeypatch.setattr(runner, "ENGINE_PATHS", ("tq/claimcheck",))
+    # Not a git checkout (a copy made with git archive): no commit to name.
+    assert runner.engine_version() == (None, None)
+    assert "is not a git checkout" in runner.unversioned(None, None)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    git(str(repo), "add", "-A")
+    git(str(repo), "commit", "-qm", "engine")
+    commit, dirty = runner.engine_version()
+    assert len(commit) == 40 and dirty is False and runner.unversioned(commit, dirty) is None
+    # A change outside the engine's files does not count; a change to one, or a new file git does not track, does.
+    (repo / "other.txt").write_text("b\n")
+    assert runner.engine_version() == (commit, False)
+    (repo / "tq" / "claimcheck" / "new_module.py").write_text("y = 2\n")
+    assert runner.engine_version() == (commit, True)
+    assert "differ from commit" in runner.unversioned(commit, True)
+    # The command refuses before it does anything else, unless given --unversioned.
+    ids, frame = tmp_path / "ids.txt", os.path.join(os.path.dirname(RUNNER), "data", "claim_frame.jsonl")
+    ids.write_text("")
+    monkeypatch.setattr(sys, "argv", ["run_aidev.py", str(ids), str(tmp_path / "out.jsonl"), "--frame", frame,
+                                      "--work", str(tmp_path / "work"), "--install", "none"])
+    with pytest.raises(SystemExit, match="refusing to run: the engine's files .* or pass --unversioned"):
+        runner.main()
+    assert not (tmp_path / "work").exists()
 
 
 def test_the_install_gets_no_credentials(monkeypatch, fixture_pr):
@@ -228,7 +297,8 @@ def test_a_whole_run_from_fetch_to_summary(fixture_pr):
     start = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import run_aidev as runner; "
              f"runner.INSTALL_CAP, runner.ROOM_MARGIN = {SMALL_CAP}, 0; runner.main()")     # its workers are forked: the same
     command = [sys.executable, "-c", start, os.path.dirname(RUNNER), paths["ids.txt"], paths["out.jsonl"],
-               "--frame", paths["frame.jsonl"], "--work", paths["work"], "--workers", "3"]
+               "--frame", paths["frame.jsonl"], "--work", paths["work"], "--workers", "3",
+               "--unversioned"]   # the tests may run from a checkout with changes not committed yet
     done = subprocess.run(command, env=environment, capture_output=True, text=True)
     if os.getuid() != 0:
         assert done.returncode != 0 and "refusing to run: the sandbox is not isolated" in done.stderr, done.stderr
@@ -243,8 +313,9 @@ def test_a_whole_run_from_fetch_to_summary(fixture_pr):
         assert [f["status"] for f in record["functions"]] == ["counterexample"], record
         assert record["functions"][0]["stand_ins"] == []
         assert record["made_with"]["engine_commit"] and record["made_with"]["python"] == sys.version.split()[0]
+        assert record["made_with"]["workers"] == 3 and record["made_with"]["unversioned_allowed"] is True, record["made_with"]
         assert os.path.exists(os.path.join(parent, "repros", record["functions"][0]["repro"]["file"]))
-    assert os.listdir(paths["work"]) == []                       # each pull request's own folder is gone
+    assert os.listdir(paths["work"]) == ["install.lock"]         # each pull request's own folder is gone
     again = subprocess.run(command, env=environment, capture_output=True, text=True)
     assert "6 done, 0 to run" in again.stdout, again.stdout
     summary = load_runner(SUMMARIZE).summarize(ids, {i: {"tier": "AB"[i % 2]} for i in ids}, records)
@@ -406,6 +477,49 @@ def test_the_summary_counts_reach_and_counterexamples_without_verdicts_that_impo
 # folder of its own, each with all it needs, so a dependency many of them share (torch with its GPU libraries)
 # was installed once per requirement: in a run of the pilot's pull requests one install filled 28 GB of disk and
 # three others failed for lack of space.
+
+
+def test_two_pilot_runs_are_compared_by_file_and_name_on_status_tier_and_verdict(tmp_path):
+    compare = load_runner(os.path.join(os.path.dirname(RUNNER), "compare_pilots.py"))
+
+    def function(path, qualname, status, tier=None, examples=300):
+        return {"path": path, "qualname": qualname, "status": status, "tier": tier, "counts": {"examples": examples},
+                "excluded": {}, "monitored": True,
+                "coverage": {"<cc:old>/m.py": {"reached": 1, "changed": 1}, "<cc:new>/m.py": {"reached": 1, "changed": 1}}}
+
+    a = {1: {"id": 1, "functions": [function("a/x.py", "main", "counterexample", "A"), function("b/y.py", "main", "unknown")]},
+         2: {"id": 2, "functions": [function("m.py", "f", "counterexample", "A")]},
+         3: {"id": 3, "functions": [function("m.py", "g", "no_difference", examples=250)]}}
+    b = {1: {"id": 1, "functions": [function("a/x.py", "main", "counterexample", "A"),
+                                    function("b/y.py", "main", "counterexample", "B")]},
+         2: {"id": 2, "functions": [function("m.py", "f", "counterexample", "B")]},
+         3: {"id": 3, "functions": [function("m.py", "g", "no_difference", examples=150)]}}
+    result = compare.compare(a, b)
+    # Same name in two files: each matched by its own file, so the unknown that became a counterexample shows.
+    # A tier that changed shows; so does a "no difference" that kept its status but fell below KC1's inputs.
+    transitions = {(tuple(t["a"]), tuple(t["b"])): t["functions"] for t in result["function_transitions"]}
+    assert transitions == {(("unknown", None, None), ("counterexample", "B", "counterexample")): 1,
+                           (("counterexample", "A", "counterexample"), ("counterexample", "B", "counterexample")): 1,
+                           (("no_difference", None, "no_difference"), ("no_difference", None, None)): 1}, transitions
+    assert result["reach"] == {"verdict in both": 2, "lost": 1} and result["lost"] == [3] and result["gained"] == [], result
+    assert all("qualname" not in entry for entry in result["functions_changed"])   # no names unless asked
+    assert {entry["qualname"] for entry in compare.compare(a, b, names=True)["functions_changed"]} == {"main", "f", "g"}
+    # A name twice in one file is matched by its order there, not overwritten.
+    twice = {9: {"id": 9, "functions": [function("m.py", "h", "unknown"), function("m.py", "h", "unknown")]}}
+    again = {9: {"id": 9, "functions": [function("m.py", "h", "unknown"), function("m.py", "h", "counterexample", "A")]}}
+    assert len(compare.compare(twice, again)["functions_changed"]) == 1
+    # Runs over different pull requests are refused unless only the common ones are asked for.
+    with pytest.raises(ValueError, match="different pull requests"):
+        compare.compare(a, {1: b[1]})
+    common = compare.compare(a, {1: b[1]}, only_common=True)
+    assert common["pull_requests"] == 1 and common["left_out"] == {"only_in_a": 2, "only_in_b": 0}, common
+    # The command reads JSON lines, a resumed run's later record winning.
+    for name, run in (("a.jsonl", a), ("b.jsonl", b)):
+        with open(tmp_path / name, "w") as handle:
+            handle.write("".join(json.dumps(r) + "\n" for r in [{"id": 2, "functions": []}, *run.values()]))
+    out = tmp_path / "comparison.json"
+    assert compare.main([str(tmp_path / "a.jsonl"), str(tmp_path / "b.jsonl"), "--out", str(out)]) == json.loads(out.read_text())
+    assert json.loads(out.read_text())["lost"] == [3]
 
 
 def hand_wheel(folder, name, version, requires=(), body=None):
@@ -793,6 +907,30 @@ def test_a_project_the_repository_pins_is_never_guessed_at_another_version(paren
     assert not any(name.startswith("fakepin") for name in install.get("packages", [])), install
     [result] = record["functions"]
     assert result["status"] != "counterexample", result
+
+
+def test_a_pinned_project_a_guessed_package_requires_comes_in_and_counts_as_guessed(parent, monkeypatch):
+    """docs/setup.md pins fakepin-cc==1.0, so the guess never names it; but the changed file also imports
+    carrier-cc, which nothing declares and which requires fakepin-cc.  pip brings fakepin-cc 2.0 in with it: the
+    record lists it among what the guess installed, and a counterexample whose runs import it is tier B."""
+    wheels = os.path.join(parent, "wheels")
+    os.makedirs(wheels)
+    hand_wheel(wheels, "fakepin-cc", "2.0", body="def encode(x):\n    return 'tok' + str(x)\n")
+    hand_wheel(wheels, "carrier-cc", "1.0", requires=("fakepin-cc",))
+    old = "import carrier_cc\nimport fakepin_cc\n\n\ndef token(x: int) -> str:\n    return fakepin_cc.encode(x)\n"
+    new = "import carrier_cc\nimport fakepin_cc\n\n\ndef token(x: int) -> str:\n    return fakepin_cc.encode(x + 1)\n"
+    repo, base, head = committed(parent, {"docs/setup.md": "pip install fakepin-cc==1.0\n", "pkg/__init__.py": "",
+                                          "pkg/mod.py": old}, {"pkg/mod.py": new})
+    runner = load_runner()
+    monkeypatch.setattr(runner, "TOP_PROJECTS", frozenset({"fakepin-cc", "carrier-cc"}))
+    monkeypatch.setattr(runner, "INFER_PIP_OPTIONS", ("--no-index", "--find-links", wheels))
+    record = run(runner, parent, repo, base, head, "auto")
+    inferred = record["install"]["inferred"]
+    assert inferred["requirements"] == ["carrier-cc"] and inferred["declared"] == ["fakepin-cc"], inferred
+    assert inferred["installed_modules"] == {"carrier-cc": ["carrier_cc"], "fakepin-cc": ["fakepin_cc"]}, inferred
+    [result] = record["functions"]
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["guessed_imports"]["fakepin-cc"] == ["fakepin_cc"], result
 
 
 def test_every_project_the_repository_declares_anywhere_is_left_out_of_the_guess(tmp_path):
@@ -1414,6 +1552,51 @@ def test_an_install_waits_for_room_on_the_disk_and_gives_up_after_an_hour(tmp_pa
     assert sites == [] and info["status"] == "no_room", info
     assert 0.2 <= info["room_wait_seconds"] < 5 and info["free_bytes"] == 7 * 4096 and info["needed_bytes"] == needed, info
     assert started == [] and not os.path.exists(tmp_path / "install"), started
+    assert info["peak_bytes"] == 0, info                  # every install record keeps the largest size measured
+    # With room, but a base commit that cannot be checked out: copy_failed, also with the size measured.
+    free[:] = [needed // 4096]
+    sites, info = runner.install(pr, str(tmp_path), "auto", paths=["pkg/mod.py"])
+    assert sites == [] and info["status"] == "copy_failed" and info["peak_bytes"] == 0, info
+
+
+def test_installs_hold_a_shared_lock_from_the_room_check_to_their_end(tmp_path, monkeypatch):
+    """Two installs that start together could each find room for one and then need room for two: an install holds
+    the run's install lock from its check for room to its end, and the record keeps how long it waited for it."""
+    import fcntl
+    import threading
+    import time
+    runner = load_runner()
+    lock = str(tmp_path / "install.lock")
+    inside = []
+
+    def fake(pr, work, setting, paths, torch_index):
+        with open(lock) as handle:        # the lock is held while the install runs
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        inside.append(time.monotonic())
+        return [], {"setting": setting, "status": "nothing_declared"}
+
+    monkeypatch.setattr(runner, "_install", fake)
+    holder = open(lock, "a")
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    out = []
+    thread = threading.Thread(target=lambda: out.append(runner.install(None, str(tmp_path), "auto", lock=lock)))
+    started = time.monotonic()
+    thread.start()
+    time.sleep(0.5)
+    assert inside == []                   # still waiting for the lock
+    fcntl.flock(holder, fcntl.LOCK_UN)
+    holder.close()
+    thread.join(10)
+    [(sites, info)] = out
+    assert sites == [] and inside and inside[0] - started >= 0.5, (info, inside)
+    assert info["lock_wait_seconds"] >= 0.4 and info["status"] == "nothing_declared", info
+    # Released at the end: the next install takes it at once.
+    sites, info = runner.install(None, str(tmp_path), "auto", lock=lock)
+    assert info["lock_wait_seconds"] < 0.5, info
+    # Without a lock (a test's direct call) or with stand-ins only, no lock is taken and nothing is recorded.
+    monkeypatch.setattr(runner, "_install", lambda *args: ([], {"status": "nothing_declared"}))
+    assert "lock_wait_seconds" not in runner.install(None, str(tmp_path), "auto")[1]
 
 
 def test_a_guess_the_guard_stopped_counts_as_nothing_installed_on_a_guess(parent, monkeypatch):

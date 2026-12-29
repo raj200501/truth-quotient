@@ -225,6 +225,19 @@ def test_signature_change_is_unknown():
     assert result["status"] == "unknown" and "signature" in result["reason"]
 
 
+def test_every_result_keeps_the_time_of_its_job_and_of_loading_its_modules():
+    # Bookkeeping only: the sandboxed process's time and the part of it spent loading both versions' modules.
+    found = check("import json\n\ndef f(x: int):\n    return json.dumps(x)\n",
+                  "import json\n\ndef f(x: int):\n    return json.dumps(x + 1)\n", "f")
+    assert found["status"] == "counterexample", found
+    assert 0 < found["load_seconds"] <= found["job_seconds"] <= found["seconds"], found
+    same = check("def f(x: int):\n    return x + 1\n", "def f(x: int):\n    return 1 + x\n", "f")
+    assert same["status"] == "no_difference" and 0 < same["load_seconds"] <= same["job_seconds"] <= same["seconds"], same
+    # No job ran (refused before the sandbox): both are null.
+    refused = check("def f(a, b):\n    return a + b\n", "def f(a, b, c):\n    return a + b + c\n", "f")
+    assert refused["status"] == "unknown" and refused["job_seconds"] is None and refused["load_seconds"] is None, refused
+
+
 def test_nondeterminism_is_not_reported_as_a_difference():
     result = check(
         """

@@ -2540,7 +2540,8 @@ def guess(root, paths, present_in=(), top=None, limit=MAX_FILES, also_declared=(
     left out whatever its version or marker, and whether or not its own install worked (declared_names, the
     structured reader, and `scan`, which finds pins in every other text file), and so is every name in
     `also_declared` (what the runner's declared projects that did not install would have brought in,
-    declared_dependencies): such a project stays a stand-in rather than come in at another version.  When a
+    declared_dependencies): such a project is never named here.  pip can still bring one in as a requirement of
+    a guessed package; it is then among what the guess installed (provided_modules), so it counts as guessed.  When a
     declaration could not be read in full, when the scan could not read every text file, or when all this takes
     longer than `seconds`, nothing is guessed: the record's "status" is "skipped", its "reason" says why, and
     "not_guessed" lists what would have been guessed (when that is known).  "declarations_ignored" lists the

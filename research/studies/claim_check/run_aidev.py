@@ -8,9 +8,13 @@ file, and appends one JSON line per PR.  At most MAX_FUNCTIONS per PR: modified
 and renamed functions first (a fixed hash picks them when there are more), then
 "affected" ones (unchanged code that reads a changed module-level name; at most
 10 per file, the rest counted as uncovered) in file and name order.  A PR has
-PR_SECONDS from the start of its fetch; functions not reached by then are
-recorded as unknown.  Repro scripts are written to repros/<id>/ next to the output, under
-the file name their Run line gives.  Re-running resumes.
+PR_SECONDS (15 minutes) for its fetch and its checks together: the clock starts with the fetch and stops while
+its install runs (and while it waits for the install lock or for room on the disk), so the checks get what the
+fetch left.  Functions not reached by then are recorded as unknown.  Repro scripts are written to repros/<id>/ next to the output, under
+the file name their Run line gives.  Re-running resumes.  The checker's inputs come in a fixed order, but how far
+down it a function's 10 seconds reach, how many inputs it compares, and where the shrinking of a counterexample
+stops (so the call shown and its repro script) depend on the machine's load: two runs of the same pull request can
+show a different call for the same counterexample.
 
 Dependencies (PLAN.md, Procedure, "Dependencies"; --install auto, the default).  The runner first makes
 one bare virtual environment for the checker (Hypothesis at the version the published validations ran
@@ -41,7 +45,8 @@ and names usually local, such as `config`, left out; a module mapped to its dist
 and names whose PyPI project is another library, such as `acme`, never guessed; only distributions among the
 8,000 most downloaded on PyPI, tq/claimcheck/data/top_pypi_projects.txt; never a project that the
 repository declares, in a declaration file of any folder or as a pinned requirement in any other text file,
-whatever its version and whether or not its install worked, which stays a stand-in; never what a declared
+whatever its version and whether or not its install worked (one can still come in as a requirement of a
+guessed package: it is then among what the guess installed, installed_modules, and counts as guessed); never what a declared
 project that did not install needs, read from PyPI's JSON metadata two levels deep (declared_closure); and
 nothing at all when a file that declares dependencies could not be read in full, when that metadata could
 not be had, or when the guess runs past its time limit).  Installing a wheel runs
@@ -61,21 +66,25 @@ also runs as a user id that nothing else uses (when the runner is root) and with
 no credentials: PATH, HOME, the proxy address and its certificate only.  The installed packages are
 imported only inside the sandbox (no network, unprivileged user), through engine.INSTALLED and extra
 paths; the runner never imports them, and .pth files in those directories are never run.  A pull
-request's 15 minutes for checks start when its install ends.  --install none checks with stand-ins for
+request's 15 minutes stop while its install runs: what its fetch did not use is left for its checks when the
+install ends.  --install none checks with stand-ins for
 every package outside the standard library, as the dev run of 13 Dec did.
 
 Disk (an engineering run of the pilot's 60 pull requests filled 18 GB with one install: torch with its GPU
 libraries, pip's cache and pip's unpack folder).  An install starts only once the file system of the work
-folder has INSTALL_CAP (10 GiB) and 2 GiB more free, checked every 10 seconds for at most an hour, since the
-install of another pull request may hold the room; when there is still none, the install's status is
-"no_room" and nothing is installed.  The record keeps the seconds waited (room_wait_seconds), and the
-install's 15 minutes start after them.  The install folder holds the --target folder, HOME and TMPDIR, so
+folder has INSTALL_CAP (10 GiB) and 2 GiB more free, checked every 10 seconds for at most an hour, since
+something else may hold the room; when there is still none, the install's status is "no_room" and nothing is
+installed.  Installs run one at a time: each holds a lock that the run's pull requests share (work/install.lock)
+from that check to its end, since two installs that started together could each pass the check and then need
+twice the cap between them.  The record keeps the seconds waited for the lock (lock_wait_seconds) and for room
+(room_wait_seconds), and the install's 15 minutes start after them.  The install folder holds the --target folder, HOME and TMPDIR, so
 pip's temporary folders too, and pip runs without its cache (--no-cache-dir).  Every pip call starts in a
 session of its own, and while it runs the runner measures that folder every 5 seconds (bytes allocated on
 disk, links not followed): past INSTALL_CAP it kills the call's process group (also when the folder is past
 the cap as the call ends), removes the folder, and records the status "too_large" with the size reached, the
 cap and the command; the pull request then runs with nothing installed, as after a failed install.  Every
-install record keeps the largest size measured (peak_bytes).
+install record keeps the largest size measured (peak_bytes): 0 when the install never started (no room, or
+the copy of the base commit failed before pip ran) and null when an error of the runner's own cut it short.
 
 PyTorch (--torch-index cpu, the default).  torch from PyPI is the build for GPUs, which requires CUDA
 libraries: 29 wheels and 3.1 GB for torch 2.16.0 on Python 3.13, of no use to code that runs on the CPU, and
@@ -96,16 +105,24 @@ on, with a warning.  The record keeps the setting (torch_index), whether a pip c
 installed it from, from pip's --report (installed_from).  --torch-index pypi gives pip PyPI alone.
 
 The runner refuses to start with --install auto unless the sandbox runs code as the unprivileged user,
-without a network and with no_new_privs, and that user can read the work folder.  Every record names the
-engine commit, Python and Hypothesis it was made with.  A pull request that a crash of the runner cut
+without a network and with no_new_privs, and that user can read the work folder.  It also refuses when the
+records could not name the engine's commit (the runner does not run from a git checkout) or the engine's files
+(tq/claimcheck and this script) differ from it, untracked files included, unless given --unversioned, which
+made_with then records.  Every record names the engine commit, Python and Hypothesis it was made with, and how many pull requests ran at once (made_with.workers);
+every record and every function's result keep the machine's load averages at their start and end (load_average),
+since how many inputs a function's seconds compare depends on them.  Every function's result also keeps the time its
+search's sandboxed process took (job_seconds) and the part of it spent loading the modules (load_seconds), null
+when there was none (engine.check_change).  A pull request that a crash of the runner cut
 short is not recorded, so running again takes it up again.  summarize.py turns the records into the
 funnel and the pilot's reach rule (KC1).
 
-Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 3] [--frame FRAME.jsonl] [--install auto|none]
+Usage: python run_aidev.py IDS.txt OUT.jsonl [--workers 2] [--frame FRAME.jsonl] [--install auto|none]
                            [--torch-index cpu|pypi] [--work FOLDER]
+FRAME is the claim frame frame_aidev.py writes (JSON lines; data/claim_frame.jsonl by default), not a raw table.
 """
 import argparse
 import collections
+import fcntl
 import hashlib
 import json
 import os
@@ -144,6 +161,7 @@ MEASURE_SECONDS = 5                          # how often the install folder is m
 ROOM_CHECK_SECONDS = 10                      # how often free space is checked while an install waits for room
 ROOM_WAIT_SECONDS = 3600                     # how long an install waits for room before it gives up ("no_room")
 INSIDE = "CLAIMCHECK_PILOT_ENGINE"           # set once the runner runs inside the checker's environment
+ENGINE_PATHS = ("tq/claimcheck", os.path.relpath(os.path.abspath(__file__), ROOT))   # what engine_dirty covers
 PERF = re.compile(r"(^perf(\(.+?\))?!?:)|\b(optimi[sz](e|ed|es|ation)|speed ?up|faster)\b", re.I)
 REFACTOR = re.compile(r"(^(refactor|style|cleanup)(\(.+?\))?!?:)|\b(refactor(ing|ed)?|no (functional|behaviou?r(al)?) changes?|"
                       r"behaviou?r[- ]preserving|clean ?up|simplif(y|ied|ies))\b", re.I)
@@ -489,7 +507,26 @@ def installed_from(folder, urls):
     return found
 
 
-def install(pr, work, setting, paths=(), torch_index="cpu"):
+def install(pr, work, setting, paths=(), torch_index="cpu", lock=None):
+    """_install with the install lock `lock` (a file every pull request of the run shares) held from the check for
+    room on the disk to the end of the install, so that installs run one at a time: two that started together could
+    each find INSTALL_CAP + ROOM_MARGIN free and then need twice INSTALL_CAP between them.  The seconds spent waiting
+    for the lock are kept (lock_wait_seconds); the install's 15 minutes start after them."""
+    if setting == "none" or lock is None:
+        return _install(pr, work, setting, paths, torch_index)
+    started = time.monotonic()
+    with open(lock, "a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        waited = time.monotonic() - started
+        try:
+            sites, info = _install(pr, work, setting, paths, torch_index)
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+    info["lock_wait_seconds"] = round(waited, 1)
+    return sites, info
+
+
+def _install(pr, work, setting, paths=(), torch_index="cpu"):
     """Install what the pull request's repository needs at its base commit into one fresh folder.
     Returns (the folders, empty when nothing was installed; a record for the output).
 
@@ -520,7 +557,7 @@ def install(pr, work, setting, paths=(), torch_index="cpu"):
     if waited:
         info["room_wait_seconds"] = round(waited, 1)
     if not room:
-        info.update(status="no_room", free_bytes=free_space(work), needed_bytes=INSTALL_CAP + ROOM_MARGIN)
+        info.update(status="no_room", free_bytes=free_space(work), needed_bytes=INSTALL_CAP + ROOM_MARGIN, peak_bytes=0)
         return [], info
     started = time.monotonic()
     root = os.path.join(work, "install")
@@ -543,7 +580,7 @@ def install(pr, work, setting, paths=(), torch_index="cpu"):
     except subprocess.TimeoutExpired:
         base, why = None, "the checkout of the base commit took longer than the install's limit"
     if base is None:
-        info.update(status="copy_failed", reason=why, seconds=round(time.monotonic() - started, 1))
+        info.update(status="copy_failed", reason=why, seconds=round(time.monotonic() - started, 1), peak_bytes=guard.peak)
         return [], info
     try:
         found = deps.declared(base)
@@ -610,8 +647,8 @@ def install(pr, work, setting, paths=(), torch_index="cpu"):
                 return [], info
         # Imports nobody declared: a second pip call into the same folder, which keeps what is there.  Versions
         # already installed are given to pip as constraints, so that what it adds fits them.  deps.guess never
-        # guesses a project the repository declares (one whose declared version did not install stays a stand-in),
-        # and guesses nothing when the repository's declarations could not all be read.  Nor anything that a
+        # names a project the repository declares (pip may still bring one in as a requirement of a guessed package;
+        # it is then in installed_modules below and counts as guessed), and guesses nothing when the repository's declarations could not all be read.  Nor anything that a
         # declared project that did not install would have brought in (declared_closure): pip installs a project
         # with its requirements, so when the project is missing they are missing too, and a guess would bring them
         # in at their newest version rather than the one the project asks for.  When those cannot be known (a fetch
@@ -702,13 +739,14 @@ def install(pr, work, setting, paths=(), torch_index="cpu"):
         shutil.rmtree(base, ignore_errors=True)
 
 
-def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu"):
+def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu", lock=None):
     """One output record for one pull request (`pr`: an already fetched PullRequest, for tests; `torch_index`: the
-    extra index of its install, see install)."""
+    extra index of its install and `lock` the run's install lock, see install)."""
     from tq.claimcheck import engine, functions
     from tq.claimcheck.repro import file_name
     from tq.claimcheck.prsource import PullRequest
     started = time.monotonic()
+    load_at_start = loadavg()
     owner, repo = row["owner_repo"].split("/", 1)
     record = {"id": int(row["id"]), "agent": row["agent"], "merged": bool(row["merged"]), "repo": row["owner_repo"],
               "number": int(row["number"]), "url": row["html_url"], "title": row["title"], "claim": claim_type(row["title"]),
@@ -732,11 +770,14 @@ def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu"):
         paths = deps.modified_code(changed)   # the files checked, and the files whose imports are guessed (the Action's too)
         try:
             # What the changed files import is read from the base commit.
-            sites, record["install"] = install(pr, work, setting, paths=paths, torch_index=torch_index)
+            sites, record["install"] = install(pr, work, setting, paths=paths, torch_index=torch_index, lock=lock)
         except Exception:
-            sites, record["install"] = [], {"setting": setting, "status": "error", "reason": traceback.format_exc()[-300:]}
-        # The 15 minutes for checks start when the install ends, after any wait for room on the disk.
-        paused = record["install"].get("room_wait_seconds", 0) + record["install"].get("seconds", 0)
+            sites, record["install"] = [], {"setting": setting, "status": "error", "reason": traceback.format_exc()[-300:],
+                                            "peak_bytes": None}
+        # The 15 minutes for checks start when the install ends, after any wait for the install lock or for room on
+        # the disk.
+        paused = (record["install"].get("lock_wait_seconds", 0) + record["install"].get("room_wait_seconds", 0)
+                  + record["install"].get("seconds", 0))
         started += paused
         packages = {"real_packages": engine.INSTALLED, "extra_paths": sites} if setting != "none" else {}
         inferred = record["install"].get("inferred") or {}
@@ -775,13 +816,17 @@ def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu"):
             if change["status"] not in ("modified", "renamed", "affected") or key not in chosen:
                 continue
             if time.monotonic() - started > PR_SECONDS:
-                results.append({"path": path, "qualname": change["qualname"], "status": "unknown", "reason": "PR time budget spent"})
+                results.append({"path": path, "qualname": change["qualname"], "status": "unknown", "reason": "PR time budget spent",
+                                "job_seconds": None, "load_seconds": None})
                 continue
+            function_load = loadavg()
             try:
                 result = engine.check_change(old_tree, new_tree, path, change, budget=BUDGET, sources=sources, claim=row["title"],
                                              **packages)
             except Exception:
-                result = {"path": path, "qualname": change["qualname"], "status": "error", "reason": traceback.format_exc()[-800:]}
+                result = {"path": path, "qualname": change["qualname"], "status": "error", "reason": traceback.format_exc()[-800:],
+                          "job_seconds": None, "load_seconds": None}
+            result["load_average"] = {"start": function_load, "end": loadavg()}
             repro = result.pop("repro", None)
             load = result.pop("load", None) or {}
             result["stand_ins"] = sorted({name for side in load.values() for name in (side or {}).get("stubbed", [])})
@@ -803,20 +848,47 @@ def run_pr(row, work, repro_dir, setting="none", pr=None, torch_index="cpu"):
         pr.remove()
         shutil.rmtree(os.path.join(work, "install"), ignore_errors=True)
     record["seconds"] = round(time.monotonic() - started + paused, 1)
+    record["load_average"] = {"start": load_at_start, "end": loadavg()}
     return record
+
+
+def loadavg():
+    """The machine's 1-, 5- and 15-minute load averages: how many inputs a function's seconds compare depends on them,
+    so every pull request's record and every function's result keeps them at its start and end."""
+    try:
+        return [round(value, 2) for value in os.getloadavg()]
+    except OSError:
+        return None
+
+
+def engine_version():
+    """(the commit of the checkout the runner runs from, whether the engine's files differ from it): (None, None)
+    outside a git checkout, such as a copy made with git archive.  A file of the engine's that git does not track
+    (a module added and not committed) counts as a difference too."""
+    def git(*args):
+        done = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True)
+        return done.stdout.strip() if done.returncode == 0 else None
+    dirty = git("status", "--porcelain", "--untracked-files=normal", "--", *ENGINE_PATHS)
+    return git("rev-parse", "HEAD"), None if dirty is None else bool(dirty)
+
+
+def unversioned(commit, dirty):
+    """Why a run with this engine could not say what it was made with, or None."""
+    if commit is None:
+        return f"{ROOT} is not a git checkout, so the records could not name the engine's commit"
+    if dirty is not False:
+        return f"the engine's files ({', '.join(ENGINE_PATHS)}) differ from commit {commit[:12]}"
+    return None
 
 
 def provenance():
     """What the run was made with; stored in every record.  Which operating-system layers the sandbox had is a
     matter of each sandboxed process, not of the run: every function's result keeps those of the search's process
     ("layers"), every repro run its own, and the record what they were across the pull request ("sandbox_layers")."""
-    def git(*args):
-        done = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True)
-        return done.stdout.strip() if done.returncode == 0 else None
     import hypothesis
-    dirty = git("status", "--porcelain", "--untracked-files=no", "--", "tq/claimcheck", os.path.relpath(__file__, ROOT))
-    return {"engine_commit": git("rev-parse", "HEAD"), "engine_dirty": None if dirty is None else bool(dirty),
-            "python": sys.version.split()[0], "hypothesis": hypothesis.__version__}
+    commit, dirty = engine_version()
+    return {"engine_commit": commit, "engine_dirty": dirty, "python": sys.version.split()[0],
+            "hypothesis": hypothesis.__version__}
 
 
 def layers_seen(functions):
@@ -851,45 +923,70 @@ def unsafe(work):
 
 def run_one(row, work, repro_dir, setting, made_with, torch_index="cpu"):
     """run_pr in a folder of the pull request's own.  Pull requests that run at the same time must not share
-    one: each starts by clearing the install folder."""
+    one: each starts by clearing the install folder.  They share the install lock, work/install.lock."""
     folder = os.path.join(work, f"pr{int(row['id'])}")
     os.makedirs(folder, exist_ok=True)
     try:
-        return {**run_pr(row, folder, repro_dir, setting, torch_index=torch_index), "made_with": made_with}
+        return {**run_pr(row, folder, repro_dir, setting, torch_index=torch_index, lock=os.path.join(work, "install.lock")),
+                "made_with": made_with}
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
 
+FRAME_COLUMNS = ("id", "agent", "merged", "owner_repo", "number", "html_url", "title", "n_commits", "modified_py")
+
+
 def read_frame(path):
-    """{id: row} from the frame (JSON lines; a parquet file needs pandas)."""
-    if path.endswith(".jsonl"):
-        with open(path) as handle:
-            rows = [json.loads(line) for line in handle if line.strip()]
-    else:
-        import pandas as pd
-        rows = pd.read_parquet(path).to_dict("records")
+    """{id: row} from the claim frame that frame_aidev.py writes (JSON lines).  Raises ValueError for anything else:
+    a raw table of pull requests lacks the columns run_pr reads (owner_repo, n_commits, modified_py), and the
+    checker's environment, which the runner runs in, has no library to read parquet."""
+    if not path.endswith(".jsonl"):
+        raise ValueError(f"{path} is not a claim frame: give the JSON lines file frame_aidev.py writes "
+                         "(data/claim_frame.jsonl)")
+    with open(path) as handle:
+        rows = [json.loads(line) for line in handle if line.strip()]
+    for row in rows:
+        missing = [column for column in FRAME_COLUMNS if column not in row]
+        if missing:
+            raise ValueError(f"{path} is not a claim frame: a row lacks {', '.join(missing)}")
     return {int(row["id"]): row for row in rows}
 
 
-def main():
+def arguments(argv=None):
+    """The command's options.  Two pull requests run at a time by default, as the plan's procedure says: the number
+    changes the machine's load, and with it how many inputs a function's seconds compare."""
     parser = argparse.ArgumentParser()
     parser.add_argument("ids")
     parser.add_argument("out")
-    parser.add_argument("--frame", default=os.path.join(HERE, "data", "claim_frame.jsonl"))
-    parser.add_argument("--workers", type=int, default=3)
+    parser.add_argument("--frame", default=os.path.join(HERE, "data", "claim_frame.jsonl"),
+                        help="the claim frame frame_aidev.py writes (JSON lines)")
+    parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--work", default="/tmp/claimcheck-prs")
     parser.add_argument("--install", choices=("auto", "none"), default="auto",
                         help="install each repository's declared dependencies (auto, the plan's procedure) or use stand-ins (none)")
     parser.add_argument("--torch-index", choices=("cpu", "pypi"), default="cpu",
                         help="give every pip install PyTorch's index of builds for the CPU alone as an extra index (cpu) "
                              "or use PyPI alone (pypi)")
-    args = parser.parse_args()
+    parser.add_argument("--unversioned", action="store_true",
+                        help="run although the records cannot name the engine's commit (not a git checkout) or the "
+                             "engine's files differ from it; made_with then says so (unversioned_allowed)")
+    return parser.parse_args(argv)
+
+
+def main():
+    args = arguments()
+    try:
+        frame = read_frame(args.frame)   # before the checker's environment is made, so a wrong frame stops at once
+    except ValueError as error:
+        sys.exit(str(error))
+    why = unversioned(*engine_version())
+    if why and not args.unversioned:
+        sys.exit(f"refusing to run: {why}; commit the engine and run from a clean checkout, or pass --unversioned")
     os.makedirs(args.work, exist_ok=True)
     if args.install == "auto" and not os.environ.get(INSIDE):
         from tq.claimcheck import deps
         python = engine_environment(os.path.abspath(args.work), deps.TorchIndex(args.torch_index))
         os.execve(python, [python, os.path.abspath(__file__), *sys.argv[1:]], {**os.environ, INSIDE: "1"})
-    frame = read_frame(args.frame)
     ids = [int(line) for line in open(args.ids) if line.strip()]
     done = set()
     if os.path.exists(args.out):
@@ -901,7 +998,9 @@ def main():
     missing = [i for i in ids if i not in frame]
     if missing:
         sys.exit(f"{len(missing)} ids are not in the frame: {missing[:5]}")
-    made_with = provenance()
+    made_with = {**provenance(), "workers": args.workers}   # how many pull requests ran at once, which loads the machine
+    if args.unversioned:
+        made_with["unversioned_allowed"] = True
     why = unsafe(os.path.abspath(args.work)) if args.install == "auto" else None
     if why:
         sys.exit(f"refusing to run: {why}")
