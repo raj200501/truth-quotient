@@ -457,3 +457,29 @@ def test_windows_line_ends_are_kept_and_mixed_ones_left_alone(tmp_path, monkeypa
     said = capsys.readouterr().out
     assert "mixed line ends" in said and "mixed.py" in said.split("mixed line ends")[1] and "tabs.py" in said.split("mixed line ends")[1]
     assert "windows.py" not in said.split("mixed line ends")[1]
+
+
+def test_against_sets_the_docstring_and_type_hints_aside_and_says_so(tmp_path):
+    class Judge(Trusting):
+        def check_flow(self, old, new, name, rebound):
+            try:
+                ok = all(p.traces(0) == p.traces(1) for p in flow.pieces(flow.own(old), flow.own(new), rebound))
+            except Unsupported:
+                ok = False
+            return {"function": name, "verdict": "proved" if ok else "not covered", "why": "", "assumes": []}
+
+    def judged(old, new):
+        (tmp_path / "a.py").write_text(old)
+        (tmp_path / "b.py").write_text(new)
+        r = cli.against(str(tmp_path / "a.py"), str(tmp_path / "b.py"), None, Judge(), lambda r: None)[0]
+        return r["verdict"], r["assumes"]
+
+    old = "class A:\n    def f(self, x, *y, z=1, **k):\n        '''Old.'''\n        if x:\n            return a()\n        else:\n            return b()\n"
+    new = "class A:\n    def f(self, x: int, *y: str, z: int = 1, **k: T) -> V:\n        '''New.'''\n        if x:\n            return a()\n        return b()\n"
+    assert judged(old, new) == ("proved", ["nothing reads its docstring or type hints, which changed"])
+    assert judged(old, new.replace("New", "Old")) == ("proved", ["nothing reads its type hints, which changed"])
+    assert judged("class A:\n    def f(self):\n        'Doc.'\n", "class A:\n    def f(self):\n        pass\n")[0] == "proved"
+    for a, b in (("b()", "c()"), ("z: int = 1", "z: int = 2"), ("*y: str, ", ""), ("    def", "    @d\n    def"), ("    def", "    async def")):
+        assert a in new and judged(old, new.replace(a, b))[0] == "not covered", b
+    inner = "class A:\n    def f(self):\n        def g(x: h()):\n            pass\n        return g\n"
+    assert judged(inner, inner.replace(": h()", ""))[0] == "not covered"   # that one runs each time f does

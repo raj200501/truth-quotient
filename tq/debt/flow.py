@@ -257,6 +257,24 @@ def own(node):
     return node
 
 
+def notes(node):
+    """(the docstring, the type hints in the header) of a function: calling it does not run them"""
+    a = node.args
+    every = [*a.posonlyargs, *a.args, *a.kwonlyargs, *(x for x in (a.vararg, a.kwarg) if x)]
+    return ast.get_docstring(node, False), [node.returns and dump(node.returns)] + [(x.arg, x.annotation and dump(x.annotation)) for x in every]
+
+
+def without_notes(node):
+    """A copy of a function without what `notes` gives.  Hints in functions inside it stay, as those are evaluated when it runs."""
+    node = copy.deepcopy(node)
+    if ast.get_docstring(node, False) is not None:
+        node.body = node.body[1:] or [ast.Pass()]
+    a, node.returns = node.args, None
+    for x in [*a.posonlyargs, *a.args, *a.kwonlyargs, *(x for x in (a.vararg, a.kwarg) if x)]:
+        x.annotation = None
+    return node
+
+
 def header(node):
     node = copy.copy(node)
     for part in FIELDS.get(type(node), ("body",)):

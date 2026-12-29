@@ -165,7 +165,7 @@ class Checker:
         except Unsupported as error:
             return {**out, "verdict": "not covered", "why": str(error)}
         if not pieces:
-            return {**out, "verdict": "proved", "why": "", "bounded": "not needed: the same code, as Python defines `x not in y` and `x is not y`"}
+            return {**out, "verdict": "proved", "why": "", "bounded": "not needed: the same code"}
         ways = " + ".join(str(2 ** len(p.answers)) for p in pieces)
         return {**out, "verdict": "proved", "why": "", "bounded": f"the same events in the same order, for every way its tests can turn out ({ways})"}
 
@@ -411,7 +411,11 @@ def against(old_path, new_path, only, checker, say):
             continue
         record = checker.check(old, new, name) if name in old.functions and name in new.functions else {"verdict": "not covered", "why": ""}
         if record["verdict"] in ("not covered", "not proved"):
-            second = checker.check_flow(a[name], b[name], name, rebound)
+            one, two = flow.notes(a[name]), flow.notes(b[name])
+            aside = [what for what, x, y in zip(("docstring", "type hints"), one, two) if x != y]
+            second = checker.check_flow(*((flow.without_notes(f) if aside else f) for f in (a[name], b[name])), name, rebound)
+            if aside and second["verdict"] == "proved":
+                second["assumes"].append(f"nothing reads its {' or '.join(aside)}, which changed")
             if second["verdict"] == "proved" or record["verdict"] == "not covered":
                 record = second
         records.append(record)

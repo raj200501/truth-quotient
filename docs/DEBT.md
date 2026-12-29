@@ -14,6 +14,9 @@ python -m tq debt orders.py --write               # and change the file, for the
 python -m tq debt old.py --against new.py         # judge a rewrite that a person or an agent made
 ```
 
+`--against` sets a changed docstring or type hint aside, and then lists it under `assumes`. When it can't prove a rewrite, it says where the two versions part.
+Between releases of ten packages it proved 34 functions that people had rearranged ([the numbers](debt/real.md#changes-that-people-made)).
+
 ## On real code
 
 We ran it on 11 published Python packages, tests and examples in them included, and let it write ([the numbers](debt/real.md)). It

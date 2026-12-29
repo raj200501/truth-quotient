@@ -56,3 +56,20 @@ In all, 1,087 functions in 409 files, with 4,112 lines out and 3,066 in. By edit
 3 empty `else`. None of the 1,087 is of the second kind, the rewrites of loops and flags. One rewrite was not covered: a test is asked again on some ways through the function only.
 
 At first Rattle left one right rewrite unproved, `modified` in web.py, as it got 9 tests in one piece. The tool now goes through such parts statement by statement.
+
+## Changes that people made
+
+*29 Dec 2026.* 23 pairs of releases that follow each other, of ten packages (nltk 3.5 to 3.8.1, Jinja2 2.11.3 to 3.1.4, Werkzeug 0.16.1 to 2.3.8, and so on). Which of the changes
+between them kept what a function does? Of 5,154 functions that changed, most did so on purpose. We read them with `--against`:
+
+| | Functions |
+|---|---|
+| Only the docstring or the type hints changed, or nothing that counts | 1,256 |
+| Control flow was rearranged, and it does the same: each proved by TLC and Rattle | 34 |
+| Not shown to be the same | 3,864 |
+
+Until now `--against` refused any function whose docstring or type hints had changed. It now sets them aside and says so, as code that reads them could tell.
+
+Of the last row we picked out the 113 functions where the statements stayed and only the control flow or the tests changed, and skimmed the changes. Nearly all plainly do something new.
+One looked like tidying: `Synset._needs_root` of nltk 3.6. The tool refuses it, and says where the two part. For adjectives and adverbs it gave `None` before, and `True` since,
+so `path_similarity` of *good* and *bad* went from `None` to 0.33. The release notes have it ("synset similarities work for all pos"), so it was meant. We noticed no mistake, but this was no full review.
