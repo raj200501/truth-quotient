@@ -220,6 +220,16 @@ It also found two ways to stop a whole run: a number like 9223372036854775807, w
 
 It showed what the tool could not read. A file with `# coding: latin-1`, or with a byte-order mark as editors on Windows write it, was skipped. Both work now, and keep their encoding. And one function with code nested very deeply, such as 1,500 `elif`, stopped the whole run; now only its file is left alone.
 
+## Fourteen more old packages
+
+*29 Dec 2026.* sympy 1.6, mpmath 1.1.0, docutils 0.16, pycparser 2.20, python-dateutil 2.8.0, simplejson 3.17.0, Markdown 3.1, CherryPy 18.6.0, ply 3.11, SQLObject 3.8.0, passlib 1.7.2, dnspython 2.0.0, html5lib 1.1 and tornado 6.0.4: a million lines, of which `tq debt` changed 3,961 functions. We ran the tests of twelve of them (those of CherryPy and html5lib don't start on Python 3.11, and of sympy most folders), with 14,383 outcomes before and after:
+
+- Two tests of ply fail now, `test_yacc_badid` and `test_lex_dup2`. Both compare a message with a line number in it, such as `yacc_badid.py:36`, and a `pass` above that line is gone.
+- Three tests of dnspython differ, which ask a server on the internet. They change from run to run with the old code too.
+- All others are the same.
+
+Three things came out of it. sympy lost a comment above code that never runs; now no tidying of control flow is accepted that loses one, whichever rule it comes from. A character such as U+2028 in a string, where Python's `splitlines()` stops but Python's parser doesn't, stopped the whole run. And one file of sympy, with 7,321 lines, took 6½ minutes; it takes 2½ now, with the same result.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
