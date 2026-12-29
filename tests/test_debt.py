@@ -4,6 +4,7 @@ import ast
 import itertools
 import json
 import os
+import re
 
 import pytest
 
@@ -759,3 +760,20 @@ def test_list_may_be_a_name_of_ones_own():
 def test_suppress(old, new, same):
     got, assumed = modernized(method(old), method(new))
     assert got == same and (not same or len(assumed) == 2)
+
+
+def test_folders_without_a_file_in_common(tmp_path):
+    """As two releases unpacked: the folder in each has the version in its name."""
+    for version in ("1.0", "2.0"):
+        for name in ("a.py", "b/c.py", "b/__init__.py"):
+            path = tmp_path / version / f"x-{version}" / "x" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("def f():\n    return 1\n")
+    old, new = (str(tmp_path / v) for v in ("1.0", "2.0"))
+    with pytest.raises(RuntimeError, match=re.escape(f"Did you mean {old}/x-1.0 and {new}/x-2.0?")):
+        cli.folders_against(old, new, None, Trusting(), lambda r: None)
+    (tmp_path / "2.0" / "x-2.0" / "x").rename(tmp_path / "2.0" / "y")
+    for path in (tmp_path / "2.0" / "y").rglob("*.py"):
+        path.rename(path.with_name("z" + path.name))
+    with pytest.raises(RuntimeError, match="no Python file has the same path in .*2.0$"):
+        cli.folders_against(old, new, None, Trusting(), lambda r: None)

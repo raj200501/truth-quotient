@@ -13,6 +13,7 @@ Exit status: 0 every change is proved, 1 an input on which a change differs, 2 t
 not proved or not covered."""
 import argparse
 import ast
+import collections
 import concurrent.futures
 import difflib
 import hashlib
@@ -479,11 +480,28 @@ def against(old_path, new_path, only, checker, say):
     return records
 
 
+def lined_up(a, b):
+    """The folders in two folders that hold the same files, as for x-1.0/x and x-2.0/x, or None: what most files point at."""
+    named, votes = collections.defaultdict(list), collections.Counter()
+    for path in b:
+        named[os.path.basename(path)].append(path.split(os.sep))
+    for path in a:
+        one = path.split(os.sep)
+        for two in named[os.path.basename(path)]:
+            same = next((i for i, (x, y) in enumerate(zip(reversed(one), reversed(two))) if x != y), min(len(one), len(two)))
+            votes[os.sep.join(one[:-same]), os.sep.join(two[:-same])] += same
+    return max(votes, key=votes.get) if votes else None
+
+
 def folders_against(old, new, only, checker, say):
     """(a record for each function that differs between two folders, how many files could not be read)"""
     a, b = ({os.path.relpath(p, top): p for p in python_files([top])} for top in (old, new))
     if not a or not b:
         raise RuntimeError(f"no Python files in {old if not a else new}")
+    if not set(a) & set(b):
+        found = lined_up(a, b)
+        raise RuntimeError(f"no Python file has the same path in {old} and in {new}" + (
+            f". Did you mean {os.path.join(old, found[0])} and {os.path.join(new, found[1])}?" if found else ""))
     records, ahead, ready, failed = [], [], [], 0
     for path in sorted(set(a) | set(b)):
         if path not in a or path not in b:

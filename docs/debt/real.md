@@ -96,15 +96,15 @@ Many of the refusals were edits like `super(C, self)` to `super()`, `"{}".format
 
 | Release | Lines in the report | Proved before | Proved now |
 |---|---|---|---|
-| nltk 3.6 → 3.6.7 | 1,286 | 238 | 634 |
-| Werkzeug 1.0.1 → 2.0.3 | 773 | 260 | 280 |
+| nltk 3.6 → 3.6.7 | 1,286 | 238 | 654 |
+| Werkzeug 1.0.1 → 2.0.3 | 773 | 260 | 288 |
 | networkx 3.1 → 3.2.1 | 1,237 | 45 | 45 |
-| Jinja2 2.11.3 → 3.1.4 | 695 | 327 | 333 |
-| pyparsing 3.0.9 → 3.1.4 | 254 | 53 | 78 |
+| Jinja2 2.11.3 → 3.1.4 | 695 | 327 | 349 |
+| pyparsing 3.0.9 → 3.1.4 | 254 | 53 | 80 |
 | paramiko 2.12.0 → 3.4.0 | 184 | 41 | 47 |
 | requests 2.25.1 → 2.28.2 | 70 | 2 | 17 |
 
-Of the 1,434 now proved, 101 assume nothing, 962 only that nothing reads the docstring or type hints, and 371 have a condition to look at under `assumes`, such as
+Of the 1,480 now proved, 118 assume nothing, 989 only that nothing reads the docstring or type hints, and 373 have a condition to look at under `assumes`, such as
 "format() and str() give the same for x".
 
 These spellings are matched in Python, before the proof, so we checked that part on its own ([`check_modern.py`](check_modern.py)): 7,756 such expressions of the packages here and of
