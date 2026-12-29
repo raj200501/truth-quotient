@@ -243,7 +243,8 @@ CAVEAT_KINDS = ("such as an input both versions reject or only the new version a
                 "package installed on a guess")
 
 # What tier A needs, for the report and the comment (see engine.grade).
-TIER_RULE = ("Tier A needs the old version to have accepted the input (returned, not raised), every argument to be of a kind "
+TIER_RULE = ("Tier A needs the old version to have accepted the input (returned, not raised) or to have rejected it with a "
+             "raise statement of the changed function's own, every argument to be of a kind "
              "the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), "
              "and no other caveat; every other difference is tier B, with the caveats that say why")
 
@@ -269,8 +270,8 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
         lines.append(f"### Claim Check: the claim \"{claim_text}\" is contradicted")
         lines.append("")
         lines.append(f"{len(differ)} of {len(checked)} changed function(s) behave differently from the version they replace, "
-                     "on inputs the old version handled" + (" (tier A: inputs it accepted, every argument of a kind the code "
-                                                            "declares)." if fail_on == "A" else "."))
+                     "on inputs the old version handled" + (" (tier A: inputs it accepted or its own raise statement "
+                                                            "rejected, every argument of a kind the code declares)." if fail_on == "A" else "."))
         lines.append("")
         lines += difference_rows(differ)
         lines.append("")

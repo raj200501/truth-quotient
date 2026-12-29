@@ -2356,6 +2356,18 @@ class Search:
             "input": {"args": [], "kwargs": {}, "self": None},
         }
 
+    def raised_here(self, outcome):
+        """Whether an outcome is an exception a raise statement of the changed function's own code raised (in its
+        body, or in a function defined inside it), not one a function it calls raised or Python's own operations:
+        engine.rejection_caveat keeps the new version accepting such an input at tier A."""
+        where = getattr(outcome, "raised_in", None)
+        if outcome.kind != "raise" or not where:
+            return False
+        target = self.targets["old"]
+        path, qualname = where
+        return path == target["path"] and (qualname == target["qualname"]
+                                           or qualname.startswith(target["qualname"] + ".<locals>."))
+
     def input_kinds(self, call_input, before=None, phase=None):
         """input_kinds of a counterexample's input and of the call before it, if any (a call-site input's values are
         constants taken from elsewhere in the code)."""
@@ -3055,6 +3067,7 @@ class Search:
             "input_notes": sorted(set(input_notes(call_input, self.job.get("params", []))
                                       + (input_notes(before, self.job.get("params", [])) if before is not None else []))),
             "input_kinds": self.input_kinds(call_input, before, phase),
+            "old_raised_here": self.raised_here(record["old"]),
             "input": {"args": [to_src(a, self.old) for a in call_input["args"] if a is not OMIT],
                       "kwargs": {k: to_src(v, self.old) for k, v in call_input["kwargs"].items() if v is not OMIT},
                       "self": to_src(call_input["self"], self.old) if call_input.get("self") is not None else None},
@@ -3070,7 +3083,8 @@ class Search:
     # difference's class and tier, and everything a caveat of the grade reads from the counterexample.
     SAME_AS_SMALLEST = ("class", "difference", "hang", "repeat", "new_instance", "reached_missing_code", "soft_missed",
                         "cut_short", "raised_in_package", "input_notes", "depth_dependent", "order_unstable",
-                        "cancel_dependent", "cancel_unchecked", "refused_while_loading", "input_kinds")
+                        "cancel_dependent", "cancel_unchecked", "refused_while_loading", "input_kinds",
+                        "old_raised_here")
 
     def ordinary_skip(self, counterexample, record, phase, started):
         """Why ordinary_input does not look for a more ordinary input, or None."""

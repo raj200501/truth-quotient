@@ -451,7 +451,7 @@ def test_clear_difference_with_hints_is_tier_a():
     assert result["counterexample"]["provenance"] == "declared"
 
 
-# -- what tier A means: the old version accepted the input, and every argument is of a kind the code declares --------
+# -- what tier A means: the old version accepted the input (or its own raise statement rejected it), and every argument is of a declared kind
 
 def test_tier_a_stays_for_strong_differences_on_declared_arguments():
     """A value difference, a new exception where the old version returned, and a changed mutation, each on arguments
@@ -520,7 +520,11 @@ def test_both_versions_rejecting_an_input_is_tier_b_naming_what_differs():
     assert status["caveats"] == ["both versions reject this input; they differ only in how (exit status 2 -> 1)"], status
 
 
-def test_an_input_only_the_new_version_accepts_is_tier_b():
+def test_a_check_the_changed_function_drops_stays_tier_a():
+    """The old version's own raise statement rejects an input whose kind its hint declares, and the new version
+    accepts it: the change drops a check the old version made, tier A (engine.rejection_caveat), in a function, in a
+    function defined inside it, and in a method."""
+    accepted = "new accepts an input the old version rejected with ValueError"
     result = check("""
         def initials(name: str) -> str:
             if not name.strip():
@@ -530,9 +534,82 @@ def test_an_input_only_the_new_version_accepts_is_tier_b():
         def initials(name: str) -> str:
             return "".join(part[0] for part in name.split())
     """, "initials")
-    assert result["status"] == "counterexample" and result["tier"] == "B", result
-    assert result["counterexample"]["class"] == "new accepts an input the old version rejected with ValueError", result
-    assert result["caveats"] == ["the old version rejected this input (ValueError); the new version accepts it"], result
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == accepted and result["caveats"] == [], result
+    assert result["counterexample"]["old_raised_here"] is True, result["counterexample"]
+    nested = check("""
+        def initials(name: str) -> str:
+            def require(text):
+                if not text.strip():
+                    raise ValueError("empty name")
+            require(name)
+            return "".join(part[0] for part in name.split())
+    """, """
+        def initials(name: str) -> str:
+            return "".join(part[0] for part in name.split())
+    """, "initials")
+    assert nested["tier"] == "A" and nested["caveats"] == [], nested
+    method = check("""
+        class Account:
+            def withdraw(self, amount: int) -> int:
+                if amount < 0:
+                    raise ValueError("negative amount")
+                return amount
+    """, """
+        class Account:
+            def withdraw(self, amount: int) -> int:
+                return amount
+    """, "Account.withdraw")
+    assert method["status"] == "counterexample" and method["tier"] == "A", method
+    assert method["counterexample"]["class"] == accepted and method["caveats"] == [], method
+
+
+def test_an_input_only_the_new_version_accepts_is_tier_b():
+    """The old version rejected the input, and the new one accepts it, but the rejection was not a check of the
+    changed function's own on a declared argument: a function it calls raised, Python's own operation raised, or
+    the argument's kind is inferred.  Tier B, with the caveat that says the old version rejected it."""
+    caveat = "the old version rejected this input (ValueError); the new version accepts it"
+    callee = check("""
+        def require(text):
+            if not text.strip():
+                raise ValueError("empty name")
+
+
+        def initials(name: str) -> str:
+            require(name)
+            return "".join(part[0] for part in name.split())
+    """, """
+        def require(text):
+            if not text.strip():
+                raise ValueError("empty name")
+
+
+        def initials(name: str) -> str:
+            return "".join(part[0] for part in name.split())
+    """, "initials")
+    assert callee["status"] == "counterexample" and callee["tier"] == "B", callee
+    assert callee["counterexample"]["class"] == "new accepts an input the old version rejected with ValueError", callee
+    assert callee["caveats"] == [caveat] and callee["counterexample"]["old_raised_here"] is False, callee
+    operation = check("""
+        def count(text: str) -> int:
+            return int(text)
+    """, """
+        def count(text: str) -> int:
+            return int(text) if text.strip().isdigit() else 0
+    """, "count")
+    assert operation["status"] == "counterexample" and operation["tier"] == "B", operation
+    assert operation["caveats"] == [caveat], operation
+    inferred = check("""
+        def initials(name):
+            if not name.strip():
+                raise ValueError("empty name")
+            return "".join(part[0] for part in name.split())
+    """, """
+        def initials(name):
+            return "".join(part[0] for part in name.split())
+    """, "initials")
+    assert inferred["status"] == "counterexample" and inferred["tier"] == "B", inferred
+    assert caveat in inferred["caveats"] and inferred["counterexample"]["old_raised_here"] is True, inferred
 
 
 def test_the_rejection_rules_in_grade():
@@ -568,6 +645,15 @@ def test_the_rejection_rules_in_grade():
     accepted = "the old version rejected this input (ValueError); the new version accepts it"
     assert grade("new accepts an input the old version rejected with ValueError", raised("builtins.ValueError"),
                  {"kind": "return", "value": "0"})[1] == [accepted]
+    # a check of the changed function's own (old_raised_here) on declared arguments, dropped: tier A
+    dropped = "new accepts an input the old version rejected with ValueError"
+    assert grade(dropped, raised("builtins.ValueError"), {"kind": "return", "value": "0"}, old_raised_here=True) == (
+        "A", [], "declared")
+    tier, caveats, _ = grade(dropped, raised("builtins.ValueError"), {"kind": "return", "value": "0"}, old_raised_here=True,
+                             input_kinds=[{"from": "inferred", "text": "`n` is int, a kind inferred from its name"}])
+    assert tier == "B" and caveats[0] == accepted, caveats
+    assert grade("exit status differs: 2 -> 1", exit_2, exit_1, old_raised_here=True)[1] == [
+        "both versions reject this input; they differ only in how (exit status 2 -> 1)"]
     assert grade("old raised, new returns", exit_2, raised("builtins.SystemExit", exit_code="0"))[1] == [
         "the old version rejected this input (SystemExit, exit status 2); the new version accepts it"]
     assert grade("exit status differs: 0 -> 1", raised("builtins.SystemExit", exit_code="None"), exit_1)[0] == "A"   # 0: an end
@@ -2131,9 +2217,10 @@ def test_an_exception_from_inside_an_installed_package_carries_a_caveat(site_dir
     assert result["counterexample"]["old"]["raised_in_package"] == "settingslib", result
     own = old.replace('return settingslib.setting("DEBUG_LABEL")', 'raise settingslib.ImproperlyConfigured("no debug label")')
     result = check(own, new, "label", real_packages=engine.INSTALLED, extra_paths=[path])
-    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    # the changed function's own check on a declared argument, dropped: tier A (engine.rejection_caveat)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
     assert "raised_in_package" not in result["counterexample"]["old"], result
-    assert result["caveats"] == ["the old version rejected this input (ImproperlyConfigured); the new version accepts it"], result
+    assert result["caveats"] == [], result
 
 
 def test_a_statement_that_fails_inside_an_installed_package_is_not_a_load_failure(site_dir):
@@ -4360,9 +4447,10 @@ def test_a_recursion_error_raised_on_purpose_is_a_deliberate_rejection():
     """
     new = "MAX_DEPTH = 10\n\n\ndef nesting(depth: int) -> int:\n    return depth\n"
     result = check(old, new, "nesting")
-    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    # the changed function's own check on a declared argument, dropped: tier A (engine.rejection_caveat)
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
     assert "rejected with RecursionError" in result["counterexample"]["class"], result["counterexample"]
-    assert result["caveats"] == ["the old version rejected this input (RecursionError); the new version accepts it"], result
+    assert result["caveats"] == [], result
     assert result["counterexample"]["old"]["message"].startswith("nesting deeper"), result["counterexample"]["old"]
 
 

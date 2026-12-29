@@ -3223,7 +3223,7 @@ def close(a, b, rel=1e-9, abs_=1e-12):
 class Outcome:
     __slots__ = ("kind", "value", "error", "message", "state", "touched", "blocked", "lines", "reached", "keep", "after", "mro",
                  "raised_by", "package", "output", "exit_code", "exit_status", "between", "read_raised_by", "elapsed", "limit",
-                 "own_classes", "slow_read", "cut", "pending", "garbage", "missed", "uses", "stand_in")
+                 "own_classes", "slow_read", "cut", "pending", "garbage", "missed", "uses", "stand_in", "raised_in")
 
     def __init__(self, kind, value=None, error=None, message=None, state=None, touched=(), blocked=(), lines=(), reached=()):
         self.kind = kind          # return | raise | unavailable | timeout | resources | invalid
@@ -3240,6 +3240,7 @@ class Outcome:
         self.mro = ()                  # for a raise: the exception's classes, most specific first
         self.own_classes = ()          # for a raise: those of them the code under test defines
         self.raised_by = None          # "raise statement" when the code under test raised it explicitly
+        self.raised_in = None          # then: (path, qualname) of the function whose raise statement it was
         self.package = None            # for a raise: the installed package it came from (see package_origin)
         self.output = ("", "")          # what the call printed: (stdout, stderr)
         self.exit_code = None          # for SystemExit: repr of its code
@@ -4826,7 +4827,10 @@ def _raised(world, error, began):
                       reached=list(REACHED))
     outcome.mro = tuple(class_label(c) for c in type(error).__mro__)
     outcome.own_classes = tuple(class_label(c) for c in type(error).__mro__ if under_test(c))
-    outcome.raised_by = raise_site(world, error)
+    code = raise_code(world, error)
+    outcome.raised_by = "raise statement" if code is not None else None
+    if code is not None:
+        outcome.raised_in = (_COPY_TAG.sub("", code.co_filename, count=1), code.co_qualname)
     outcome.package = package_origin(world, error, outcome.raised_by)
     outcome.elapsed = time.monotonic() - began
     outcome.stand_in = stand_in_error(error)
@@ -4873,6 +4877,13 @@ def raise_site(world, error):
     is a raise statement, or a frame of the code under test caught the error and raised it again.
     A bare `raise` (or `raise e`) in a handler leaves the original line in the traceback, but the
     frame itself stopped on the raise statement."""
+    return "raise statement" if raise_code(world, error) is not None else None
+
+
+def raise_code(world, error):
+    """The code object of the frame whose raise statement raised the error (see raise_site), or None:
+    Outcome.raised_in names its function, so that the grade can tell a check the changed function
+    makes itself from one a function it calls makes."""
     entries = []
     tb = error.__traceback__
     while tb is not None:
@@ -4891,7 +4902,7 @@ def raise_site(world, error):
 
         stopped = entry.tb_frame.f_lineno
         if (index == len(entries) - 1 and is_raise(entry.tb_lineno)) or (stopped != entry.tb_lineno and is_raise(stopped)):
-            return "raise statement"
+            return entry.tb_frame.f_code
     return None
 
 
