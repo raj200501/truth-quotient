@@ -8203,6 +8203,34 @@ def test_what_a_plain_call_prints_while_garbage_is_collected_is_set_apart():
     assert result["repro"]["reproduced"], result["repro"]
 
 
+def test_a_plain_call_s_last_collection_takes_only_the_young_generations_when_that_is_enough():
+    # A plain call's last collection goes through the young generations alone when no collection of an older one ran
+    # during the call: nothing the call made can have reached the oldest generation.  When one ran (the call allocated
+    # enough, or ran gc.collect() itself), what it made may be there, and the collection is a full one.
+    import gc
+    from tq.claimcheck import runtime
+    freed = []
+
+    class Cycle:
+        def __init__(self):
+            self.me = self
+
+        def __del__(self):
+            freed.append(1)
+
+    gc.collect()
+    with runtime._Garbage() as garbage:
+        Cycle()
+        garbage.collect(young=True)
+    assert freed == [1] and not garbage.froze
+    with runtime._Garbage() as garbage:
+        kept = Cycle()
+        gc.collect(1)   # a collection of the middle generation: `kept` survives it, into the oldest one
+        del kept
+        garbage.collect(young=True)
+    assert freed == [1, 1] and not garbage.froze
+
+
 def test_a_finalizer_that_runs_at_once_still_prints_in_the_call():
     # An object freed by reference counting (no cycle) runs its __del__ inside the call, at the same point in any
     # program: what it prints is the call's own output, compared as before, at tier A.

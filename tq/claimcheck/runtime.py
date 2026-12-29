@@ -4014,6 +4014,7 @@ class _Garbage:
         self.last = {"out": (None, "\n"), "err": (None, "\n")}   # per stream: the collection that wrote last, its last character
         self.nested = False
         self.saved = None
+        self.older = None   # how many collections of the older generations had run when the window opened
         self.canary = self.canary_ref = None   # the canary, and a weak reference to it
         self.froze = None   # once the run's last collection is over: whether the code froze objects
 
@@ -4032,6 +4033,7 @@ class _Garbage:
         sys.stdout = _Routed(sys.stdout, "out") if sys.stdout is not None else None
         sys.stderr = _Routed(sys.stderr, "err") if sys.stderr is not None else None
         _GARBAGE[0] = self
+        self.older = _older_collections()
         return self
 
     def __exit__(self, kind, error, traceback):
@@ -4073,13 +4075,19 @@ class _Garbage:
             self.last[stream] = (count, text[-1])
         return written
 
-    def collect(self):
+    def collect(self, young=False):
         """The collection that ends the run (see _Chain.complete): what the garbage left in it prints is the run's.
         Then the window's output stops counting.  The run's canary, let go of first, is freed by it unless the code
-        froze objects during the run; another one is made for what runs after (see _Garbage)."""
+        froze objects during the run; another one is made for what runs after (see _Garbage).  young (a plain call's
+        run, see _run_call): only the young generations are collected if no collection of an older one ran since the
+        window opened, so that nothing the run made has reached the oldest generation; that is all the run's garbage,
+        and the canary too, at a small part of the cost of a full collection."""
         self.canary = None
         try:
-            gc.collect()
+            if young and _older_collections() == self.older and sys.version_info < (3, 14):
+                gc.collect(1)
+            else:
+                gc.collect()
         finally:
             self.open = False
             if not self.nested:
@@ -4094,6 +4102,12 @@ class _Garbage:
             return (), ()
         return tuple(tuple(sorted(line[:300] for line in clean(buffer.getvalue()).splitlines())[:200])
                      for buffer in (self.out, self.err))
+
+
+def _older_collections():
+    """How many collections of the middle and the oldest generation have run (see _Garbage.collect)."""
+    stats = gc.get_stats()
+    return tuple(generation["collections"] for generation in stats[1:])
 
 
 class _Canary:
@@ -4677,7 +4691,7 @@ def _run_call(world, target, call_input, seconds, reuse=None):
         if outcome.kind == "raise" and garbage.open:   # (a call that returned had its last collection already)
             try:
                 with timeout(seconds):
-                    garbage.collect()
+                    garbage.collect(young=True)
             except (Exception, CallTimeout):
                 pass
     if outcome.kind in ("return", "raise"):
@@ -4752,8 +4766,9 @@ def _run_plain_call(world, target, call_input, seconds, reuse, garbage):
             read_error, READ_ERROR[0] = READ_ERROR[0], None
             elapsed = time.monotonic() - began   # reading a returned iterator included: that is where a generator works
             # The call's last collection (see _run_call), inside its time limit and output but not its time, so
-            # that what a finalizer changes is settled before what the call left behind is read.
-            garbage.collect()
+            # that what a finalizer changes is settled before what the call left behind is read: of the young
+            # generations, unless an older one's collection ran during the call (see _Garbage.collect).
+            garbage.collect(young=True)
         slow_value = SLOW_READS[0]
         # What the call left behind (its arguments, its instance, the module's data) is read on a clock of its
         # own, which is not the call's: a big table, or a getter that waits, is not a slow call.

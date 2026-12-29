@@ -608,7 +608,12 @@ takes its word. CI runs it on every push, as a job of its own. It fails on any o
   inputs, 10 seconds a phase), the async checks tried that found no difference compared 400 to 430 inputs
   each, in 2 to 8 seconds, two to three times as long as when the collector was held still during a call; code
   that unfreezes the checker's objects, or freezes its own (unfrozen with the checker's when its run ends),
-  makes the rest of its check slower. A constructor that runs an event loop of its own (`asyncio.run`,
+  makes the rest of its check slower. A plain call takes one full collection before it and, at its end, a
+  collection of the young generations only (a full one if a collection of an older generation ran during
+  the call, which is when what the call made can have reached the oldest one): on the hunt's 142 pairs of
+  values, which ran the same inputs and gave the same verdicts, the checks took about a fifth more processor
+  time than when nothing was collected around a plain call (149 seconds instead of 123; 169 with a full
+  collection at the end too). A constructor that runs an event loop of its own (`asyncio.run`,
   `run_until_complete`) cannot run inside the loop an async method's call runs in; such a method is unknown,
   with a reason that says so. The loop policy, and a loop the code makes its policy's current loop, are shared
   by both versions in one process, like other interpreter settings. Inputs are generated, so a difference that
