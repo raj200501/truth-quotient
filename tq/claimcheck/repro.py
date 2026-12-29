@@ -34,6 +34,12 @@ New version:   {new}
 
 Run:  python3 {filename}
 {needs}
+
+WARNING: this script runs the pull request's code, both versions, with NO sandbox, with the rights of
+whoever runs it (the checker ran it in a sandbox; this script does not).  Run it only in a throwaway
+container or virtual machine.  The code can tell this run from the checker's sandboxed runs (the user,
+the network, the environment), so code written to do so can behave differently here.
+
 The two versions of the code are the dependency slices below; every package
 the check did not run for real is a stand-in that refuses to be used, so the
 run cannot depend on it.
@@ -339,7 +345,7 @@ def file_name(path, qualname):
 def needs_line(used):
     """The header line that says what the script needs to run."""
     if not used:
-        return "Needs Python 3.10 or later on Linux or macOS and nothing else."
+        return "Needs Python 3.10 or later on Linux or macOS (standard library only)."
     return ("Needs Python 3.10 or later on Linux or macOS and the installed package(s) the check imported for real: "
             + ", ".join(used) + ".")
 

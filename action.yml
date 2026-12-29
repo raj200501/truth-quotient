@@ -79,7 +79,7 @@ inputs:
       under test runs as the nobody user without network. user: run as the runner's own user.
     default: auto
   artifact-name:
-    description: Name of the artifact holding the repro scripts (change it when a job runs the action twice).
+    description: Name of the artifact holding the repro scripts (change it when a job runs the action twice). A repro script runs the pull request's code with no sandbox, as whoever runs it; run one only in a throwaway container or virtual machine.
     default: claim-check-repro
   github-token:
     description: Token used to comment. Needs pull-requests write permission.

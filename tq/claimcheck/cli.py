@@ -161,6 +161,8 @@ def report(results, claim, out=None):
     packages = packages_text(results)
     if packages:
         print(f"\n{packages.replace('`', '')}", file=out)
+    if any(r.get("repro_path") for r in results):
+        print(f"\n{REPRO_WARNING}", file=out)
 
 
 def sample_folder_text(results):
@@ -223,6 +225,11 @@ CAVEAT_KINDS = ("such as an edge-case input, a difference <code>==</code> does n
                 "package installed on a guess")
 
 
+# Said wherever the report points to the repro scripts: they run outside the sandbox (see repro.WARNING).
+REPRO_WARNING = ("A repro script runs the pull request's code with no sandbox, as whoever runs it: run it only in a "
+                 "throwaway container or virtual machine.")
+
+
 def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="sandbox"):
     """A pull request comment: what was contradicted, with inputs, and what was not checked.  Differences
     that carry a caveat (tier B, unless fail_on is "B") are listed apart, folded, so that they do not
@@ -237,7 +244,8 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
     lines = []
     needs = "standard library only" if not packages_used(differ + caveated) else "standard library, plus any installed package a script names"
     reproduced = ("Each row reproduced in fresh processes. " + (f"Repro scripts ({needs}; exit status 1 when the "
-                  f"versions differ): {repro_link}" if repro_link else f"Each has a standalone repro script ({needs})."))
+                  f"versions differ): {repro_link}." if repro_link else f"Each has a standalone repro script ({needs}).")
+                  + " " + REPRO_WARNING)
     if differ:
         lines.append(f"### Claim Check: the claim \"{claim_text}\" is contradicted")
         lines.append("")

@@ -59,9 +59,15 @@ no difference, with the changed lines it ran.
 
 The repro script for the time-zone row is committed, as an example of what the comment links to:
 `python3 docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py` prints both results and exits 1. It carries the
-two dependency slices and the checker's loader, and needs nothing but Python 3.10 or later on Linux or macOS (its
+two dependency slices and the checker's loader, and needs Python 3.10 or later on Linux or macOS (its
 time limits use `signal.setitimer`, which Windows lacks; a script for code that used installed packages names
 them, and imports exactly those).
+
+**A repro script runs the pull request's code with no sandbox,** with the rights of whoever runs it: the
+checker ran that code in its sandbox, the script does not. Run a script from a pull request you do not trust
+only in a throwaway container or virtual machine. Code can tell the two kinds of run apart (the user, the
+network, the environment), so code written to do so can behave one way in the check and another in the
+script. Each script says so at its top, and so does the report wherever it points to the scripts.
 
 ## How it works
 

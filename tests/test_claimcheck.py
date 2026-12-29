@@ -3092,6 +3092,23 @@ def test_a_difference_from_the_systems_permission_refusal_is_tier_b(tmp_path):
                                              "message": "blocked by the checker's sandbox: writing files"})
 
 
+def test_a_repro_script_and_the_report_say_the_script_runs_unsandboxed():
+    # A repro script runs the pull request's code as whoever runs it; the script's own header, the comment and the
+    # terminal report say so, and to run it only in a throwaway container or virtual machine.
+    import io
+    from tq.claimcheck import cli
+    result = check("def f(x: int) -> int:\n    return x\n", "def f(x: int) -> int:\n    return x + 1\n", "f")
+    assert result["status"] == "counterexample", result
+    header = " ".join(result["repro"]["script"].split('"""', 2)[1].split())
+    assert "runs the pull request's code, both versions, with NO sandbox" in header and "throwaway container" in header
+    assert "nothing else" not in header
+    assert cli.REPRO_WARNING in cli.markdown_report([result], "", repro_link="the artifact")
+    assert cli.REPRO_WARNING in cli.markdown_report([result], "")
+    text = io.StringIO()
+    cli.report([dict(result, repro_path="repro/m__f.py")], "", out=text)
+    assert cli.REPRO_WARNING in text.getvalue()
+
+
 def test_a_repro_script_removes_the_login_names_the_sandbox_never_sets(tmp_path):
     # The sandbox sets no USER or LOGNAME, so getpass.getuser() reads the password database there.  A script run in
     # an ordinary shell, where USER is set, removes them too, so the difference the check found shows there as well.
