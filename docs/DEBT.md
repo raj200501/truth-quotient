@@ -138,6 +138,7 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
 - It holds for ints that fit in 64 bits and lists that fit in memory.
 - A flag is folded only if no other code file in the repository mentions it. Setting it by a computed name would go unseen.
 - For control flow, it is about what the function does and in which order. Code that looks at its own source, line numbers or bytecode can tell.
+- A file is read in the encoding that it declares, and written back in it. One that Python can't read, or with code that is nested too deeply, is left alone and said so.
 - It is about results. Speed, tracebacks, and what a debugger or a monkeypatch sees may change. A deduplicated function now
   depends on the one it calls.
 - Trusted are the translation from Python, which the cross-check tests on small inputs but nothing proves, and Rattle itself.

@@ -1089,3 +1089,40 @@ def test_too_many_inputs_are_not_covered():
     f = read(Module(text), "f")
     with pytest.raises(Unsupported, match="too many inputs"):
         tla.domain(f, f)
+
+
+@pytest.fixture
+def tools(monkeypatch, tmp_path_factory):
+    monkeypatch.setattr(cli, "Checker", lambda *a: Trusting("proved"))
+    monkeypatch.setattr(cli.shutil, "which", lambda name: name)
+    jar = tmp_path_factory.mktemp("jar") / "tla.jar"
+    jar.write_bytes(b"")
+    return ["--tla", str(jar), "--rattle", ""]
+
+
+@pytest.mark.parametrize("encoding, first, letter", [("latin-1", b"# -*- coding: latin-1 -*-\n", "é"), ("koi8-r", b"#!/usr/bin/python\n# coding: koi8-r\n", "Ж"),
+                                                     ("cp1252", b"# coding: cp1252\r\n", "€"), ("utf-8", b"\xef\xbb\xbf", "é")])
+def test_a_file_keeps_its_encoding(tmp_path, tools, encoding, first, letter):
+    end = "\r\n" if b"\r" in first else "\n"
+    lines = ["def f(a):", "    if a:", f'        return g("{letter}")', "    else:", f'        return h("{letter}")  # {letter}', ""]
+    path = tmp_path / "a.py"
+    path.write_bytes(first + end.join(lines).encode(encoding))
+    assert cli.main([str(path), "--write", *tools]) == 0
+    lines[3:5] = [lines[4][4:]]
+    assert path.read_bytes() == first + end.join(lines).encode(encoding)
+
+
+def test_what_python_refuses_is_not_read(tmp_path):
+    for i, raw in enumerate((b"# coding: nonesuch\nx = 1\n", 'x = "é"\n'.encode("latin-1"))):
+        path = tmp_path / f"{i}.py"
+        path.write_bytes(raw)
+        with pytest.raises((SyntaxError, UnicodeDecodeError)):
+            cli.source(path)
+
+
+def test_one_function_that_is_too_deep_does_not_stop_the_run(tmp_path, tools, capsys):
+    (tmp_path / "a.py").write_text("def f(a):\n    if a:\n        return " + " + ".join("a" * 3000) + "\n    else:\n        return 2\n")
+    (tmp_path / "b.py").write_text("def f(a):\n    if a:\n        return g(1)\n    else:\n        return h(2)\n")
+    assert cli.main([str(tmp_path), "--json", str(tmp_path / "out.json"), *tools]) == 2
+    assert "a.py" in capsys.readouterr().err
+    assert {os.path.basename(x["file"]) for x in json.loads((tmp_path / "out.json").read_text())} == {"b.py"}

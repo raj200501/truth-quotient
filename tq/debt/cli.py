@@ -17,12 +17,14 @@ import collections
 import concurrent.futures
 import difflib
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tokenize
 
 from . import flow, modern, rattle, rules, tidy, tla
 from .model import Module, Unsupported, constants_read, read, signature
@@ -474,11 +476,19 @@ def rebound_in(old, new):
     return set(old.bound) | set(new.bound) | (flow.ALWAYS_BOOL if "*" in old.top | new.top else set())
 
 
+def source(path):
+    """(the text of a Python file, its encoding), with the encoding that its first lines or its byte-order mark give"""
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    encoding = tokenize.detect_encoding(io.BytesIO(raw).readline)[0]
+    text = raw.decode(encoding)
+    if text.encode(encoding) != raw:
+        raise ValueError(f"it would not be the same again after reading it as {encoding}")
+    return text, encoding
+
+
 def both_read(old_path, new_path):
-    texts = []
-    for path in (old_path, new_path):
-        with open(path, encoding="utf-8", newline="") as handle:
-            texts.append(handle.read())
+    texts = [source(path)[0] for path in (old_path, new_path)]
     return texts, [Module(t) for t in texts]
 
 
@@ -609,7 +619,11 @@ def folders_against(old, new, only, checker, say):
         print(f"-- {r['file']}: {r['why']}")
     for path, names in ready:
         print(f"-- {path}", flush=True)
-        records += [{"file": path, **r} for r in against(a[path], b[path], names, checker, say)]
+        try:
+            records += [{"file": path, **r} for r in against(a[path], b[path], names, checker, say)]
+        except RecursionError:
+            print(f"{path}: left alone: something in it is nested too deeply", file=sys.stderr)
+            failed += 1
     return records, failed
 
 
@@ -665,24 +679,27 @@ def main(argv=None):
             ahead = []
             for path in python_files(args.file):
                 try:
-                    with open(path, encoding="utf-8", newline="") as handle:
-                        ahead += foreseen(unix(handle.read())[0], args.function, args.width, args.skip or ())
-                except (SyntaxError, UnicodeDecodeError, ValueError):
+                    ahead += foreseen(unix(source(path)[0])[0], args.function, args.width, args.skip or ())
+                except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError):
                     pass   # said below
             checker.prepare(ahead)
         for path in () if args.against else python_files(args.file):
-            with open(path, encoding="utf-8", newline="") as handle:
-                try:
-                    raw = handle.read()
-                    text, end = unix(raw)
-                    Module(text)
-                except (SyntaxError, UnicodeDecodeError, ValueError) as error:
-                    print(f"{path}: not read: {error}", file=sys.stderr)
-                    failed += 1
-                    continue
+            try:
+                raw, encoding = source(path)
+                text, end = unix(raw)
+                Module(text)
+            except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError) as error:
+                print(f"{path}: not read: {error}", file=sys.stderr)
+                failed += 1
+                continue
             if many:
                 print(f"-- {path}", flush=True)
-            now, found = clean(path, text, args.function, checker, quiet, args.width, args.skip or ())
+            try:
+                now, found = clean(path, text, args.function, checker, quiet, args.width, args.skip or ())
+            except RecursionError:
+                print(f"{path}: left alone: something in it is nested too deeply", file=sys.stderr)
+                failed += 1
+                continue
             records += [{"file": path, **r} for r in found]
             odd += [path] if tidy.odd_layout(text) else []
             long += [f"{path}: {name}" if many else name for name in too_long(now, args.function, args.width, args.skip or ())]
@@ -690,11 +707,11 @@ def main(argv=None):
                 if not (many and args.write):
                     print("\n" + "".join(difflib.unified_diff(text.splitlines(True), now.splitlines(True), path, path)), end="")
                 if args.write:
-                    with open(path, encoding="utf-8", newline="") as handle:
-                        if handle.read() != raw:
-                            raise RuntimeError(f"{path} changed in the meantime; nothing is written")
-                    with open(path, "w", encoding="utf-8", newline="") as handle:
-                        handle.write(now.replace("\n", end))
+                    if source(path) != (raw, encoding):
+                        raise RuntimeError(f"{path} changed in the meantime; nothing is written")
+                    data = now.replace("\n", end).encode(encoding)   # before the file is opened, as that empties it
+                    with open(path, "wb") as handle:
+                        handle.write(data)
                     print(f"\nwritten to {path}")
     except (RuntimeError, OSError, SyntaxError, UnicodeDecodeError, ValueError, subprocess.SubprocessError) as error:
         print(f"tq debt: {error}", file=sys.stderr)

@@ -212,6 +212,14 @@ A second set has 114 pairs, of which 106 differ, about the order of evaluation, 
 
 It also found two ways to stop a whole run: a number like 9223372036854775807, which TLC can't work with, and a function with so many numbers that there are too many inputs to try. TLC now leaves such a function open, and the others are still judged.
 
+## CPython's own tests as the code
+
+*29 Dec 2026.* The files in `Lib/test` of Python 3.13 have the strangest Python there is: 613,598 lines. `tq debt` went through them in under 4 minutes and proved 370 changes in 168 files. We wrote these into a copy and ran the 110 test modules that they are in, before and after: 23,807 tests each time.
+
+30 tests fail that did not before, and each one is about the source of its own file: 25 in `test_sys_settrace` and one in `test_compile` compare line numbers, and 4 in `test_inspect` compare source text. That is the limit in DEBT.md, "Code that looks at its own source, line numbers or bytecode can tell". No other test changed.
+
+It showed what the tool could not read. A file with `# coding: latin-1`, or with a byte-order mark as editors on Windows write it, was skipped. Both work now, and keep their encoding. And one function with code nested very deeply, such as 1,500 `elif`, stopped the whole run; now only its file is left alone.
+
 ## Changes that pyupgrade and flynt made
 
 *29 Dec 2026.* Two more tools that rewrite code, on the same packages: pyupgrade 3.22.0 (`--py39-plus`), and flynt 1.0.6 (`-tc -tj`), which makes f-strings of `%` and of texts that are added up.
