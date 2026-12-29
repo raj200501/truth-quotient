@@ -9,7 +9,7 @@ The code under test runs in a sandboxed subprocess (see tq/claimcheck/sandbox.py
 Exit status: 1 if a changed function has a reproduced tier-A counterexample (with --fail-on B, also one
 with a caveat); 2 if the check could not run: an invalid argument, a --pr URL, --repo, --base or --head
 that cannot be read, a --claim-body-file that cannot be read when --require-claim is given, a --guessed file
-that cannot be read or names no projects, a pull request that could not be fetched, or an internal error;
+that cannot be read or holds no project list, a pull request that could not be fetched, or an internal error;
 else 0 (also when nothing could be checked).
 
 With --package-path folders that a guess filled (packages the code imports but nothing in the repository
