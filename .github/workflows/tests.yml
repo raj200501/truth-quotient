@@ -44,6 +44,15 @@ jobs:
           "$HOME/.elan/bin/lean" --version
           PREFIX=$("$HOME/.elan/bin/lean" --print-prefix)
           echo "TQ_LEAN=$PREFIX/bin/lean" >> "$GITHUB_ENV"
+      # tq debt's model checker, the release docs/DEBT.md names; it also needs Java and rustc, which the runner image has.
+      - name: Install TLC
+        run: |
+          JAR="$RUNNER_TEMP/tla2tools.jar"
+          curl -sSfL --retry 3 -o "$JAR" https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $JAR" | sha256sum -c -
+          java -version
+          rustc --version
+          echo "TQ_TLA_JAR=$JAR" >> "$GITHUB_ENV"
       - name: Install Python packages
         run: python -m pip install -e ".[mainprise,claimcheck,test]"
       # Claim Check's sandbox runs code as `nobody`, which must be able to read this editable install; the
