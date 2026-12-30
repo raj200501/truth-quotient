@@ -15,7 +15,9 @@ import argparse
 import ast
 import collections
 import concurrent.futures
+import configparser
 import difflib
+import functools
 import hashlib
 import io
 import json
@@ -26,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import tokenize
+import tomllib
 
 from . import flow, modern, rattle, rules, tidy, tla
 from .model import Module, Mistranslated, Unsupported, constants_read, contradicted, read, signature, source_lines, without_docstring
@@ -450,6 +453,37 @@ def python_files(paths, links=False):
             yield path
 
 
+def line_length(path):
+    """The longest line for a file: that of black or ruff where the project sets them up, or that of flake8 if it is less than 100, or 100."""
+    return length_in(os.path.dirname(os.path.abspath(path)))
+
+
+@functools.lru_cache(maxsize=None)
+def length_in(folder):
+    asked, limits = [], []
+    for name in ("pyproject.toml", "ruff.toml", ".ruff.toml", "setup.cfg", "tox.ini", ".flake8"):
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                text = handle.read()
+            if name.endswith(".toml"):
+                found = tomllib.loads(text)
+                tools = found.get("tool", {}) if name == "pyproject.toml" else {"ruff": found}
+                for tool in ("black", "ruff"):
+                    if tool in tools:
+                        length = tools[tool].get("line-length", 88 if tool == "black" or "format" in tools[tool] else None)
+                        asked += [length] if type(length) is int else []
+            else:
+                found = configparser.RawConfigParser()
+                found.read_string(text)
+                limits += [int(found[part]["max-line-length"]) for part in ("flake8", "pycodestyle") if part in found and "max-line-length" in found[part]]
+        except (OSError, ValueError, AttributeError, TypeError, configparser.Error):   # not there, or not as it should be
+            continue
+    if asked or limits:
+        return max(40, min(asked) if asked else min(100, *limits))
+    above = os.path.dirname(folder)
+    return 100 if above == folder or os.path.exists(os.path.join(folder, ".git")) else length_in(above)
+
+
 def clean(path, text, only, checker, say, width=100, skip=()):
     """(the new text, a record for each function)"""
     old = Module(text)
@@ -760,7 +794,7 @@ def main(argv=None):
     parser.add_argument("--against", metavar="NEW", help="check this version of the file or the folder, instead of a rewrite of tq's own")
     parser.add_argument("--function", action="append", help="only this function (may be repeated)")
     parser.add_argument("--write", action="store_true", help="change the file, for the functions that are proved")
-    parser.add_argument("--width", type=int, default=100, help="the longest line to write (100)")
+    parser.add_argument("--width", type=int, help="the longest line to write (that of the project's black, ruff or flake8, or else 100)")
     parser.add_argument("--skip", action="append", metavar="WORDS",
                         help="leave the control-flow debt alone whose name has these words, such as 'else after' (may be repeated)")
     parser.add_argument("--json", metavar="FILE", help="write the record of each function here")
@@ -813,7 +847,7 @@ def main(argv=None):
             ahead = []
             for path in python_files(args.file):
                 try:
-                    ahead += foreseen(unix(source(path)[0])[0], args.function, args.width, args.skip or ())
+                    ahead += foreseen(unix(source(path)[0])[0], args.function, args.width or line_length(path), args.skip or ())
                 except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError, OSError):
                     pass   # said below
             checker.prepare(ahead)
@@ -829,14 +863,14 @@ def main(argv=None):
             if many:
                 print(f"-- {path}", flush=True)
             try:
-                now, found = clean(path, text, args.function, checker, quiet, args.width, args.skip or ())
+                now, found = clean(path, text, args.function, checker, quiet, args.width or line_length(path), args.skip or ())
             except RecursionError:
                 print(f"{path}: left alone: something in it is nested too deeply", file=sys.stderr)
                 failed += 1
                 continue
             records += [{"file": path, **r} for r in found]
             odd += [path] if tidy.odd_layout(text) else []
-            long += [f"{path}: {name}" if many else name for name in too_long(now, args.function, args.width, args.skip or ())]
+            long += [f"{path}: {name}" if many else name for name in too_long(now, args.function, args.width or line_length(path), args.skip or ())]
             if now != text:
                 if not (many and args.write):
                     print("\n" + "".join(difflib.unified_diff(text.splitlines(True), now.splitlines(True), path, path)), end="")
@@ -865,5 +899,5 @@ def main(argv=None):
     if odd:
         print("control flow left alone, as the file has form feeds, mixed line ends, or both tabs and spaces before its blocks: " + some(odd))
     if long:
-        print(f"left alone, as a line would be longer than {args.width} (see --width): " + some(long))
+        print(f"left alone, as a line would be longer than {args.width or 'the line length of the project'} (see --width): " + some(long))
     return 1 if "different" in verdicts else 2 if failed else 3 if verdicts & {"not proved", "not covered"} else 0

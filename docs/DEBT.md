@@ -117,7 +117,7 @@ The exit status is 0 if every change is proved, 1 if one differs, 3 if one is no
 ## What it covers
 
 **Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. From 9 on, Rattle may not finish the proof of a right change, and then the tool refuses it. Tabs are fine if all blocks of the file are indented
-with them. Files with both tabs and spaces there, form feeds or mixed line ends are skipped, and the tool names them; Windows line ends are fine, and kept. Skipped too are edits that need a line longer than `--width` (100), and the tool names those functions at the end.
+with them. Files with both tabs and spaces there, form feeds or mixed line ends are skipped, and the tool names them; Windows line ends are fine, and kept. Skipped too are edits that need a line longer than `--width` (that of the project's black, ruff or flake8, or else 100), and the tool names those functions at the end.
 Of Python 3.13's standard library, it finds something to tidy in 805 functions.
 
 **Values:** functions at the top of a file that take and return ints, bools, strings, lists of ints and lists of strings, or `None` for "not found", with:
@@ -144,6 +144,7 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
 - A link to a file, found in a folder, is left alone and said so, as it may lead out of the folder. Name it to have it done.
 - A file is read in the encoding that it declares, and written back in it. One that Python can't read, or with code that is nested too deeply, is left alone and said so.
 - Python files that are data, such as the samples that a linter's tests read, have other line numbers and other findings after `--write`. Leave such folders out: the tool can't tell them from code.
+- It doesn't format code. Run your formatter after `--write`: what has moved to the left may now fit on one line.
 - An `else` stays after `if sys.version_info ..`, `if sys.platform ..` and `if TYPE_CHECKING`, and if both branches define the same function: type checkers go by it.
 - It is about results. Speed, tracebacks, and what a debugger or a monkeypatch sees may change. A deduplicated function now
   depends on the one it calls.

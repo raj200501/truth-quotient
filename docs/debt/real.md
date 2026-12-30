@@ -387,6 +387,11 @@ It proved 922 clean-ups. We had them written into 250 files of the library, but 
 *30 Dec 2026.* A clean-up that keeps what the code does can still upset a type checker. We had 26 current packages (SQLAlchemy, pydantic, aiohttp, trio and others) cleaned up, 2,425 functions, and compared what mypy says before and after. It had 27 new complaints. Most were about `if sys.version_info ..: return .. else: ..`, where mypy skips the branch for another Python, and doesn't once the `else` is gone. The others came from a function defined in both branches, and from `if TYPE_CHECKING:` joined with the `if` in it.
 These now stay, and so does a `return` with only a docstring above it, which says that nothing is done on purpose. With that, 2,390 functions are cleaned up and mypy has no new complaint; 10 old ones are gone. Of Ruff's 53,231 (rules E, F, W, B, SIM, RET, PL, UP and C4) 50,471 are left.
 
+## Formatters, and comments for tools
+
+*30 Dec 2026.* Of 27 current packages, 589 of the files that the tool changes are as black wants them at 88 columns. After the clean-up 50 were not. In about half of the places it had joined two tests in a line of up to 100, its own limit. It now takes the line length of the project's black, ruff or flake8, which leaves 27 files: there a line that has moved to the left fits on one line now, and once black wants an empty line. That is for the formatter to do, after `--write`.
+In all changed files there are 4,472 comments such as `# type: ignore`, `# noqa` and `# pragma: no cover`. Each is still at its own line of code; in 15 of these an `elif` is now an `if`.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

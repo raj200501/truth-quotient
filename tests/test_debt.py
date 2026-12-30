@@ -1581,3 +1581,18 @@ def test_an_else_that_a_type_checker_needs_stays(test, made, kept):
 def test_what_is_there_for_a_reader_or_a_type_checker_stays(text, same):
     text = f"def f(a):\n{text}"
     assert (cli.tidied(text, None, set(), Trusting(), lambda record: None, 100)[0] == text) is same
+
+
+@pytest.mark.parametrize("files, length", [
+    ({}, 100), ({"pyproject.toml": "[tool.black]\nline-length = 79"}, 79), ({"pyproject.toml": "[tool.black]\npreview = true"}, 88), ({"pyproject.toml": "[tool.ruff]\nline-length = 120"}, 120),
+    ({"pyproject.toml": "[tool.ruff.lint]\nselect = ['E']"}, 100), ({"pyproject.toml": "[tool.ruff.format]\nquote-style = 'single'"}, 88), ({"ruff.toml": "line-length = 90"}, 90),
+    ({".flake8": "[flake8]\nmax-line-length = 80"}, 80), ({"setup.cfg": "[flake8]\nmax-line-length = 160"}, 100), ({"tox.ini": "[pycodestyle]\nmax-line-length = 72"}, 72),
+    ({".flake8": "[flake8]\nmax-line-length = 80", "pyproject.toml": "[tool.black]\nline-length = 90"}, 90), ({"pyproject.toml": "[tool.black\n"}, 100), ({"pyproject.toml": "tool = 1"}, 100),
+    ({"setup.cfg": "[flake8]\nmax-line-length = wide"}, 100), ({"src/pyproject.toml": "[project]\nname = 'x'", "ruff.toml": "line-length = 70"}, 70),
+    ({"src/a/ruff.toml": "line-length = 60", "ruff.toml": "line-length = 70"}, 60), ({"src/.git/x": "", "ruff.toml": "line-length = 70"}, 100),
+])
+def test_the_longest_line_is_that_of_the_project(tmp_path, files, length):
+    for name, text in {"src/a/b.py": "", ".git/x": "", **files}.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    assert cli.line_length(tmp_path / "src" / "a" / "b.py") == length
