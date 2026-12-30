@@ -158,6 +158,7 @@ Trying to mislead it by hand showed that two names for one list stopped the whol
 
 [`debt/check_wild.py`](debt/check_wild.py) makes functions that nobody would write, to find where the model reads Python wrongly. It found four such places, among them `return xs or b`, which gives the list and not
 True. CPython or rustc had noticed three of them, and the fourth was a crash, but each stopped the whole run. They are fixed, and 880 more functions show no other. Should one turn up, only that function is "not covered", and the tool says that the mistake is its own.
+With `--pairs`, Rattle judges such functions beside a changed copy. Of 247 pairs, plain Python tells 65 apart, 26 of them where TLC sees nothing, and none of the 65 is proved. Of the other 182 it proves 149.
 
 [`debt/check_flow.py`](debt/check_flow.py) does the same for control flow, on the standard library ([log](debt/check_flow.log)). Its judge is an interpreter of
 its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 28,633 one-step

@@ -115,6 +115,19 @@ def late(*_):
     raise TimeoutError
 
 
+def judge(old, new):
+    """An input that tells them apart in plain Python, or None.  Only for the main thread, which gets the signal."""
+    signal.signal(signal.SIGALRM, late)
+    free = tuple(sorted(cli.constants_read(old, "f") & cli.constants_read(new, "f")))
+    signal.setitimer(signal.ITIMER_REAL, 30)
+    try:
+        return tell_apart(old, new, "f", read(old, "f", free), free)
+    except TimeoutError:
+        return "one that takes forever"
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+
+
 def rewrite(module):
     cleaner = rules.Cleaner(module, module.functions["f"], {"FLAG": False})
     did = cleaner.run()
@@ -175,16 +188,7 @@ def main():
                 continue
             jobs.append((old, new))
 
-        def judge(old, new):
-            free = tuple(sorted(cli.constants_read(old, "f") & cli.constants_read(new, "f")))
-            signal.setitimer(signal.ITIMER_REAL, 30)
-            try:
-                return tell_apart(old, new, "f", read(old, "f", free), free)
-            except TimeoutError:
-                return "one that takes forever"
-            finally:
-                signal.setitimer(signal.ITIMER_REAL, 0)
-        judged = [judge(*job) for job in jobs]   # here, as only the main thread gets the signal
+        judged = [judge(*job) for job in jobs]
         with ThreadPoolExecutor(3) as pool:
             for (old, new), got, given in zip(jobs, pool.map(lambda job: checker.check(*job, "f"), jobs), judged):
                 verdicts[got["verdict"], "told apart by Python" if given is not None else "the same to Python"] += 1
