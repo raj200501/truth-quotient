@@ -208,7 +208,7 @@ tried. It is not proof:
 - **Engineering.** 295 Claim Check tests and 22 tests of the GitHub Action pass on Python 3.12 and 3.13. The
   repository's whole suite passed in a fresh clone on 23 Dec 2026 (1,189 passed, 22 skipped). The Action has been
   tested on simulated pull-request events, not yet on GitHub's own runners. Claim Check is meant to be free in CI,
-  but no open-source license is chosen yet, and the repository is still private.
+  but no open-source license is chosen yet.
 
 **Real agent pull requests:**
 - **First pilot (22 Dec 2026).** We drew 60 pull requests, with a fixed seed and at most one per repository, from
@@ -222,10 +222,12 @@ tried. It is not proof:
   - async functions (3);
   - changed signatures (3).
   The checker's own failures cost at most 2 verdicts.
-- **Since then.** Those 60 are now our development set, and we are changing the engine on them: running async
-  functions, letting more packages load in the sandbox, and installing packages a repository uses without declaring
-  them. None of this is merged or re-validated yet. Before the next measurement, the validations run again, the plan
-  is revised and frozen, and a fresh sample is drawn.
+- **Since then.** Those 60 became our development set, and we changed the engine on them: async functions run, more
+  packages load in the sandbox, packages a repository uses without declaring them are installed from wheels, and a
+  load failure that both versions share is no longer a counterexample. Tier A, the grade that fails a check, now also
+  needs an input the old version handled and arguments of kinds the code declares, after a blind dry run on the
+  development set confirmed only 7 of 18 tier-A counterexamples. The validations ran again on the changed engine, and
+  the revised plan (revision 24) and the fresh draw were committed before any of the new sample was fetched.
 - **Second pilot.** On a fresh draw of 60, {PILOT2_VERDICTS} reached a verdict, against a bar of {PILOT2_BAR} set in
   the revised plan before the run. KC1 {PILOT2_KC1}.
   - *If KC1 passed:* the study goes on to its main sample. Every counterexample is adjudicated blind before any rate
