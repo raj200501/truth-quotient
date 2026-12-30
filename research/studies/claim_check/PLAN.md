@@ -547,8 +547,8 @@ for grading changed):*
   KC2's quantity, not as KC2 ([`results/pilot2_adjudication.json`](results/pilot2_adjudication.json), from
   `adjudicate.py tally --counts`, which also counts why the others were not confirmed). The person check of the fixed
   20% subset is not done; no counterexample has been reported to a maintainer.*
-- *The standard-library sample ran again on `b8a6252` after the pilot, as revision 24 said: 242 of 318 planted
-  changes caught (48 at tier A), no counterexample on the 289 controls or the 160 identity probes, and every one of
+- *The standard-library sample ran again after the pilot on `c5782d7`'s engine code, as revision 24 said, at
+  `b8a6252`: 242 of 318 planted changes caught (48 at tier A), no counterexample on the 289 controls or the 160 identity probes, and every one of
   the 925 cases and 160 probes with the same status, tier, caveats and reason as in the run at `2f5df1a`
   ([`results/stdlib_validation.json`](results/stdlib_validation.json)).*
 - *Both pilots' 120 pull requests have now been seen. Measuring again would need a revised plan, the validations run
