@@ -1631,3 +1631,20 @@ def test_files_done_in_several_processes_are_the_same_as_one_after_the_other(tmp
         out = capsys.readouterr()
         seen.append((code, out.out, out.err, (tmp_path / "out.json").read_text(), [p.read_text() for p in sorted(top.rglob("*.py"))]))
     assert seen[0] == seen[1] and "else:" not in "".join(seen[0][4])
+
+
+def test_two_folders_are_judged_alike_in_several_processes_and_in_one(tmp_path, monkeypatch, capsys):
+    for n in range(14):
+        for side, end in (("old", "    else:\n        return None\n"), ("new", "    return None\n")):
+            (tmp_path / side).mkdir(exist_ok=True)
+            (tmp_path / side / f"m{n:02}.py").write_text(f"def f{n}(a):\n    x(a)\n    if a:\n        return {n}\n{end}" if n != 5 or side == "old" else "def f(:")
+    (tmp_path / "new" / "more.py").write_text("")
+    monkeypatch.setattr(Trusting, "prepare", lambda self, pieces: None, raising=False)
+    monkeypatch.setattr(Trusting, "check_flow", lambda self, *a: {"function": a[2], "verdict": "proved", "why": "", "assumes": []})
+    seen = []
+    for one in ("", "1"):
+        monkeypatch.setenv("TQ_ONE_PROCESS", one)
+        said = []
+        seen.append((cli.folders_against(str(tmp_path / "old"), str(tmp_path / "new"), None, Trusting("not covered"), said.append), said, capsys.readouterr()))
+    assert seen[0] == seen[1] and seen[0][0][1] == 1
+    assert [r["function"] for r in seen[0][0][0]] == ["(the file)", *(f"f{n}" for n in range(14) if n != 5)]

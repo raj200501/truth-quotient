@@ -395,6 +395,7 @@ In all changed files there are 4,472 comments such as `# type: ignore`, `# noqa`
 ## Half the time
 
 *30 Dec 2026.* For SQLAlchemy (258 files) the tool needed 100 seconds and for the core of pandas (175) 137, on 4 processors. TLC and Rattle took a small part of it, as they judge many functions at once; the rest was reading and editing Python, on one processor. Files are now done in several processes, and it takes 52 and 61. What it prints, its JSON and every file it writes are the same to the byte. Files with a flag or a copy of a function, where the result depends on other files, are still done one after the other.
+`--against` for two folders does the same: SQLAlchemy and what Ruff makes of it (4,542 functions that differ) take 63 seconds and not 159, the core of pandas 56 and not 102.
 We killed the run, stopped it with Ctrl-C and killed single workers: nothing goes on running, and no file is missing from the result.
 
 ## This repository

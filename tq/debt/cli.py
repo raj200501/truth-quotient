@@ -755,30 +755,47 @@ def folders_against(old, new, only, checker, say):
         found = lined_up(a, b)
         raise RuntimeError(f"no Python file has the same path in {old} and in {new}" + (
             f". Did you mean {os.path.join(old, found[0])} and {os.path.join(new, found[1])}?" if found else ""))
-    records, ahead, ready, failed = [], [], [], 0
-    for path in sorted(set(a) | set(b)):
-        if path not in a or path not in b:
-            if not only:
-                records.append({"file": path, "function": "(the file)", "verdict": "not covered", "why": f"only in the {'old' if path in a else 'new'} folder"})
-            continue
+    records = [{"file": path, "function": "(the file)", "verdict": "not covered", "why": f"only in the {'old' if path in a else 'new'} folder"}
+               for path in sorted(set(a) ^ set(b)) if not only]
+    ahead, ready, failed, both = [], [], 0, sorted(set(a) & set(b))
+
+    def look(path):
+        """(the functions to look at, what against() will ask about), None if there are none, or why the file can't be read"""
         try:
             with open(a[path], "rb") as one, open(b[path], "rb") as two:
                 if one.read() == two.read():
-                    continue
+                    return None
             names = [n for n in only or () if all(n in tidy.functions(m.tree) for m in both_read(a[path], b[path])[1])]
-            if names or not only:
-                ahead += foreseen_against(a[path], b[path], names)
-                ready.append((path, names))
+            return (names, foreseen_against(a[path], b[path], names)) if names or not only else None
         except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError, OSError) as error:
-            print(f"{path}: not read: {error}", file=sys.stderr)
+            return str(error)
+    for path, found in zip(both, together.each(look, both)):
+        if isinstance(found, str):
+            print(f"{path}: not read: {found}", file=sys.stderr)
             failed += 1
+        elif found:
+            ready.append((path, found[0]))
+            ahead += found[1]
     if only and not ready:
         raise RuntimeError(f"no function {' or '.join(only)} in two files that differ")
     checker.prepare(ahead)
     for r in records:
         print(f"-- {r['file']}: {r['why']}")
-    for path, names in ready:
+
+    def judge(item):
+        """(the records, what is said), or None for an error, which comes again below"""
+        said = []
+        try:
+            return against(a[item[0]], b[item[0]], item[1], checker, said.append), said
+        except Exception:
+            return None
+    for (path, names), done in zip(ready, together.each(judge, ready)) if not getattr(checker, "evidence", None) else ((x, None) for x in ready):
         print(f"-- {path}", flush=True)
+        if done:
+            records += [{"file": path, **r} for r in done[0]]
+            for record in done[1]:
+                say(record)
+            continue
         try:
             records += [{"file": path, **r} for r in against(a[path], b[path], names, checker, say)]
         except RecursionError:
