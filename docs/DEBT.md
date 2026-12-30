@@ -144,6 +144,7 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
 - A link to a file, found in a folder, is left alone and said so, as it may lead out of the folder. Name it to have it done.
 - A file is read in the encoding that it declares, and written back in it. One that Python can't read, or with code that is nested too deeply, is left alone and said so.
 - Python files that are data, such as the samples that a linter's tests read, have other line numbers and other findings after `--write`. Leave such folders out: the tool can't tell them from code.
+- With 8 files or more it works in several processes, one for each processor. If one is killed, as when memory runs out, the rest is done one by one. `TQ_ONE_PROCESS=1` turns this off.
 - It doesn't format code. Run your formatter after `--write`: what has moved to the left may now fit on one line.
 - An `else` stays after `if sys.version_info ..`, `if sys.platform ..` and `if TYPE_CHECKING`, and if both branches define the same function: type checkers go by it.
 - It is about results. Speed, tracebacks, and what a debugger or a monkeypatch sees may change. A deduplicated function now

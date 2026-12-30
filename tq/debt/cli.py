@@ -30,7 +30,7 @@ import tempfile
 import tokenize
 import tomllib
 
-from . import flow, modern, rattle, rules, tidy, tla
+from . import flow, modern, rattle, rules, tidy, tla, together
 from .model import Module, Mistranslated, Unsupported, constants_read, contradicted, read, signature, source_lines, without_docstring
 
 RUNNER = """
@@ -294,8 +294,12 @@ def called(module, name):
 PATCHED = rb"""['"](?:[\w.]+\.)?%s['"]|\bmultiple\([^)]*\b%s\s*=|\.%s\b(?!\s*\()"""
 
 
+ELSEWHERE = [0]     # how often it was asked what is in other files
+
+
 def mentioned_elsewhere(path, names, form=rb"\b%s\b"):
     """The names that another file of the project has in it, in this form."""
+    ELSEWHERE[0] += 1
     start = os.path.dirname(os.path.abspath(path))
     top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start, capture_output=True, text=True)
     root, found = top.stdout.strip() if top.returncode == 0 else start, set()
@@ -844,14 +848,27 @@ def main(argv=None):
         elif args.against:
             records = against(args.file[0], args.against, args.function, checker, say)
         else:   # the proofs that are needed, together
-            ahead = []
-            for path in python_files(args.file):
+            paths = list(python_files(args.file))
+
+            def look(path):
                 try:
-                    ahead += foreseen(unix(source(path)[0])[0], args.function, args.width or line_length(path), args.skip or ())
+                    return foreseen(unix(source(path)[0])[0], args.function, args.width or line_length(path), args.skip or ())
                 except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError, OSError):
-                    pass   # said below
-            checker.prepare(ahead)
-        for path in () if args.against else python_files(args.file):
+                    return []   # said below
+            checker.prepare([piece for found in together.each(look, paths) for piece in found])
+
+            def tidy_up(path):
+                """What the loop below needs for a file: (its text, what clean() gives and says, too_long()), or None to have it done there.
+                That is for errors, and for files where the result depends on what is in others, which may change on the way."""
+                asked, said = ELSEWHERE[0], []
+                try:
+                    raw, encoding = source(path)
+                    text, width = unix(raw)[0], args.width or line_length(path)
+                    now, found = clean(path, text, args.function, checker, said.append, width, args.skip or ())
+                    return None if ELSEWHERE[0] > asked else ((raw, encoding), now, found, said, too_long(now, args.function, width, args.skip or ()))
+                except Exception:
+                    return None
+        for path, done in () if args.against else zip(paths, together.each(tidy_up, paths)) if many and not args.evidence else ((p, None) for p in paths):
             try:
                 raw, encoding = source(path)
                 text, end = unix(raw)
@@ -863,14 +880,21 @@ def main(argv=None):
             if many:
                 print(f"-- {path}", flush=True)
             try:
-                now, found = clean(path, text, args.function, checker, quiet, args.width or line_length(path), args.skip or ())
+                if done and done[0] == (raw, encoding):
+                    _, now, found, said, left = done
+                    for record in said:
+                        quiet(record)
+                else:
+                    width = args.width or line_length(path)
+                    now, found = clean(path, text, args.function, checker, quiet, width, args.skip or ())
+                    left = too_long(now, args.function, width, args.skip or ())
             except RecursionError:
                 print(f"{path}: left alone: something in it is nested too deeply", file=sys.stderr)
                 failed += 1
                 continue
             records += [{"file": path, **r} for r in found]
             odd += [path] if tidy.odd_layout(text) else []
-            long += [f"{path}: {name}" if many else name for name in too_long(now, args.function, args.width or line_length(path), args.skip or ())]
+            long += [f"{path}: {name}" if many else name for name in left]
             if now != text:
                 if not (many and args.write):
                     print("\n" + "".join(difflib.unified_diff(text.splitlines(True), now.splitlines(True), path, path)), end="")

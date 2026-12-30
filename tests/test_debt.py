@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from tq.debt import model, cli, flow, modern, rattle, rules, tidy, tla
+from tq.debt import together, model, cli, flow, modern, rattle, rules, tidy, tla
 from tq.debt.model import Module, Unsupported, read
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -1596,3 +1596,38 @@ def test_the_longest_line_is_that_of_the_project(tmp_path, files, length):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(text)
     assert cli.line_length(tmp_path / "src" / "a" / "b.py") == length
+
+
+def test_work_in_several_processes_comes_back_in_order_and_survives_a_killed_worker(monkeypatch):
+    mine = os.getpid()
+
+    def task(n):
+        if n == 13 and os.getpid() != mine:
+            os.kill(os.getpid(), 9)
+        time.sleep(.01 * (n % 3))
+        return n, os.getpid()
+    found = list(together.each(task, range(30)))
+    assert [n for n, _ in found] == list(range(30)) and mine in {p for _, p in found}
+    fine = list(together.each(lambda n: (n, os.getpid()), range(30)))
+    assert [n for n, _ in fine] == list(range(30))
+    monkeypatch.setenv("TQ_ONE_PROCESS", "1")
+    assert {p for _, p in together.each(task, range(30))} == {mine} and not together.TASK
+
+
+def test_files_done_in_several_processes_are_the_same_as_one_after_the_other(tmp_path, monkeypatch, capsys):
+    text = "NEW = False\n\n\ndef f{0}(a):\n    x(a)\n    if a:\n        return {0}\n    else:\n        return None\n"
+    monkeypatch.setattr(cli, "Checker", lambda *a: Trusting())
+    monkeypatch.setattr(Trusting, "prepare", lambda self, pieces: None, raising=False)
+    monkeypatch.setattr(Trusting, "check_flow", lambda self, *a: {"function": a[2], "verdict": "proved", "why": ""})
+    (tmp_path / "tla2tools.jar").write_text("")
+    seen = []
+    for one in ("", "1"):
+        monkeypatch.setenv("TQ_ONE_PROCESS", one)
+        top = tmp_path / "w"
+        for n in range(12):
+            (top / f"d{n % 3}").mkdir(parents=True, exist_ok=True)
+            (top / f"d{n % 3}" / f"m{n}.py").write_text(text.format(n) if n != 7 else "def f(:")
+        code = cli.main([str(top), "--write", "--tla", str(tmp_path / "tla2tools.jar"), "--json", str(tmp_path / "out.json")])
+        out = capsys.readouterr()
+        seen.append((code, out.out, out.err, (tmp_path / "out.json").read_text(), [p.read_text() for p in sorted(top.rglob("*.py"))]))
+    assert seen[0] == seen[1] and "else:" not in "".join(seen[0][4])

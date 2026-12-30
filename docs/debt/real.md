@@ -392,6 +392,11 @@ These now stay, and so does a `return` with only a docstring above it, which say
 *30 Dec 2026.* Of 27 current packages, 589 of the files that the tool changes are as black wants them at 88 columns. After the clean-up 50 were not. In about half of the places it had joined two tests in a line of up to 100, its own limit. It now takes the line length of the project's black, ruff or flake8, which leaves 27 files: there a line that has moved to the left fits on one line now, and once black wants an empty line. That is for the formatter to do, after `--write`.
 In all changed files there are 4,472 comments such as `# type: ignore`, `# noqa` and `# pragma: no cover`. Each is still at its own line of code; in 15 of these an `elif` is now an `if`.
 
+## Half the time
+
+*30 Dec 2026.* For SQLAlchemy (258 files) the tool needed 100 seconds and for the core of pandas (175) 137, on 4 processors. TLC and Rattle took a small part of it, as they judge many functions at once; the rest was reading and editing Python, on one processor. Files are now done in several processes, and it takes 52 and 61. What it prints, its JSON and every file it writes are the same to the byte. Files with a flag or a copy of a function, where the result depends on other files, are still done one after the other.
+We killed the run, stopped it with Ctrl-C and killed single workers: nothing goes on running, and no file is missing from the result.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
