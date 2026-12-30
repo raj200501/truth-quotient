@@ -1479,3 +1479,25 @@ def test_a_condition_that_the_file_itself_breaks(tmp_path, before, after, more, 
 def test_what_is_surely_a_text_needs_no_condition(old, new, assumed):
     [(_, got, (a, b))] = cli.changed(*(Module(f"def f(a, b):\n    return g({x})\n") for x in (old, new)))
     assert got == assumed and ast.dump(a) == ast.dump(b)
+
+
+@pytest.mark.parametrize("text, condition, broken", [
+    ("def f(a=2.5): pass", "a is an int (it has no annotation)", "2.5"), ("def f(a=None): pass", "a is an int (it has no annotation)", "None"),
+    ("def f(a): pass\nf(-1.5)", "a is an int (it has no annotation)", "-1.5"), ("def f(b, a): pass\nf(1, a='x')", "a is a bool (it has no annotation)", "'x'"),
+    ("def f(a): pass\nf(3)", "a is a bool (it has no annotation)", "3"), ("def f(a): pass\nf(['x'])", "a is a list of ints (it has no annotation)", "['x']"),
+    ("def f(*, a=()): pass", "a is a list of ints (it has no annotation)", "()"), ("def f(a): pass\nf(float(x))", "a is an int (it has no annotation)", "float(x)"),
+    ("def f(a): pass\nf((1, 2))", "a is no tuple", "(1, 2)"), ("def f(a): pass\nf(True)", "a is a plain int", "True"), ("def f(a): pass\nf((1,))", "a is a plain list", "(1,)"),
+    ("def f(a=1): pass\nf(True)\nf(x)\nf(*y, 'x')\nf(**z)", "a is an int (it has no annotation)", None), ("def f(a): pass\nf([1, 'x'])", "a is a plain list", None),
+    ("def f(a): pass\nf([])\nf([1])", "a is a list of ints (it has no annotation)", None), ("def f(a): a = str(a)\nf((1,))", "a is no tuple", None),
+    ("def f(a): pass\ng(2.5)\nx.f(2.5)", "a is an int (it has no annotation)", None), ("def f(a): pass\nf(2.5)", "a.b is a plain int", None),
+])
+def test_a_guess_that_the_file_itself_contradicts(text, condition, broken):
+    said = model.contradicted(Module(text), "f", ["ints fit in 64 bits", condition])
+    assert said is None if broken is None else said.endswith(f"in the file it is also {broken}")
+
+
+def test_super_is_left_alone_if_the_name_of_the_class_stands_for_something_else_too():
+    text = "class C(B):\n    def m(self):\n        return {}.m()\n"
+    for more, same in (("", True), ("C = G\n", False), ("def h():\n    global C\n    C = G\n", False)):
+        [(_, _, (a, b))] = cli.changed(Module(text.format("super(C, self)") + more), Module(text.format("super()") + more))
+        assert (ast.dump(a) == ast.dump(b)) is same

@@ -28,7 +28,7 @@ import tempfile
 import tokenize
 
 from . import flow, modern, rattle, rules, tidy, tla
-from .model import Module, Mistranslated, Unsupported, constants_read, read, signature, source_lines, without_docstring
+from .model import Module, Mistranslated, Unsupported, constants_read, contradicted, read, signature, source_lines, without_docstring
 
 RUNNER = """
 import json, sys
@@ -129,6 +129,9 @@ class Checker:
                                                for m, used in ((old, mine), (new, theirs)) for c in sorted(used - set(free))]
             if called(old, name) != called(new, name):
                 out["assumes"] += [f"nothing replaces {n} while the program runs" for n in (called(old, name), called(new, name)) if n]
+            broken = contradicted(old, name, out["assumes"]) or contradicted(new, name, out["assumes"])
+            if broken:
+                raise Unsupported(f"{broken}; annotate the parameters")
             found = tla.check(self.jar, before, after, [old.constants[c] for c in free])
         except Unsupported as error:
             return {**out, "verdict": "not covered", "why": str(error)}
@@ -513,10 +516,16 @@ def changed(old, new, only=()):
                 yield name, [f"nothing reads its {' or '.join(aside)}, which changed"], versions
                 continue
             written = versions
-            versions, assumed = modern.alike(*versions, taken, [modern.method_of(m.tree, f) for m, f in ((old, a[name]), (new, b[name]))])
+            versions, assumed = modern.alike(*versions, taken, [own_method(m, f) for m, f in ((old, a[name]), (new, b[name]))])
             if assumed and same_ways(*written, rebound_in(old, new)):
                 versions, assumed = written, []   # as when only a line that never runs is spelled differently
             yield name, [f"nothing reads its {' or '.join(aside)}, which changed"] * bool(aside) + assumed, versions
+
+
+def own_method(module, function):
+    """(class, first parameter) for a method, unless the class's name stands for something else too: super() goes by the class."""
+    found = modern.method_of(module.tree, function)
+    return found if found and module.bound.count(found[0]) == 1 else None
 
 
 def same_ways(old, new, rebound):
@@ -657,6 +666,8 @@ def against(old_path, new_path, only, checker, say):
                     second.update(verdict="not proved", why=f"the same if these are plain texts: {', '.join(doubted)}.  With others, such as Markup, + does something of its own")
             if second["verdict"] == "not covered":
                 second["why"] += changes(*versions)
+            if second["verdict"] != "proved" and "in the file it is also" in record["why"]:
+                second["why"] += f". By its values: {record['why']}"
             if second["verdict"] == "proved" or record["verdict"] == "not covered":
                 record = second
         elif record["verdict"] == "proved":   # by its values, which say nothing of a docstring or hint that changed
@@ -665,6 +676,9 @@ def against(old_path, new_path, only, checker, say):
         read = [what for what, form in READERS.items() if any(what in x for x in aside) and any(re.search(form, t) for t in texts)]
         if record["verdict"] == "proved" and read:
             record.update(verdict="not proved", why=f"its {' and its '.join(read)} changed, and something in the file reads such")
+        broken = record["verdict"] == "proved" and (contradicted(old, name, record.get("assumes", ())) or contradicted(new, name, record.get("assumes", ())))
+        if broken:
+            record.update(verdict="not proved", why=broken)
         records.append(record)
         say(record)
     if not only:

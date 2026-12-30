@@ -337,6 +337,12 @@ We planted 484 changes in 218 of the 281, one at a time, and ran both versions i
 Where Ruff turns `"%s" % x` into another form, x must be no tuple. Of 1,745 such places in proved functions 1,672 have a condition for x, and in the other 73 x can't be a tuple, as in `"%s" % ", ".join(a)`.
 For such an x the tool still asked that `format()` and `str()` give the same. They do for every text, so that condition is gone: 41 of 2,027 on five packages, with the same verdicts.
 
+## Guesses that the file itself contradicts
+
+*30 Dec 2026.* `def f(a=2.5)` with `not (a < 1)` for `a >= 1` was proved, "a is an int", though its own default is none. So was `f"{a}"` for `"%s" % a`, "a is no tuple", with `f((1, 2))` in the same file. Now the tool compares such conditions with the defaults of a function at the top of a file and with the values written out in calls of it there. Of the 281 real functions that it reads by their values, 12 had a guess that is wrong by this: `ports` in a test of Twisted was taken for an int, and is bytes.
+It also leaves `super(C, self)` alone if `C` stands for something else in the file too.
+On 936 changed functions of Twisted, pylint, SCons and Babel all records are as before. Of the look-alike pairs 56 are still proved on a condition that is broken, 6 fewer than before: there the value that breaks it comes from elsewhere, so read the `assumes` lines.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

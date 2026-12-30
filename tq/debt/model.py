@@ -184,6 +184,57 @@ class Module:
         return node
 
 
+def kinds(e):
+    """The type of a value as it is seen in the code, and of what is in it, as {"list", "list of int"}; empty if it isn't seen."""
+    if isinstance(e, ast.UnaryOp) and isinstance(e.op, (ast.USub, ast.UAdd)):
+        return kinds(e.operand)
+    if isinstance(e, ast.Constant):
+        return {type(e.value).__name__}
+    if isinstance(e, (ast.List, ast.ListComp)):
+        inside = [k for x in getattr(e, "elts", ()) for k in kinds(x)]
+        return {"list"} | {f"list of {k}" for k in inside}
+    if isinstance(e, ast.Call) and isinstance(e.func, ast.Name) and e.func.id == "float":
+        return {"float"}
+    return {k for t, k in ((ast.JoinedStr, "str"), (ast.Tuple, "tuple"), (ast.Dict, "dict"), (ast.DictComp, "dict"), (ast.Set, "set"), (ast.SetComp, "set")) if isinstance(e, t)}
+
+
+FITS = {   # a condition on a parameter, and the types that keep it
+    "an int": {"int", "bool"}, "a bool": {"bool"}, "a string": {"str"}, "an int or a string": {"int", "bool", "str"},
+    "a list of ints": {"list", "list of int", "list of bool"}, "a list of strings": {"list", "list of str"},
+    "a list of ints and strings": {"list", "list of int", "list of bool", "list of str"},
+    "a plain int": {"int"}, "a plain int or float": {"int", "float"}, "a plain list": {"list"}, "a plain tuple": {"tuple"}, "a plain str": {"str"},
+}
+
+
+def contradicted(module, name, conditions):
+    """Where the file itself breaks one of the conditions on the parameters of a function at its top: in a default, or in a call."""
+    node = module.functions.get(name)
+    if node is None or module.bound.count(name) != 1:
+        return None
+    a = node.args
+    stored = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)}
+    asked = {}
+    for condition in conditions:
+        found = re.match(r"(\w+) is (.*?)(?: \(it has no annotation\))?$", condition)
+        if found and (found[2] in FITS or found[2] == "no tuple") and ("no annotation" in condition or found[1] not in stored):
+            asked[found[1]] = found[2]
+    if not asked:
+        return None
+    order = [p.arg for p in [*a.posonlyargs, *a.args]]
+    given = [*zip(reversed(order), reversed(a.defaults)), *((p.arg, d) for p, d in zip(a.kwonlyargs, a.kw_defaults) if d)]
+    for n in ast.walk(module.tree):
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == name:
+            plain = next((i for i, x in enumerate(n.args) if isinstance(x, ast.Starred)), len(n.args))
+            given += [*zip(order, n.args[:plain]), *((k.arg, k.value) for k in n.keywords)]
+    for p, value in given:
+        if p in asked:
+            seen = kinds(value)
+            if "tuple" in seen if asked[p] == "no tuple" else seen - FITS[asked[p]] - ({k for k in seen if " of " in k} if "plain" in asked[p] else set()):
+                return f"{p} is taken for {asked[p]}, but in the file it is also {ast.unparse(value)[:60]}" if asked[p] != "no tuple" else \
+                    f"{p} must be no tuple, but in the file it is also {ast.unparse(value)[:60]}"
+    return None
+
+
 def names_in(node):
     return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
 
