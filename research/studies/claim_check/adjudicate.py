@@ -41,8 +41,10 @@ stated yes|no, fits_reason, stated_reason).  A reviewer confirms a packet when f
 confirmations differ, a third reviewer's answer (--third) decides.  Packets without that are not decided and count as
 not confirmed.  It prints the confirmed share per evidence tier (KC2 compares the tier-A share with 70%), the same by
 claim type and by merged, the packets still needing a third answer, the agreement of the first two answers (raw and
-Cohen's kappa, for fits and for stated), and the person-check subset: the ceil(20%) packets whose sha256(seed + id)
-sorts first, with a fixed seed, written to person_check.txt next to the answers.  With --counts it prints instead what
+Cohen's kappa, for fits and for stated), why the packets decided as not confirmed are not (by the answers that decided
+each: the change is stated or plainly required, the input does not fit, both, or mixed), and the person-check subset:
+the ceil(20%) packets whose sha256(seed + id) sorts first, with a fixed seed, written to person_check.txt next to the
+answers.  With --counts it prints instead what
 can be committed: the same counts as JSON with a 95% Clopper-Pearson interval for each share, and no packet ids (with
 the public draw and the fixed seed, an id could be traced to its pull request and function); --about TEXT records how
 the answers were made.
@@ -944,7 +946,7 @@ def tally(key, first, third=()):
         if any(a["reviewer"] == answer["reviewer"] for a in answers[pid]):
             raise InputError(f"the third answer to packet {pid} comes from reviewer {answer['reviewer']!r}, one of the first two")
         thirds[pid] = answer
-    decided, waiting, short = {}, [], {}
+    decided, deciding, waiting, short = {}, {}, [], {}
     for pid in packets:
         two = answers[pid]
         if len(two) < 2:
@@ -952,13 +954,27 @@ def tally(key, first, third=()):
             if pid in thirds:
                 ignored.append(pid)
         elif confirms(two[0]) == confirms(two[1]):
-            decided[pid] = confirms(two[0])
+            decided[pid], deciding[pid] = confirms(two[0]), two
             if pid in thirds:
                 ignored.append(pid)
         elif pid in thirds:
-            decided[pid] = confirms(thirds[pid])
+            decided[pid], deciding[pid] = confirms(thirds[pid]), [thirds[pid]]
         else:
             waiting.append(pid)
+
+    def why_not(pid):
+        """Why a packet decided as not confirmed is not: by the answers that decided it (the first two when they agree,
+        else the third)."""
+        given = deciding[pid]
+        unfit = [a["fits"] != "yes" for a in given]
+        stated = [a["stated"] == "yes" for a in given]
+        if all(stated) and not any(unfit):
+            return "stated"
+        if all(unfit) and not any(stated):
+            return "input does not fit"
+        if all(unfit) and all(stated):
+            return "both"
+        return "mixed"
 
     def confirmed(group):
         by_tier = {}
@@ -985,9 +1001,14 @@ def tally(key, first, third=()):
     raw, value = kappa([(confirms(a), confirms(b)) for a, b in pairs], (True, False))
     agreement["confirmed"] = {"agree": sum(confirms(a) == confirms(b) for a, b in pairs), "raw": raw, "kappa": value}
     reviewers = sorted({a["reviewer"] for a in first} | {a["reviewer"] for a in third})
+    reasons = ("stated", "input does not fit", "both", "mixed")
+    not_confirmed = {}
+    for tier in ("A", "B"):
+        ids = [pid for pid in every if packets[pid].get("tier") == tier and decided.get(pid) is False]
+        not_confirmed[tier] = {reason: sum(why_not(pid) == reason for pid in ids) for reason in reasons}
     return {
         "packets": len(every), "answers": len(first), "third_answers": len(third), "reviewers": reviewers,
-        "confirmed": totals, "kc2": kc2,
+        "confirmed": totals, "kc2": kc2, "not_confirmed_why": not_confirmed,
         "by_claim_type": {claim: confirmed([pid for pid in every if str(packets[pid].get("claim")) == claim]) for claim in claims},
         "by_merged": {label: confirmed([pid for pid in every if bool(packets[pid].get("merged")) == flag])
                       for label, flag in (("merged", True), ("not merged", False))},
@@ -1021,6 +1042,11 @@ def tally_text(result, person_file):
         final = ("final: every tier-A packet is decided" if kc2["final"] else
                  f"not final: {kc2['tier_A_not_decided']} tier-A packets are not decided yet and count as not confirmed")
         out.append(f"KC2 compares the tier-A share with 70%: {percent(kc2['tier_A_share'])}, {kc2['result']} ({final}).")
+    out += ["", "Decided as not confirmed, by why (the answers that decided it: the change is stated or plainly required, the "
+            "input does not fit, both, or the answers differ in why):"]
+    for tier in ("A", "B"):
+        item = result["not_confirmed_why"][tier]
+        out.append(f"  tier {tier}  " + "   ".join(f"{reason} {count}" for reason, count in item.items()))
     for title, groups in (("By claim type:", result["by_claim_type"]), ("By merged:", result["by_merged"])):
         out += ["", title]
         for label, item in groups.items():
@@ -1055,6 +1081,7 @@ def counts(result, about=None):
         "about": about, "packets": result["packets"], "answers": result["answers"],
         "third_answers": result["third_answers"], "reviewers": result["reviewers"],
         "confirmed": with_interval(result["confirmed"]), "kc2": result["kc2"],
+        "not_confirmed_why": result["not_confirmed_why"],
         "by_claim_type": {claim: with_interval(group) for claim, group in result["by_claim_type"].items()},
         "by_merged": {label: with_interval(group) for label, group in result["by_merged"].items()},
         "not_decided": {"count": waiting["count"], "needs_third": len(waiting["needs_third"]),

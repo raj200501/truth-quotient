@@ -594,6 +594,27 @@ def test_tally_json_and_the_line(tmp_path, capsys):
     assert result["agreement"]["fits"]["kappa"] == pytest.approx(1.0)
 
 
+def test_why_packets_are_not_confirmed():
+    key = {"seed": 1, "packets": {pid: {"tier": "A", "claim": "refactor", "merged": True} for pid in
+                                  ("p1", "p2", "p3", "p4", "p5", "p6")}}
+    first = [answer("p1", "r1", "yes", "yes"), answer("p1", "r2", "yes", "yes"),               # stated
+             answer("p2", "r1", "no", "no"), answer("p2", "r2", "borderline", "no"),           # input does not fit
+             answer("p3", "r1", "borderline", "yes"), answer("p3", "r2", "no", "yes"),         # both
+             answer("p4", "r1", "yes", "yes"), answer("p4", "r2", "no", "no"),                 # mixed
+             answer("p5", "r1", "yes", "no"), answer("p5", "r2", "yes", "yes"),                # the third decides: stated
+             answer("p6", "r1", "yes", "no"), answer("p6", "r2", "yes", "no")]                 # confirmed: not counted
+    result = adj.tally(key, first, [answer("p5", "r3", "yes", "yes")])
+    assert result["not_confirmed_why"]["A"] == {"stated": 2, "input does not fit": 1, "both": 1, "mixed": 1}
+    assert result["not_confirmed_why"]["B"] == {"stated": 0, "input does not fit": 0, "both": 0, "mixed": 0}
+    assert result["confirmed"]["A"]["count"] == 1
+    assert adj.counts(result)["not_confirmed_why"] == result["not_confirmed_why"]
+    # packets not decided are not counted: KEY's a4 waits for a third, b1 and b2 lack answers
+    assert adj.tally(KEY, FIRST, THIRD)["not_confirmed_why"]["A"] == {"stated": 0, "input does not fit": 1, "both": 0,
+                                                                      "mixed": 0}
+    text = adj.tally_text(result, "person_check.txt")
+    assert "tier A  stated 2   input does not fit 1   both 1   mixed 1" in text
+
+
 @pytest.mark.parametrize("count,total,expected", [
     (7, 18, [0.173, 0.6425]), (0, 10, [0.0, 0.3085]), (10, 10, [0.6915, 1.0]), (1, 1, [0.025, 1.0]),
     (3, 50, [0.0125, 0.1655]), (25, 60, [0.2907, 0.5512]), (119, 200, [0.5235, 0.6637]), (0, 0, None),
