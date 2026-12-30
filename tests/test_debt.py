@@ -1501,3 +1501,15 @@ def test_super_is_left_alone_if_the_name_of_the_class_stands_for_something_else_
     for more, same in (("", True), ("C = G\n", False), ("def h():\n    global C\n    C = G\n", False)):
         [(_, _, (a, b))] = cli.changed(Module(text.format("super(C, self)") + more), Module(text.format("super()") + more))
         assert (ast.dump(a) == ast.dump(b)) is same
+
+
+@pytest.mark.parametrize("arguments, assumed, broken", [
+    ("a: bool = 5", "a is a bool (as its annotation says)", "a is taken for a bool, but in the file it is also 5"),
+    ("a: bool = None", "a is a bool (as its annotation says)", "a is taken for a bool, but in the file it is also None"),
+    ("a: bool = True", "a is a bool (as its annotation says)", None), ("a: bool", "a is a bool (as its annotation says)", None),
+    ("a=True", "a is a bool (it has no annotation)", None),
+])
+def test_an_annotation_is_a_condition_too(arguments, assumed, broken):
+    module = Module(f"def f({arguments}):\n    if a == True:\n        return 1\n    return 2\n")
+    function = model.read(module, "f")
+    assert function.assumed == [assumed] and model.contradicted(module, "f", function.assumed) == broken

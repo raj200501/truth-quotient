@@ -133,7 +133,7 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
 
 ## What a proof does not say
 
-- It holds for the types in the `assumes` lines. Without annotations those are guessed from the code, so read them (a guess that a default or a call with a value written out in the same file contradicts is dropped): add `list[str]` and
+- It holds for the types in the `assumes` lines. Annotations are among them, as Python holds nobody to them. Without annotations those are guessed from the code, so read them (a guess that a default or a call with a value written out in the same file contradicts is dropped): add `list[str]` and
   so on where a guess is wrong. Another type, such as a NumPy array, may behave differently.
 - It takes builtins such as `list` for what they are, unless the file itself gives them another meaning. Another file that does so is not seen.
 - It holds for ints that fit in 64 bits and lists that fit in memory.

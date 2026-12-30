@@ -131,7 +131,7 @@ class Checker:
                 out["assumes"] += [f"nothing replaces {n} while the program runs" for n in (called(old, name), called(new, name)) if n]
             broken = contradicted(old, name, out["assumes"]) or contradicted(new, name, out["assumes"])
             if broken:
-                raise Unsupported(f"{broken}; annotate the parameters")
+                raise Unsupported(broken)
             found = tla.check(self.jar, before, after, [old.constants[c] for c in free])
         except Unsupported as error:
             return {**out, "verdict": "not covered", "why": str(error)}

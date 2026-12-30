@@ -215,8 +215,8 @@ def contradicted(module, name, conditions):
     stored = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)}
     asked = {}
     for condition in conditions:
-        found = re.match(r"(\w+) is (.*?)(?: \(it has no annotation\))?$", condition)
-        if found and (found[2] in FITS or found[2] == "no tuple") and ("no annotation" in condition or found[1] not in stored):
+        found = re.match(r"(\w+) is (.*?)(?: \((it has no annotation|as its annotation says)\))?$", condition)
+        if found and (found[2] in FITS or found[2] == "no tuple") and (found[3] or found[1] not in stored):
             asked[found[1]] = found[2]
     if not asked:
         return None
@@ -538,7 +538,9 @@ class Types:
         words = {"list": "a list of ints", "bool": "a bool", "int": "an int", "str": "a string", "strs": "a list of strings"}
         if self.only_equal:
             words.update(list="a list of ints and strings", int="an int or a string")
-        self.assumed = [f"{p} is {words[self.types[p]]} (it has no annotation)" for p in self.guessed]
+        # Python doesn't hold anyone to an annotation: def f(a: bool = 5) runs
+        self.assumed = [f"{p} is {words[self.types[p]]} ({'it has no annotation' if p in self.guessed else 'as its annotation says'})"
+                        for p in [*self.guessed, *(p for p in reader.annotations if p in self.types and p not in self.guessed)]]
 
     def text(self, e):
         """The value of `e` is a string, so what it comes from holds strings."""

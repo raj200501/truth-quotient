@@ -349,6 +349,11 @@ Would it help to look at calls of methods, and at calls from other files? We tri
 *30 Dec 2026.* The tool has changed much since we recorded the attacks on it, so we ran all of them again: `check.py`, `check_flow.py`, `check_values.py` and `check_wild.py` (both with a new seed), `check_modern.py`, and `check_write.py` on three packages. No wrong change is proved, and no file is written wrongly.
 Two of the scripts stopped with an error of their own, and are fixed: `check_modern.py` at a link to nowhere, and `check_wild.py` at a function with nothing in it to change.
 
+## Annotations that are not true
+
+*30 Dec 2026.* `def f(a: bool = 5)` with `if a:` for `if a == True:` was proved, and no condition said that `a` must be a bool: the tool believed the annotation. Python doesn't, and `f()` gives another result. An annotation is now a condition like any other, "a is a bool (as its annotation says)", and it is compared with the defaults and the calls in the file.
+This is rare. Of 37,842 functions in 14 newer packages the tool reads 41 by their values, 14 of them with such an annotation, and none of those is contradicted in its file.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
