@@ -371,7 +371,7 @@ no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERI
 ```sh
 python -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[mainprise,claimcheck,test]"
-python -m pytest -q                          # 1,903 passed, none skipped, in a fresh clone of 0403757 on 30 Dec 2026
+python -m pytest -q                          # 1,911 passed, none skipped, in a fresh clone of 5ea70eb on 30 Dec 2026
                                              # (Python 3.13, as root, with TQ_LEAN and TQ_TLA_JAR set); without Lean, TLC or
                                              # root, the tests that need them are skipped, and the root tests need a checkout
                                              # the unprivileged sandbox user can read

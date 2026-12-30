@@ -202,7 +202,7 @@ tried. It is not proof:
   exposed). Three reading-only AI reviewers of the same model approved all 108, the contradicted one included. Their
   one request for changes found a difference Claim Check missed. On careful refactors of small functions, Claim
   Check almost always found no difference. That is evidence that the claims held, not proof.
-- **Engineering.** The repository's whole suite passed in a fresh clone of `0403757` on 30 Dec 2026: 1,903 tests,
+- **Engineering.** The repository's whole suite passed in a fresh clone of `5ea70eb` on 30 Dec 2026: 1,911 tests,
   none skipped (Python 3.13, as root, with Lean and TLC), the Claim Check and GitHub Action tests among them. The Action has been
   tested on simulated pull-request events, not yet on GitHub's own runners. Claim Check is meant to be free in CI,
   but no open-source license is chosen yet.
