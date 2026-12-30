@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from tq.debt import cli, flow, modern, rattle, rules, tidy, tla
+from tq.debt import model, cli, flow, modern, rattle, rules, tidy, tla
 from tq.debt.model import Module, Unsupported, read
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -1381,3 +1381,28 @@ def test_a_json_file_that_cannot_be_written_is_said_first(tmp_path, tools, capsy
 def test_no_condition_that_the_versions_do_without(old, new, assumed):
     [(_, got, _)] = cli.changed(*(Module(f"def f(a, b):\n    {body}\n") for body in (old, new)))
     assert got == assumed
+
+
+@pytest.mark.parametrize("text, names", [
+    ("globals()['a'] = 1", {"a"}), ("g = globals()\ng['a'] = 1", {"a"}), ("g = globals()\nh = g\nh[x] = 1", {"*"}), ("globals().update(b)", {"*"}),
+    ("g = globals()\ng |= {'a': 1}", {"*"}), ("setattr(sys.modules[__name__], 'a', 1)", {"a"}), ("m = sys.modules[__name__]\nsetattr(m, n, 1)", {"*"}),
+    ("import builtins as b\nb.list = 1", {"list"}), ("vars(builtins)['a'] = 1", {"a"}), ("del globals()['a']", {"a"}), ("locals()['a'] = 1", {"a"}),
+    ("exec(x)", {"*"}), ("exec(x, None)", {"*"}), ("exec(x, globals())", {"*"}), ("f(globals())", {"*"}), ("a.b = globals()", {"*"}),
+    ("for g in [globals()]: g['a'] = 1", {"*"}), ("def f(): return globals()", {"*"}),
+    ("x = globals()['a']\nf(x)", set()), ("globals().get('a')", set()), ("'%(a)s' % globals()", set()), ("setattr(self, n, 1)", set()),
+    ("def f(): locals()['a'] = 1", set()), ("exec(x, scope)", set()), ("builtins.list", set()), ("'a' in globals()", set()),
+])
+def test_names_that_a_file_replaces_in_itself(text, names):
+    assert model.replaced(ast.parse(text)) == names
+
+
+@pytest.mark.parametrize("first, same", [("globals()['list'] = tuple", False), ("globals()[x] = tuple", False), ("globals()['other'] = tuple", True)])
+def test_a_builtin_replaced_through_globals(first, same):
+    old, new = (Module(f"{first}\ndef f():\n    return g({v})\n") for v in ("list()", "[]"))
+    [(_, _, (a, b))] = cli.changed(old, new)
+    assert (ast.dump(a) == ast.dump(b)) is same
+
+
+def test_a_constant_replaced_through_globals_is_none():
+    assert Module("N = 3\nM = 4\nglobals()['N'] = 5").constants == {"M": 4}
+    assert Module("N = 3\nglobals()[x] = 5").constants == {}

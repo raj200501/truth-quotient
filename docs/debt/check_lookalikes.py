@@ -46,9 +46,6 @@ BESIDE = {
     "many": ("str(set([1])); str(list()); str('{}'.format(len('a')))", "str({1}); str([]); str(f\"{len('a')}\")"),
 }
 
-# The tool can't see that a module replaces a builtin through globals(); see real.md
-KNOWN = {"globals()['list']=tuple\ndef f(): return list()"}
-
 # (old, new, what to run)
 PAIRS = [
 # unread
@@ -400,8 +397,6 @@ def main():
             count["pairs that differ, not proved"] += 1
         elif any(x.get("assumes") for x in found[name]):
             count["pairs that differ, proved on a condition that is broken here"] += 1
-        elif PAIRS[int(name[-6:-3])][0] in KNOWN:
-            count["pairs that differ, proved: the known limit"] += 1
         else:
             count["wrong"] += 1
             wrong.append((name, "proved", old, new))

@@ -204,7 +204,7 @@ It now knows what the functions inside mention, and the attack has this case amo
 - A variable that is read through `sys._getframe()`.
 - `assertEquals` in a class that defines its own.
 
-Of the 13 that are left, 12 state the condition that is broken. The last is a limit: if a module replaces `list` through `globals()["list"] = ..`, the tool doesn't see it, and still takes `list()` for `[]`. No approval in the examples above was lost by this.
+Of the 13 that are left, 12 state the condition that is broken. In the last a module replaces `list` through `globals()["list"] = ..`, and the tool took `list()` for `[]`; since 30 Dec 2026 it refuses that, see "A file that changes its own names". No approval in the examples above was lost by this.
 
 A second set has 114 pairs, of which 106 differ, about the order of evaluation, `try` and `finally`, loops, closures, `match`, generators and whole numbers. Three were proved, each on a condition that is broken there, such as "a is an int". We then put each of the 212 pairs beside harmless changes to newer spellings, in five ways, as the hole above only opened there. Nothing more came through, and of the harmless changes alone, 1,032 of 1,060 are proved.
 
@@ -306,6 +306,12 @@ So for most of what people call a clean-up it gives no proof. Many do change som
 
 *30 Dec 2026.* On eleven old packages that it had not seen (Fabric, Pygments, boto, celery, feedparser, gunicorn, nose, paramiko, reportlab, web.py, xlrd; 2,269 files) `--write` edited 863 functions, a second run found nothing more to do, and `--against` compared the old files with the new ones. It refused one of the 863, though the edit was right: a line that never runs was put in the modern spelling, which gave conditions that nothing needs. Now it takes the two versions as they are written if they do the same without that. All 863 are proved, and one more has two conditions less.
 Of 46,663 planted mistakes none passes. One seemed to: it set a variable that nothing reads to another number. `check_against.py` now counts that as no difference.
+
+## A file that changes its own names
+
+*30 Dec 2026.* With `globals()["list"] = tuple` in a file, the tool took `list()` for `[]`, a limit that we knew. With `N = 3` and `globals()["N"] = 4` it took `N` for 3, on the condition that nothing changes `N`, which the same file breaks. Now it sees what a file sets in itself or among the builtins through `globals()`, `sys.modules[..]`, `builtins`, `setattr()` of these, or `exec()`. If the name is written there, only that name is in doubt; if not, or if `globals()` is handed to something else, every name is.
+Of the 264 look-alike pairs, each tried in several forms, none is now proved wrongly without a condition that says so. Of the harmless changes beside them 1,290 of 1,320 are proved, 2 fewer than before. On the 31 old packages all 10,165 records are the same as before.
+A limit that is left: if another file replaces a builtin such as `list` in this one, the tool does not see it, and no condition says so.
 
 ## This repository
 

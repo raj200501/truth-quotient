@@ -135,6 +135,7 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
 
 - It holds for the types in the `assumes` lines. Without annotations those are guessed from the code, so read them: add `list[str]` and
   so on where a guess is wrong. Another type, such as a NumPy array, may behave differently.
+- It takes builtins such as `list` for what they are, unless the file itself gives them another meaning. Another file that does so is not seen.
 - It holds for ints that fit in 64 bits and lists that fit in memory.
 - A flag is folded only if no other code file in the repository mentions it. A copy becomes a call only if no other code file patches the original, as in `mock.patch("orders.has_sku")`.
   Both stay if the file itself uses `globals()`, `setattr`, `exec` or the like. Setting one by a computed name from another file would go unseen; `assumes` says so.

@@ -49,6 +49,72 @@ def source_lines(text):
     return re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+", text)
 
 
+READS = ("dict", "list", "sorted", "set", "len", "dir")
+WRITES = ("update", "setdefault", "pop", "popitem", "clear", "__setitem__", "__delitem__", "__ior__")
+
+
+def replaced(tree):
+    """The names that a file sets in itself, or among the builtins, without `name = ..`: through globals(), sys.modules[..],
+    builtins, setattr() of these or exec().  "*" is any name: it doesn't say which, or hands globals() to something else."""
+    out, parents, everything = set(), {}, list(ast.walk(tree))
+    modules, spaces = {"builtins", "__builtin__", "__builtins__"}, {"__builtins__"}   # variables that are a module, or the dict of one
+
+    def called(e):
+        return getattr(e.func, "attr", getattr(e.func, "id", None)) if isinstance(e, ast.Call) else None
+
+    def is_module(e):
+        return isinstance(e, ast.Name) and e.id in modules or called(e) in ("import_module", "__import__") or (
+            isinstance(e, ast.Subscript) and getattr(e.value, "attr", getattr(e.value, "id", None)) == "modules")
+
+    def is_space(e):
+        if isinstance(e, ast.Call) and called(e) in ("globals", "locals", "vars"):
+            return is_module(e.args[0]) if e.args else called(e) == "globals" or at_top(e)
+        return isinstance(e, ast.Attribute) and e.attr == "__dict__" and is_module(e.value) or (
+            isinstance(e, ast.Name) and isinstance(e.ctx, ast.Load) and e.id in spaces)
+
+    def at_top(n):
+        while n in parents:
+            n = parents[n]
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                return False
+        return True
+
+    def only_read(n):
+        up = parents.get(n)
+        return (isinstance(up, ast.Subscript) and up.value is n or isinstance(up, ast.Attribute) and up.attr not in WRITES
+                or isinstance(up, (ast.Compare, ast.Expr)) or isinstance(up, ast.BinOp) and isinstance(up.op, ast.Mod)
+                or isinstance(up, ast.keyword) and up.arg is None or isinstance(up, ast.Assign) and all(isinstance(t, ast.Name) for t in up.targets)
+                or isinstance(up, ast.Call) and isinstance(up.func, ast.Name) and up.func.id in READS)
+
+    def said(e):
+        return {e.value} if isinstance(e, ast.Constant) and isinstance(e.value, str) else {"*"}
+
+    for n in everything:
+        for child in ast.iter_child_nodes(n):
+            parents[child] = n
+        if isinstance(n, (ast.Import, ast.ImportFrom)):
+            modules.update(a.asname for a in n.names if a.asname and a.name in ("builtins", "__builtin__"))
+    for kind, names in ((is_module, modules), (is_space, spaces)):
+        for _ in range(3):   # a = globals(); b = a
+            names.update(t.id for n in everything if isinstance(n, ast.Assign) and kind(n.value) for t in n.targets if isinstance(t, ast.Name))
+    for n in everything:
+        args = n.args if isinstance(n, ast.Call) else ()
+        if called(n) in ("exec", "eval") and isinstance(n.func, ast.Name) and (len(args) < 2 or isinstance(args[1], (ast.Constant, ast.Starred))):
+            out.add("*")
+        elif called(n) in ("setattr", "delattr", "__setattr__") and args and is_module(args[0]):
+            out |= said(args[1]) if len(args) > 1 else {"*"}
+        elif isinstance(n, ast.Attribute) and not isinstance(n.ctx, ast.Load) and is_module(n.value):
+            out.add(n.attr)
+        elif isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name) and n.target.id in spaces:   # g |= {..}
+            out.add("*")
+        elif isinstance(n, ast.expr) and is_space(n):
+            if not only_read(n):
+                out.add("*")
+            elif isinstance(parents[n], ast.Subscript) and not isinstance(parents[n].ctx, ast.Load):
+                out |= said(parents[n].slice)
+    return out
+
+
 class Module:
     def __init__(self, text):
         self.text, self.tree = text, ast.parse(text)
@@ -73,6 +139,8 @@ class Module:
                 bound.append(node.name)
             elif isinstance(node, ast.MatchMapping) and node.rest:
                 bound.append(node.rest)
+        changed = replaced(self.tree)
+        bound += list(changed) * 2   # so that none of them is a constant, or a function that is defined once
         self.bound = bound
         # Bound where every function sees it: at the top of the file, whatever it is nested in there, or by `global`.
         self.top, todo = set(), list(self.tree.body)
@@ -90,8 +158,8 @@ class Module:
             elif isinstance(node, ast.MatchMapping) and node.rest:
                 self.top.add(node.rest)
             todo += ast.iter_child_nodes(node)
-        self.top |= {n for node in ast.walk(self.tree) if isinstance(node, ast.Global) for n in node.names}
-        for node in self.tree.body:
+        self.top |= {n for node in ast.walk(self.tree) if isinstance(node, ast.Global) for n in node.names} | changed
+        for node in self.tree.body if "*" not in changed else ():
             if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
                     and bound.count(node.targets[0].id) == 1):
                 value = node.value
