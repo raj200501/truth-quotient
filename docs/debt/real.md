@@ -325,6 +325,12 @@ It was 201 at first: a message in two strings on two lines, `"a "` and `"b"`, wa
 Of the 180 that are left, 44 need a line over 100 characters. 46 are an `if` that returns True or False; those that we looked at have a test that need not give a bool, so `return x` would give something else. 21 are a `return None` that is written out. Others have a comment at the `else` or the `if`, are branches of an `elif`, or have a test over several lines.
 `--against` proves all 771 again, all files compile, and of 43,902 planted mistakes none passes.
 
+## Real functions, by their values
+
+*30 Dec 2026.* Of 53,729 functions at the top of a file, in the 31 old packages and Python's library, the tool can read 281 (0.5%) well enough for a proof by values. The others take `*args`, set attributes, or call something else: for those there is only the proof by control flow.
+We planted 484 changes in 218 of the 281, one at a time, and ran both versions in Python on up to 6,000 inputs of the types that the tool names. 32 don't run by themselves. 303 give something else for some input: none is proved. 91 are proved, and give the same for every input.
+78 of the 91 only change a docstring, and there the tool did not say that nothing may read it, as it does in a proof by control flow. Now it does. It also proved a change of a docstring or of type hints on that condition when the same file reads them, as with `f.__doc__` or `get_type_hints(f)`. Now it refuses that.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

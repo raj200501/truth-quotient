@@ -1441,3 +1441,31 @@ def test_only_a_line_that_starts_in_a_string_can_not_move(text, moves):
         assert bool(did) is moves and ("\n" + after in now) is moves
         if moves:
             assert [n.value for n in ast.walk(ast.parse(now)) if isinstance(n, ast.Constant)] == [n.value for n in ast.walk(ast.parse(HEAD + before)) if isinstance(n, ast.Constant)]
+
+
+def test_a_docstring_that_changed_is_a_condition_of_a_proof_by_values_too(tmp_path):
+    for name, text, code in (("a", "One", "if k > 0:\n        return True\n    return False"), ("b", "Two", "return k > 0"), ("c", "One", "return k > 0")):
+        (tmp_path / name).write_text(f'def f(k: int):\n    """{text}."""\n    {code}\n')
+
+    class ByValues:
+        check = staticmethod(lambda old, new, name: {"function": name, "verdict": "proved", "why": "", "assumes": ["ints fit in 64 bits"]})
+    for new, assumes in (("b", ["nothing reads its docstring, which changed", "ints fit in 64 bits"]), ("c", ["ints fit in 64 bits"])):
+        [record] = cli.against(str(tmp_path / "a"), str(tmp_path / new), (), ByValues, lambda r: None)
+        assert record["assumes"] == assumes
+
+
+@pytest.mark.parametrize("before, after, more, verdict", [
+    ('"""One."""', '"""Two."""', "", "proved"), ('"""One."""', '"""Two."""', "x = f.__doc__", "not proved"), ('"""One."""', '"""Two."""', "inspect.getdoc(f)", "not proved"),
+    ('"""One."""', '"""Two."""', "docopt(__doc__)", "proved"), ('"""One."""', '"""Two."""', "typing.get_type_hints(f)", "proved"),
+    ("", " -> int", "typing.get_type_hints(f)", "not proved"), ("", " -> int", "x = f.__doc__", "proved"),
+])
+def test_a_condition_that_the_file_itself_breaks(tmp_path, before, after, more, verdict):
+    for name, text in (("a", before), ("b", after)):
+        hint, doc = ("", text) if '"' in text else (text, "")
+        (tmp_path / name).write_text(f"def f(k){hint}:\n    {doc}\n    return g(k)\n\n{more}\n")
+
+    class Same:
+        check = staticmethod(lambda old, new, name: {"function": name, "verdict": "not covered", "why": "", "assumes": []})
+        check_flow = staticmethod(lambda old, new, name, rebound: {"function": name, "verdict": "proved", "why": "", "assumes": []})
+    [record] = cli.against(str(tmp_path / "a"), str(tmp_path / "b"), (), Same, lambda r: None)
+    assert record["verdict"] == verdict and ("reads such" in record["why"]) == (verdict != "proved")

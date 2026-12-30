@@ -634,6 +634,10 @@ def rest_of_file(texts, both):
     return {**record, "verdict": "proved", "why": "", "bounded": "not needed: the same code", "assumes": [f"nothing reads the docstring of {said}, which changed"]}
 
 
+# What reads those of a function.  A bare `__doc__` is that of the file.
+READERS = {"docstring": r"\.__doc__\b|['\"]__doc__|\bgetdoc\b", "type hints": r"\b__annotations__\b|\bget_type_hints\b|\bget_annotations\b|\bsignature\("}
+
+
 def against(old_path, new_path, only, checker, say):
     """A record for each function that differs between two files, and one if anything else does."""
     texts, (old, new) = both_read(old_path, new_path)
@@ -655,6 +659,12 @@ def against(old_path, new_path, only, checker, say):
                 second["why"] += changes(*versions)
             if second["verdict"] == "proved" or record["verdict"] == "not covered":
                 record = second
+        elif record["verdict"] == "proved":   # by its values, which say nothing of a docstring or hint that changed
+            record["assumes"] = [x for x in assumed if x.startswith("nothing reads its ")] + record.get("assumes", [])
+        aside = [x for x in record.get("assumes", ()) if x.startswith("nothing reads its ")]
+        read = [what for what, form in READERS.items() if any(what in x for x in aside) and any(re.search(form, t) for t in texts)]
+        if record["verdict"] == "proved" and read:
+            record.update(verdict="not proved", why=f"its {' and its '.join(read)} changed, and something in the file reads such")
         records.append(record)
         say(record)
     if not only:

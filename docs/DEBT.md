@@ -15,7 +15,7 @@ python -m tq debt old.py --against new.py         # judge a rewrite that a perso
 python -m tq debt old/ --against new/             # the same for two folders, such as two releases
 ```
 
-`--against` sets a changed docstring or type hint aside, and then lists it under `assumes`. When it can't prove a rewrite, it says where the two versions part.
+`--against` sets a changed docstring or type hint aside, and then lists it under `assumes`; if the same file reads docstrings or hints of functions, it does not prove such a change. When it can't prove a rewrite, it says where the two versions part.
 It reads modern spellings as the old ones: `super()`, f-strings for `.format(..)` and `%`, `{..}` for `set([..])` and `dict(..)`, `OSError` for `IOError`, `open(f)` for `open(f, "r")`, `return v` for `x = v; return x`, `f()` for `x = f()` if nothing reads x, `[*a, b]` for `a + [b]`, `contextlib.suppress(E)` for `except E: pass`, `assertEqual` for `assertEquals`, `return any(..)` and `return all(..)` for the loops that they stand for, `yield from`. Where that has a condition,
 `assumes` gives it: read those lines, as the proof doesn't cover them.
 For `"x" + a` as `f"x{a}"` it gives no proof, but says which values must be plain texts: flynt broke web.py so.
