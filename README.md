@@ -367,10 +367,13 @@ no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERI
 ```sh
 python -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[mainprise,claimcheck,test]"
-python -m pytest -q                          # 1,805 passed, 22 skipped in a fresh clone on 29 Dec 2026 (Python 3.12); the 22 need Lean
-                                             # (1,827 passed with TQ_LEAN set, Python 3.13, 29 Dec 2026)
+python -m pytest -q                          # 1,903 passed, none skipped, in a fresh clone of 0403757 on 30 Dec 2026
+                                             # (Python 3.13, as root, with TQ_LEAN and TQ_TLA_JAR set); without Lean, TLC or
+                                             # root, the tests that need them are skipped, and the root tests need a checkout
+                                             # the unprivileged sandbox user can read
                                              # (Claim Check needs Python 3.12+; on 3.11 its three test files are skipped)
 TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
+TQ_TLA_JAR=/path/to/tla2tools.jar python -m pytest -q tests/test_debt.py   # also runs tq debt's TLC tests (TLC 1.7.4, Java)
 
 # the Claim Check demo: builds a small repository with one agent-style PR and checks it
 python docs/claim_check/demo.py
