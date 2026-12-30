@@ -1,8 +1,10 @@
 # Claim Check study: are agents' "no behavior change" claims true?
 
-**Status: stopped at the pilot, 22 Dec 2026.** 19 of the 60 pilot pull requests reached a verdict (31.7%); the plan
-needed 24 (40%), so KC1 fires: the funnel below is published, no rate of contradicted claims is, and the main sample is
-not run. The engine is validated on trusted code ([`docs/CLAIM_CHECK.md`](../../../docs/CLAIM_CHECK.md)); before the pilot
+**Status: stopped at the second pilot, 30 Dec 2026.** A fresh draw of 60 pull requests, run with the engine changed on
+the first pilot's 60, reached a verdict on 20 (33.3%); the plan needed 24 (40%), so KC1 fires again: the funnel is
+published, no rate of contradicted claims is, and the main sample is not run. The first pilot (22 Dec 2026) reached 19.
+Blind adjudication of the second pilot's counterexamples confirmed 3 of 15 at tier A ([second pilot](#second-pilot)).
+The engine is validated on trusted code ([`docs/CLAIM_CHECK.md`](../../../docs/CLAIM_CHECK.md)); before the first pilot
 it was run once on the 8 development pull requests, for debugging only ([`dev_notes.md`](dev_notes.md)).
 
 ## Question
@@ -64,6 +66,74 @@ counted once, under the most common outcome among its functions.
 A better engine would need its validations run again, a revised plan and a fresh pilot draw: these 60 pull requests have
 been seen.
 
+## Second pilot
+
+One run, 30 Dec 2026, under plan revision 24 ([`PLAN.md`](PLAN.md)): 60 pull requests no run had seen, drawn by
+[`draw_pilot2.py`](draw_pilot2.py) from `main_order.txt`, none from a repository of the development set or of the first
+pilot. The revision and the draw script were committed before the draw, and the draw
+([`data/pilot2_ids.txt`](data/pilot2_ids.txt)) before any of its pull requests was fetched. Engine of commit `b8a6252`
+(its engine code is `c5782d7`'s, changed on the first pilot's 60 as revision 24 lists) from a clean checkout, Python
+3.13.18, Hypothesis 6.173.2, two pull requests at a time, dependencies installed as the plan says, in the isolated
+sandbox. All 60 pull requests have a record. Counts: [`results/pilot2_summary.json`](results/pilot2_summary.json), made
+by [`summarize.py`](summarize.py).
+
+| Stage | All | Tier A claims (explicit statement) | Tier B claims |
+|---|---|---|---|
+| Drawn | 60 | 30 | 30 |
+| Fetched | 60 | 30 | 30 |
+| Has a changed function to check | 57 | 29 | 28 |
+| At least one function compared | 26 | 12 | 14 |
+| **Reaches a verdict (KC1)** | **20** | **9** | **11** |
+
+**KC1 fires again: 20 of 60 (33.3%) reached a verdict, and the plan needed 24.** The readings beside it agree: 20 of the
+57 with a function to check (35.1%), 20 of 60 with 50 inputs instead of 200, 26 of 60 with any number of inputs and any
+lines. 7 pull requests had packages installed on a guess; without every verdict whose run imported one, 19 of 60 reach a
+verdict. So the funnel is published, no rate of contradicted claims is, and the main sample is not run. Against the
+first pilot's 19 of 60 this is on other pull requests with a changed engine, so not like for like; the changes made on
+the development set did not raise reach measurably on a fresh draw.
+
+**Where the reach goes.** Of the 541 changed functions checked, 62 showed no difference, 47 a counterexample and 432
+ended unknown (and 4 pull requests had 233 more past the cap of 25 functions each). The engine's reasons for the
+unknowns: no input completed in both versions (169), the old version raised on every input (90), async (43), signature
+changed (35), a constructor it could not build (28), changed lines that ran only in inputs set aside (20), the
+sandbox's time limit (14) or the time budget (6), and other (27); 171 of the unknowns had a stand-in for a package that
+was not installed. These are counted by function, by `summarize.py`, not by pull request as the first pilot's breakdown
+was, by hand, after its run.
+
+**Blind adjudication, as revision 24 set before the draw.** The 47 functions with a counterexample are 24 distinct
+counterexamples (one cause counted once: 15 at tier A, 9 at tier B) in 12 pull requests. Each went, as a blind packet
+(the pull request's title and description, the old and new code, the input and both outcomes;
+[`adjudication.md`](adjudication.md)), to two automated reviewers, and to a third where their confirmations differed
+(one packet). A counterexample is confirmed when its input fits the function's evident purpose (borderline does not
+count) and its change is neither stated nor plainly required by the pull request's stated purpose. Counts:
+[`results/pilot2_adjudication.json`](results/pilot2_adjudication.json), from `adjudicate.py tally --counts`.
+
+| Evidence tier | Distinct counterexamples | Confirmed | 95% interval (Clopper-Pearson) |
+|---|---|---|---|
+| A | 15 | 3 (20.0%) | 4.3%–48.1% |
+| B | 9 | 2 (22.2%) | 2.8%–60.0% |
+| All | 24 | 5 (20.8%) | 7.1%–42.2% |
+
+- **This is the pilot's estimate of KC2's quantity, not KC2**, which is measured on the main sample, and it is far below
+  KC2's 70%. As the engine stands, most tier-A counterexamples in real agent pull requests are real differences but not
+  contradicted claims. Of the 12 tier-A counterexamples not confirmed, the reviewers found 5 to be changes the pull
+  request states (a "refactor" whose description also announces a fix or a new default, say), 5 to come from inputs that
+  do not fit the function's purpose (no, or borderline: `None` for every argument of a constructor, a placeholder
+  string), and 2 both.
+- The first two reviewers agreed on 23 of 24 confirmations (Cohen's kappa 0.88; 0.87 on fit, 0.92 on stated). Two
+  reviewers of one kind agreeing is not accuracy: the person check of the fixed 20% subset (5 packets) is the founders'
+  to do before any counterexample goes to a maintainer, and no counterexample has gone to one.
+- The dry run on the development set (an earlier engine) confirmed 7 of 18 at tier A. The stricter tier-A rule written
+  after it did not bring the share near 70% on fresh pull requests.
+
+**What it says to build next, in order.** Precision first: the grade that fails a check must hold up under review, and
+12 of these 15 did not. Half of that is inputs (build arguments from the types and uses the code shows, not `None` or
+placeholder strings where an object is expected), half is changes the pull request discloses (read the description for
+stated changes and grade them as disclosed, not contradicted). Then reach: the largest blockers are still code that does
+not run in both versions on the generated inputs (169 functions), often for want of a package, and old versions that
+raise on every input (90). Neither is started. Any change needs a new revision, the validations run again and a fresh
+draw: the 120 pull requests of both pilots have now been seen.
+
 ## Files
 
 | File | What |
@@ -76,6 +146,9 @@ been seen.
 | [`results/pilot_summary.json`](results/pilot_summary.json) | The pilot's counts, from `summarize.py`. |
 | [`compare_pilots.py`](compare_pilots.py) | Compares two runs of the runner over the same pull requests: functions matched by file and qualified name, each compared on its status, tier and verdict as `summarize.py` counts it; it refuses runs over different pull requests unless told to compare the common ones. Its output holds ids and counts only unless `--names` is given. |
 | [`results/pilot_rerun_summary.json`](results/pilot_rerun_summary.json) | The same counts for the engineering run of the same 60 pull requests with the changed runner (plan revision 23); they enter no number. |
+| [`draw_pilot2.py`](draw_pilot2.py), [`data/pilot2_ids.txt`](data/pilot2_ids.txt) | The second pilot's draw (plan revision 24): 60 pull requests no run had seen, taken by a fixed rule from `main_order.txt`; the rule and the script were committed before the draw, and the draw before any of its pull requests was fetched. |
+| [`results/pilot2_summary.json`](results/pilot2_summary.json) | The second pilot's counts, from `summarize.py`. |
+| [`results/pilot2_adjudication.json`](results/pilot2_adjudication.json) | The blind adjudication of the second pilot's counterexamples: counts, shares and 95% intervals from `adjudicate.py tally --counts`, with no packet ids. |
 | [`adjudicate.py`](adjudicate.py), [`adjudication.md`](adjudication.md) | The plan's blind adjudication. `packets` writes one blind packet for each distinct counterexample of a pull request (either evidence tier; functions whose counterexamples have the same call and the same outcomes share one, so one cause counts once) from the runner's records: the pull request's title and description with the agent's name, bot accounts, signature lines, co-author trailers and links to agent sessions removed; the function's old and new code, fetched with git as `run_aidev.py` fetches it (for a module that fails to load, its module-level statements); the input as run; and both outcomes in plain words. Beside them goes a private key the reviewers never see (packet id to pull request, function and every function the packet stands for, evidence tier, caveats, claim type, merged). `tally` decides each packet from the reviewers' answers (confirmed: the input fits the function's evident purpose and the change is not stated; a third reviewer where the first two's confirmations differ) and prints the confirmed share per evidence tier for KC2, by claim type and by merged, the packets still open, agreement with Cohen's kappa, and the fixed 20% subset a person checks. `adjudication.md` is the reviewers' fixed instructions and says where they make the plan concrete. Tested on owned fixtures (`tests/test_adjudicate.py`); packets and keys embed the projects' code and stay outside the repository. |
 | [`dev_notes.md`](dev_notes.md) | What the one run on the development pull requests showed and what changed because of it (no rates). |
 | [`validate_stdlib.py`](validate_stdlib.py), [`results/stdlib_validation.json`](results/stdlib_validation.json) | Engine validation on the standard library: recall on planted changes, false positives on behavior-preserving rewrites and on a function compared with itself. |
