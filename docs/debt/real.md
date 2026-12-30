@@ -461,6 +461,14 @@ The 14 misled us: the report left out what it couldn't read, and the last line s
 
 Three things were in the way. A wrong path for Rattle, given once, spoiled the workspace, so that the right one was refused afterwards. The 22 minutes went by without a word. And what the tool said of missing parts didn't tell how to give them. All are fixed, and the page now has the disk space.
 
+## Nine large applications, and a flag that Django reads
+
+*30 Dec 2026.* mitmproxy, Wagtail, NetBox, Zulip, Frappe, Saleor, Superset, Sentry and Home Assistant as they are now: 46,677 files. It tidies 2,207 functions in 1,327 files, all of them control flow. We did not run their tests.
+
+It took no flag away and merged no copy. We looked at what it held back in the five smaller ones, and that was right: NetBox's `DEBUG = False` and Wagtail's `USE_TZ` look like switches that nobody uses, but are settings. This led to a mistake of ours. If a settings file used such a flag in a function of its own and nothing else in the project mentioned it, the tool removed the branch, as it should, and then the line of the flag. But Django reads `CSRF_COOKIE_HTTPONLY = True` by its name, and without the line cookies are less safe. No proof covered that. The line now stays, and the tool names the flag.
+
+The search of the project for a flag was done again and again for the same file. Done once, Zulip takes 44 seconds and not 147, and Sentry 158 and not 332, with the same report. Home Assistant is written for Python 3.14, and an older one can't read its files with `except A, B:`; the tool now says to run it with a newer one. In Sentry it refused one good change of its own, in a `match`.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

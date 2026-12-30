@@ -116,6 +116,8 @@ The exit status is 0 if every change is proved, 1 if one differs, 3 if one is no
 
 ## What it covers
 
+It doesn't look into the cases of a `match`: a change in there is not proved.
+
 **Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. From 9 on, Rattle may not finish the proof of a right change, and then the tool refuses it. Tabs are fine if all blocks of the file are indented
 with them. Files with both tabs and spaces there, form feeds or mixed line ends are skipped, and the tool names them; Windows line ends are fine, and kept. Skipped too are edits that need a line longer than `--width` (that of the project's black, ruff or flake8, or else 100), and the tool names those functions at the end.
 Of Python 3.13's standard library, it finds something to tidy in 805 functions.
@@ -139,6 +141,7 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
 - It holds for ints that fit in 64 bits and lists that fit in memory.
 - The project is the repository that a file is in. Without one it is the highest folder above the file with something like `pyproject.toml`, or the folder that you name. For a file by itself, with none of these, only its own folder is looked at: name the folder of the project instead.
 - A flag is folded only if no other code file in the repository mentions it, and its own file has it in no string ([`debt/check_flags.py`](debt/check_flags.py) tries 37 ways to change one). A copy becomes a call only if no other code file patches the original, as in `mock.patch("orders.has_sku")` (44 more cases in `check_flags.py`).
+  The line that sets the flag stays, as Django and others read settings by name, and no proof covers that. The tool names such a flag at the end; only one that starts with `_` is taken away once nothing uses it.
   Both stay if the file itself uses `globals()`, `setattr`, `exec` or the like. Setting one by a computed name from another file would go unseen; `assumes` says so. So would one that sits in a zip file, or a command in a `.md`, `.rst` or `.log` file that is not a doctest. If the project can't be looked through, as a folder may not be read, both stay.
 - For control flow, it is about what the function does and in which order. Code that looks at its own source, line numbers or bytecode can tell.
 - `--write` puts the new text in a temporary file next to yours and then swaps the two, so a full disk or a killed run leaves the old file or the new one, never half of one. A killed run can leave a `.tq-*.tmp` behind. A file that can't be written is named, and the others are still done. A file with a second name (a hard link) is written in place, without that protection.

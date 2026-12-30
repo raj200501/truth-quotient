@@ -181,6 +181,9 @@ def main():
             now = (folder / "a.py").read_text()
             gone = "if NEW" not in now if what in CASES and i < len(CASES) or what in ODD else "return a1(" in now.split("def b1")[-1] or "return b1(" in now
             wrong += gone and not may
+            if "\nNEW = False" in "\n" + texts["a.py"] and "NEW = False" not in now:   # a framework may read it by name
+                wrong += 1
+                print("BAD  the line of the flag is gone:", what)
             print("BAD " if gone and not may else "ok  ", "gone" if gone else "kept", what, flush=True)
     print(f"{wrong} wrong")
     sys.exit(bool(wrong))

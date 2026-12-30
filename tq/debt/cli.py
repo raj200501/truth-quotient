@@ -333,12 +333,22 @@ def who_reads(root, what):
 
 
 MOST_FILES = 300_000     # in a project, with what links in it lead to
+KNOWN = {}     # what was found so far in this run, as it is asked for the same file again and again
 ELSEWHERE = [0]     # how often it was asked what is in other files
 
 
 def mentioned_elsewhere(path, names, form=rb"\b%s\b"):
     """The names that another file of the project has in it, in this form."""
     ELSEWHERE[0] += 1
+    new = {n for n in names if (path, n, form) not in KNOWN}
+    if new:
+        found = search(path, new, form)
+        KNOWN.update({(path, n, form): n in found for n in new})
+    return {n for n in names if KNOWN[path, n, form]}
+
+
+def search(path, names, form):
+    """Those of the names that another file of the project has in it."""
     folder = os.path.dirname(os.path.abspath(path))
     mine, found, seen, todo, count = os.path.realpath(path), set(), set(), [project(folder)], 0
     while todo and len(found) < len(names):
@@ -595,8 +605,10 @@ def clean(path, text, only, checker, say, width=100, skip=()):
     now, more = tidied(now, only, {r["function"] for r in records if r["verdict"] not in ("clean", "not covered")}, checker, say, width, skip)
     done = {r["function"] for r in more}
     records = [r for r in records if r["function"] not in done] + more
-    # A flag that nothing mentions any more.
+    # A flag that nothing mentions any more.  Only a private one: a framework may read the others by name, as Django does its settings.
     for flag in flags:
+        if not flag.startswith("_"):
+            continue
         module = Module(now)
         at = next(s for s in module.tree.body if isinstance(s, ast.Assign) and rules.sets(s, flag))
         lines = source_lines(now)
@@ -605,6 +617,12 @@ def clean(path, text, only, checker, say, width=100, skip=()):
                 and not re.search(rf"\b{flag}\b", rest):
             now = rest
     return now, records
+
+
+def left_over(text, now):
+    """The flags that a file no longer uses itself, but still has."""
+    return [n for n, v in Module(now).constants.items() if type(v) is bool and n.isupper()
+            and len(re.findall(rf"\b{n}\b", now)) == 1 < len(re.findall(rf"\b{n}\b", text))]
 
 
 def changed(old, new, only=()):
@@ -808,6 +826,8 @@ def lined_up(a, b):
 
 def unread(path, why, verdict="not read"):
     """The record of a file that nothing is known of, so that who reads only the report or the last line knows."""
+    if isinstance(why, SyntaxError) or isinstance(why, str) and "(<unknown>, line " in why:
+        why = f"{why}.  This is Python {sys.version_info[0]}.{sys.version_info[1]}: if the file is for a newer one, run tq with that"
     print(f"{path}: {verdict}: {why}", file=sys.stderr)
     return {"file": path, "function": "(the file)", "verdict": verdict, "why": str(why)}
 
@@ -940,11 +960,12 @@ def main(argv=None):
         sys.stdout.flush()
 
     many = len(args.file) > 1 or os.path.isdir(args.file[0])
+    KNOWN.clear()
     NAMED[:] = [f if os.path.isdir(f) else os.path.dirname(os.path.abspath(f)) for f in args.file]
     if len(NAMED) > 1:
         NAMED.append(os.path.commonpath([os.path.realpath(f) for f in NAMED]))
     quiet = lambda r: None if many and r["verdict"] in ("clean", "not covered") and not r.get("debt") else say(r)   # noqa: E731
-    records, failed, long, odd = [], 0, [], []
+    records, failed, long, odd, idle = [], 0, [], [], []
     try:
         prover = rattle.Prover(args.rattle, args.bazel, args.workspace, args.root) if args.rattle else None
         checker = Checker(args.tla, prover, args.evidence)
@@ -1001,6 +1022,7 @@ def main(argv=None):
             odd += [path] if tidy.odd_layout(text) else []
             long += [f"{path}: {name}" if many else name for name in left]
             if now != text:
+                idle += [f"{path}: {name}" if many else name for name in left_over(text, now)]
                 if not (many and args.write):
                     print("\n" + "".join(difflib.unified_diff(text.splitlines(True), now.splitlines(True), path, path)), end="")
                 if args.write:
@@ -1036,6 +1058,8 @@ def main(argv=None):
         print("left alone, as they are links to other files: " + some(linked))
     if odd:
         print("control flow left alone, as the file has form feeds, mixed line ends, or both tabs and spaces before its blocks: " + some(odd))
+    if idle:
+        print("flags that their own file no longer uses, left there as something outside the project may read them: " + some(idle))
     if long:
         print(f"left alone, as a line would be longer than {args.width or 'the line length of the project'} (see --width): " + some(long))
     return 1 if "different" in verdicts else 2 if failed else 3 if verdicts & {"not proved", "not covered"} else 0

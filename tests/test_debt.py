@@ -65,7 +65,8 @@ def test_the_rewrites_of_the_demo_behave_the_same_and_are_clean(tmp_path):
     for name in changed:
         for args in inputs(read(Module(LEGACY), name)):
             assert before[name](*args) == after[name](*args), (name, args)
-    assert "AUDIT_MODE" not in now and "USE_NEW_LIMITS" not in now and "MIN_CENTS = 100" in now
+    assert now.count("AUDIT_MODE") == now.count("USE_NEW_LIMITS") == 1 and "MIN_CENTS = 100" in now
+    assert cli.left_over(LEGACY, now) == ["USE_NEW_LIMITS", "AUDIT_MODE"] and cli.left_over(now, now) == []
     assert "# 7 cents is what the old test harness sent" in now and "    return has_sku(codes, code)" in now
     again, records, _ = clean(now, tmp_path)
     assert again == now and {r["verdict"] for r in records.values()} == {"clean", "not covered"}
@@ -79,7 +80,7 @@ def test_only_what_is_proved_changes(tmp_path):
 def test_a_flag_that_other_code_mentions_stays(tmp_path):
     (tmp_path / "settings.py").write_text("import old\nold.AUDIT_MODE = True\n")
     now, records, _ = clean(LEGACY, tmp_path)
-    assert "AUDIT_MODE = False" in now and "if AUDIT_MODE:" in now and "USE_NEW_LIMITS" not in now
+    assert "AUDIT_MODE = False" in now and "if AUDIT_MODE:" in now and "if USE_NEW_LIMITS" not in now
 
 
 @pytest.mark.parametrize("text, why", [
@@ -1731,10 +1732,12 @@ def test_what_cannot_be_looked_through_may_mention_a_flag(tmp_path, monkeypatch)
         (tmp_path / f"{name}.py").write_text("OLD = 1\n")
     path = str(tmp_path / "a.py")
     assert cli.mentioned_elsewhere(path, ["NEW", "OLD"]) == {"OLD"}
+    cli.KNOWN.clear()
     with monkeypatch.context() as patch:
         patch.setattr(cli, "MOST_FILES", 2)
         assert cli.mentioned_elsewhere(path, ["NEW"]) == {"NEW"}
     (tmp_path / "x").mkdir()
+    cli.KNOWN.clear()
     real = os.scandir
     monkeypatch.setattr(os, "scandir", lambda p: (_ for _ in ()).throw(PermissionError()) if str(p).endswith("x") else real(p))
     assert cli.mentioned_elsewhere(path, ["NEW"]) == {"NEW"}
@@ -1797,3 +1800,23 @@ def test_the_first_proof_says_that_it_takes_long(tmp_path, capsys):
     (tmp_path / "ws" / "code").write_text("0")
     assert prover.prove({}, "a") == (True, "") and capsys.readouterr().err.count("25 minutes") == 2   # it was not built yet
     assert prover.prove({}, "a") == (True, "") and capsys.readouterr().err == ""
+
+
+def test_the_line_of_a_flag_stays_as_a_framework_may_read_it_by_name(tmp_path, tools, capsys):
+    """Django does so with its settings: without CSRF_COOKIE_HTTPONLY = True cookies are less safe."""
+    text = "%s = True\n\n\ndef f(a: int):\n    if %s:\n        return a > 1\n    return a > 2\n"
+    for name in ("CSRF_COOKIE_HTTPONLY", "_NEW"):
+        path = tmp_path / name / "conf.py"
+        path.parent.mkdir()
+        path.write_text(text % (name, name))
+        assert cli.main([str(path), "--write", *tools]) == 0
+        now, said = path.read_text(), capsys.readouterr().out
+        assert f"if {name}" not in now and (f"{name} = True\n" in now) == ("may read them: " + name in said) == (name != "_NEW")
+
+
+def test_a_project_is_searched_once_for_the_same_names(tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(cli, "search", lambda path, names, form: asked.append(sorted(names)) or {"A"})
+    cli.KNOWN.clear()
+    assert [cli.mentioned_elsewhere("m.py", n) for n in (["A", "B"], ["A"], ["B", "C"])] == [{"A"}, {"A"}, set()] and asked == [["A", "B"], ["C"]]
+    cli.KNOWN.clear()
