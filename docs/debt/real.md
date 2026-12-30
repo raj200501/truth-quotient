@@ -455,6 +455,12 @@ A run that was stopped at a bad moment, 2 of 82 times with Ctrl-C, went on for e
 
 The 14 misled us: the report left out what it couldn't read, and the last line said "no function changed". Now both name such files.
 
+## Set up by the page
+
+*30 Dec 2026.* We followed [`DEBT.md`](../DEBT.md) from nothing: a clone, installed on Python 3.11 and 3.12, without a workspace or anything of Bazel's. The first function was proved after 22½ minutes and with 8.6 GB on disk, given a built Rattle.
+
+Three things were in the way. A wrong path for Rattle, given once, spoiled the workspace, so that the right one was refused afterwards. The 22 minutes went by without a word. And what the tool said of missing parts didn't tell how to give them. All are fixed, and the page now has the disk space.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

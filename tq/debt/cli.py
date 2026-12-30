@@ -168,7 +168,7 @@ class Checker:
                 return {**out, "verdict": "not proved", "why": "it raises IndexError on some inputs"}
             raise Mistranslated(f"the translation to Rattle is wrong: {difference}")
         if self.prover is None:
-            return {**out, "verdict": "not proved", "why": "no Rattle given (--rattle)"}
+            return {**out, "verdict": "not proved", "why": "no Rattle given (--rattle or $TQ_RATTLE)"}
         proved, why = self.prover.prove(files, crate)
         out["assumes"].append("ints fit in 64 bits")
         return {**out, "verdict": "proved" if proved else "not proved", "why": why}
@@ -229,7 +229,7 @@ class Checker:
         """[(whether it is proved, why not)].  First many forms in a crate, and a few crates in a build.  The forms of a crate
         that Rattle refuses get one each, to see which it was."""
         if not self.prover:
-            return [(False, "no Rattle given (--rattle)")] * len(forms)
+            return [(False, "no Rattle given (--rattle or $TQ_RATTLE)")] * len(forms)
         if len(forms) < 2:
             return [self.prover.prove(form[3], "tq_debt_flow") for form in forms]
         groups, out = [forms[i:i + at_once] for i in range(0, len(forms), at_once)], []
@@ -875,6 +875,21 @@ def some(names, most=8):
     return ", ".join(names[:most]) + (f" and {len(names) - most:,} more" if len(names) > most else "")
 
 
+def missing(args):
+    """What has to be there first, and how to give it."""
+    out = [f"{name} (no {command} on the PATH)" for name, command in (("Java", "java"), ("Rust", "rustc")) if not shutil.which(command)]
+    if not args.tla or not os.path.isfile(args.tla):
+        out.append("tla2tools.jar (" + (f"{args.tla} is no file; " if args.tla else "") + "give it with --tla or $TQ_TLA_JAR)")
+    if args.rattle:
+        if not os.path.isfile(os.path.join(args.rattle, "MODULE.bazel")):
+            inner = os.path.join(args.rattle, "rattle")
+            found = f"it is {inner}" if os.path.isfile(os.path.join(inner, "MODULE.bazel")) else "give it with --rattle or $TQ_RATTLE"
+            out.append(f"the folder rattle/ of Rattle's repository ({args.rattle} is not it; {found})")
+        if not shutil.which(args.bazel):
+            out.append(f"Bazelisk (no {args.bazel} on the PATH; give it with --bazel or $TQ_BAZEL)")
+    return out
+
+
 def main(argv=None):
     if sys.stdout is None or sys.stderr is None:   # closed by who started it, as some schedulers do
         with open(os.devnull, "w", encoding="utf-8") as nowhere, contextlib.redirect_stdout(sys.stdout or nowhere), contextlib.redirect_stderr(sys.stderr or nowhere):
@@ -911,10 +926,10 @@ def main(argv=None):
     for out in (sys.stdout, sys.stderr):   # a terminal that can't show a name is no reason to stop
         if hasattr(out, "reconfigure"):
             out.reconfigure(errors="backslashreplace")
-    missing = [what for what, ok in (("Java", shutil.which("java")), ("rustc", shutil.which("rustc")),
-                                     ("tla2tools.jar (--tla)", args.tla and os.path.exists(args.tla))) if not ok]
-    if missing:
-        print("tq debt needs " + ", ".join(missing), file=sys.stderr)
+    args.tla, args.rattle, args.workspace, args.root = (p and os.path.expanduser(p) for p in (args.tla, args.rattle, args.workspace, args.root))
+    lacks = missing(args)
+    if lacks:
+        print("tq debt needs " + ", ".join(lacks) + ".  How to set it up: docs/DEBT.md in its repository", file=sys.stderr)
         return 2
 
     def say(r):

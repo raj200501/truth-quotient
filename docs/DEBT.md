@@ -186,7 +186,7 @@ defines to be the same. `--self-test` breaks the comparison in 22 ways, one at a
 ## Setting it up
 
 It needs Java, rustc, [`tla2tools.jar`](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4), Bazelisk and a built copy of Rattle
-([how we built it](../research/studies/rattle_port/README.md)). The first proof in a workspace takes about 25 minutes, since Bazel also proves
+([how we built it](../research/studies/rattle_port/README.md)). The first proof in a workspace takes about 25 minutes and 9 GB of disk, since Bazel also proves
 Rattle's library; after that a function takes about 10 seconds. Given a folder, it proves what
 all the files need together, many in one crate, and changes of the same form only once. If Rattle refuses such a crate, each change in it gets one of its own.
 
@@ -194,4 +194,4 @@ all the files need together, many in one crate, and changes of the same form onl
 export TQ_TLA_JAR=/path/to/tla2tools.jar TQ_RATTLE=/path/to/rattle/rattle TQ_BAZEL=bazelisk TQ_RATTLE_WORKSPACE=~/.cache/tq/rattle
 ```
 
-Several runs may share a workspace, as when pre-commit starts them at once: one proves at a time, and the others wait. Without Rattle the command still looks for differences, but it proves nothing, so `--write` changes nothing. `--evidence DIR` keeps the TLA+ modules and the Rattle crates.
+If `TQ_RATTLE` was wrong, or Rattle has moved, set it right and run again: the workspace follows. Several runs may share a workspace, as when pre-commit starts them at once: one proves at a time, and the others wait. Without Rattle the command still looks for differences, but it proves nothing, so `--write` changes nothing. `--evidence DIR` keeps the TLA+ modules and the Rattle crates.

@@ -1358,8 +1358,36 @@ def test_first_runs_at_once_share_a_workspace(tmp_path):
     at = str(time.time() + 1.5)
     runs = [subprocess.Popen([sys.executable, "-c", code, str(tmp_path), at], cwd=ROOT, stderr=subprocess.PIPE, text=True) for _ in range(4)]
     assert [run.communicate()[1] for run in runs] == [""] * 4
-    with pytest.raises(RuntimeError, match="is for something else"):
+    module = tmp_path / "0" / "MODULE.bazel"
+    first = rattle.Prover("/a path/typo", "bazel", str(tmp_path / "0"))
+    second = rattle.Prover("/another", "bazel", str(tmp_path / "0"))   # the path was put right, or Rattle was moved
+    assert '"/another"' in module.read_text() and "typo" not in module.read_text()
+    with first.alone():   # each proof is by the Rattle that was asked for, whoever was there in between
+        assert '"/a path/typo"' in module.read_text()
+    with second.alone():
+        assert '"/another"' in module.read_text()
+    module.write_text('module(name = "mine")\n')
+    with pytest.raises(RuntimeError, match="is not from tq debt"):
         rattle.Prover("/another", "bazel", str(tmp_path / "0"))
+    assert module.read_text() == 'module(name = "mine")\n'
+
+
+def test_what_is_missing_is_said_before_anything_is_made(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None if name == "nobazel" else name)
+    (tmp_path / "a.py").write_text("x = 1\n")
+    (tmp_path / "t.jar").write_text("")
+    (tmp_path / "repo" / "rattle").mkdir(parents=True)
+    (tmp_path / "repo" / "rattle" / "MODULE.bazel").write_text("")
+
+    def said(*args):
+        assert cli.main([str(tmp_path / "a.py"), "--workspace", str(tmp_path / "ws"), *args]) == 2
+        assert not (tmp_path / "ws").exists()
+        return capsys.readouterr().err
+    jar = ["--tla", str(tmp_path / "t.jar")]
+    assert "$TQ_TLA_JAR" in said("--tla", "") and "/no.jar is no file" in said("--tla", "/no.jar")
+    assert "/nowhere is not it; give it with" in said(*jar, "--rattle", "/nowhere", "--bazel", "b")
+    assert f"it is {tmp_path / 'repo' / 'rattle'}" in said(*jar, "--rattle", str(tmp_path / "repo"), "--bazel", "b")
+    assert "no nobazel on the PATH" in said(*jar, "--rattle", str(tmp_path / "repo" / "rattle"), "--bazel", "nobazel")
 
 
 def test_a_name_that_the_terminal_cannot_show(tmp_path, tools):
@@ -1756,3 +1784,16 @@ def test_a_file_that_is_not_read_or_not_written_is_in_the_report_and_the_last_li
     assert cli.main([str(tmp_path), "--write", "--tla", str(tmp_path / "tla2tools.jar"), "--json", str(tmp_path / "j")]) == 2
     assert capsys.readouterr().out.rstrip().endswith("\n1 proved, 2 files not read, 1 file not written")
     assert [r["verdict"] for r in json.loads((tmp_path / "j").read_text())] == ["not read", "not read", "proved", "not written"]
+
+
+def test_the_first_proof_says_that_it_takes_long(tmp_path, capsys):
+    bazel = tmp_path / "bazel"
+    bazel.write_text("#!/bin/sh\nexit $(cat code)\n")
+    bazel.chmod(0o755)
+    prover = rattle.Prover("/rattle", str(bazel), str(tmp_path / "ws"))
+    (tmp_path / "ws" / "code").write_text("1")
+    with pytest.raises(RuntimeError, match="not on a proof"):
+        prover.prove({}, "a")
+    (tmp_path / "ws" / "code").write_text("0")
+    assert prover.prove({}, "a") == (True, "") and capsys.readouterr().err.count("25 minutes") == 2   # it was not built yet
+    assert prover.prove({}, "a") == (True, "") and capsys.readouterr().err == ""

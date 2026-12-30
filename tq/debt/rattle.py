@@ -6,9 +6,11 @@ to what is left of the list and to the variables' values is the spec applied to 
 mistake in this file can lose a proof but can't make a wrong one pass."""
 import contextlib
 import fcntl
+import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 
 from .model import Mistranslated, Unsupported, MIRROR, always_leaves, parts, subexpressions, walk
@@ -484,6 +486,9 @@ def run_rust(code, function, results, rustc="rustc"):
     return None
 
 
+MODULE = 'bazel_dep(name = "rattle")\nlocal_path_override(module_name = "rattle", path = %s)\n'
+
+
 class Prover:
     """Rattle's own build, in a Bazel workspace that is kept: the first build there also proves Rattle's library."""
 
@@ -491,22 +496,29 @@ class Prover:
         self.command = [bazel, *([f"--output_user_root={root}"] if root else [])]
         self.workspace = os.path.abspath(workspace)
         os.makedirs(self.workspace, exist_ok=True)
-        path = os.path.join(self.workspace, "MODULE.bazel")
-        text = f'bazel_dep(name = "rattle")\nlocal_path_override(module_name = "rattle", path = "{os.path.abspath(folder)}")\n'
+        self.module = MODULE % json.dumps(os.path.abspath(folder), ensure_ascii=False)
         with self.alone():   # several first runs at once
-            if not os.path.exists(path) or not os.path.getsize(path):
-                with open(path, "w", encoding="utf-8") as handle:
-                    handle.write(text)
-            with open(path, encoding="utf-8") as handle:
-                if handle.read() != text:
-                    raise RuntimeError(f"{path} is for something else; give another workspace")
+            pass
 
     @contextlib.contextmanager
     def alone(self):
         """One run at a time in a workspace, from writing a crate to the verdict on it."""
         with open(os.path.join(self.workspace, ".lock"), "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
+            self.settle()
             yield
+
+    def settle(self):
+        """The workspace is for this Rattle: another run may have had another one, or a wrong path."""
+        path, text = os.path.join(self.workspace, "MODULE.bazel"), ""
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+        if text and not re.fullmatch(re.escape(MODULE).replace("%s", '".*"'), text):
+            raise RuntimeError(f"{path} is not from tq debt; give another workspace (--workspace or $TQ_RATTLE_WORKSPACE)")
+        if text != self.module:
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(self.module)
 
     def prove(self, files, name):
         """(whether Rattle accepts the crate, why not)"""
@@ -540,13 +552,21 @@ class Prover:
 
     def build(self, files, name):
         self.write(files, name)
+        done = os.path.join(self.workspace, ".built")
+        if not os.path.exists(done):
+            print(f"The first proof in {self.workspace} takes about 25 minutes and 9 GB, as Bazel also builds and proves Rattle's library.  Later ones take seconds.",
+                  file=sys.stderr, flush=True)
         run = subprocess.run([*self.command, "build", "--noshow_progress", f"//{name}:{name}"], cwd=self.workspace, capture_output=True,
                              text=True, timeout=3600)
         out = run.stdout + run.stderr
         if run.returncode == 0:
+            with open(done, "w", encoding="utf-8"):
+                pass
             return (False, "Rattle reports an axiom") if re.search("axiom", out, re.I) else (True, "")
         goals = re.findall(r"^    goal ([\w-]+), line \d+", out, re.M)
         errors = re.findall(r"^error: (.*)$", out, re.M)
         if not goals and not errors:
             raise RuntimeError(f"Rattle's build failed, but not on a proof:\n{out[-1500:]}")
+        with open(done, "w", encoding="utf-8"):
+            pass
         return False, "open goals: " + ", ".join(dict.fromkeys(goals)) if goals else errors[0][:300]
