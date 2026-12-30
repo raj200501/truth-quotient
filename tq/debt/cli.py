@@ -806,6 +806,12 @@ def lined_up(a, b):
     return max(votes, key=votes.get) if votes else None
 
 
+def unread(path, why, verdict="not read"):
+    """The record of a file that nothing is known of, so that who reads only the report or the last line knows."""
+    print(f"{path}: {verdict}: {why}", file=sys.stderr)
+    return {"file": path, "function": "(the file)", "verdict": verdict, "why": str(why)}
+
+
 def folders_against(old, new, only, checker, say):
     """(a record for each function that differs between two folders, how many files could not be read)"""
     a, b = ({os.path.relpath(p, top): p for p in python_files([top], None)} for top in (old, new))
@@ -831,7 +837,7 @@ def folders_against(old, new, only, checker, say):
             return str(error)
     for path, found in zip(both, together.each(look, both)):
         if isinstance(found, str):
-            print(f"{path}: not read: {found}", file=sys.stderr)
+            records.append(unread(path, found))
             failed += 1
         elif found:
             ready.append((path, found[0]))
@@ -840,7 +846,8 @@ def folders_against(old, new, only, checker, say):
         raise RuntimeError(f"no function {' or '.join(only)} in two files that differ")
     checker.prepare(ahead)
     for r in records:
-        print(f"-- {r['file']}: {r['why']}")
+        if r["verdict"] != "not read":
+            print(f"-- {r['file']}: {r['why']}")
 
     def judge(item):
         """(the records, what is said), or None for an error, which comes again below"""
@@ -859,7 +866,7 @@ def folders_against(old, new, only, checker, say):
         try:
             records += [{"file": path, **r} for r in against(a[path], b[path], names, checker, say)]
         except RecursionError:
-            print(f"{path}: left alone: something in it is nested too deeply", file=sys.stderr)
+            records.append(unread(path, "something in it is nested too deeply"))
             failed += 1
     return records, failed
 
@@ -957,7 +964,7 @@ def main(argv=None):
                 text, end = unix(raw)
                 Module(text)
             except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError, OSError) as error:
-                print(f"{path}: not read: {error}", file=sys.stderr)
+                records.append(unread(path, error))
                 failed += 1
                 continue
             if many:
@@ -972,7 +979,7 @@ def main(argv=None):
                     now, found = clean(path, text, args.function, checker, quiet, width, args.skip or ())
                     left = too_long(now, args.function, width, args.skip or ())
             except RecursionError:
-                print(f"{path}: left alone: something in it is nested too deeply", file=sys.stderr)
+                records.append(unread(path, "something in it is nested too deeply"))
                 failed += 1
                 continue
             records += [{"file": path, **r} for r in found]
@@ -988,7 +995,7 @@ def main(argv=None):
                         replace(path, now.replace("\n", end).encode(encoding))
                         print(f"\nwritten to {path}")
                     except (OSError, SyntaxError, ValueError) as error:
-                        print(f"{path}: not written: {error}", file=sys.stderr)
+                        records.append(unread(path, error, "not written"))
                         failed += 1
     except (RuntimeError, OSError, SyntaxError, UnicodeDecodeError, ValueError, subprocess.SubprocessError) as error:
         print(f"tq debt: {error}", file=sys.stderr)
@@ -999,6 +1006,10 @@ def main(argv=None):
             handle.write("\n")
     verdicts = {r["verdict"] for r in records}
     counts = ", ".join(f"{sum(r['verdict'] == v for r in records)} {v}" for v in ("proved", "different", "not proved", "not covered", "clean") if v in verdicts)
+    for v in ("not read", "not written"):
+        if v in verdicts:
+            n = sum(r["verdict"] == v for r in records)
+            counts += f"{', ' * bool(counts)}{n} file{'s' * (n > 1)} {v}"
     print(f"\n{counts or 'no function changed'}")
     linked = [] if args.against else list(python_files([p for p in args.file if os.path.isdir(p)], True))
     for what in READERS if args.against else ():

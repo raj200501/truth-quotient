@@ -524,9 +524,11 @@ def test_two_folders_are_compared(tmp_path, monkeypatch, capsys):
     common = ["--tla", str(tmp_path / "tla.jar"), "--rattle", "", "--json", str(tmp_path / "out.json")]
     old, new = str(tmp_path / "old"), str(tmp_path / "new")
     assert cli.main([old, "--against", new, *common]) == 2   # one file could not be read
-    assert "old2.py: not read" in capsys.readouterr().err
+    said = capsys.readouterr()
+    assert "old2.py: not read" in said.err and said.out.rstrip().endswith(", 1 file not read")
     found = {(r["file"], r["function"]): r["verdict"] for r in json.loads((tmp_path / "out.json").read_text())}
     tidied, broken = os.path.join("p", "tidied.py"), os.path.join("p", "broken.py")
+    assert found.pop(("old2.py", "(the file)")) == "not read"
     assert found == {("gone.py", "(the file)"): "not covered", ("extra.py", "(the file)"): "not covered", (tidied, "A.f"): "proved",
                      (broken, "A.f"): "not proved", ("hints.py", "A.f"): "proved", ("moved.py", "(the rest of the file)"): "not covered"}
     (tmp_path / "new" / "old2.py").unlink()
@@ -1133,7 +1135,8 @@ def test_one_function_that_is_too_deep_does_not_stop_the_run(tmp_path, tools, ca
     (tmp_path / "b.py").write_text("def f(a):\n    if a:\n        return g(1)\n    else:\n        return h(2)\n")
     assert cli.main([str(tmp_path), "--json", str(tmp_path / "out.json"), *tools]) == 2
     assert "a.py" in capsys.readouterr().err
-    assert {os.path.basename(x["file"]) for x in json.loads((tmp_path / "out.json").read_text())} == {"b.py"}
+    found = {os.path.basename(x["file"]): x["verdict"] for x in json.loads((tmp_path / "out.json").read_text())}
+    assert found.pop("a.py") == "not read" and set(found) == {"b.py"} and found["b.py"] != "not read"
 
 
 @pytest.mark.parametrize("body", [
@@ -1649,7 +1652,7 @@ def test_two_folders_are_judged_alike_in_several_processes_and_in_one(tmp_path, 
         said = []
         seen.append((cli.folders_against(str(tmp_path / "old"), str(tmp_path / "new"), None, Trusting("not covered"), said.append), said, capsys.readouterr()))
     assert seen[0] == seen[1] and seen[0][0][1] == 1
-    assert [r["function"] for r in seen[0][0][0]] == ["(the file)", *(f"f{n}" for n in range(14) if n != 5)]
+    assert [r["function"] for r in seen[0][0][0]] == ["(the file)", "(the file)", *(f"f{n}" for n in range(14) if n != 5)]
 
 
 def test_the_files_that_read_type_hints_are_named_if_a_proof_depends_on_them(tmp_path, monkeypatch, capsys):
@@ -1739,3 +1742,17 @@ def test_what_fails_or_cannot_be_sent_is_done_again_here():
         for x in together.each(lambda n: 1 // (n - 12), range(20)):
             got.append(x)
     assert len(got) == 12 and not multiprocessing.active_children()
+
+
+def test_a_file_that_is_not_read_or_not_written_is_in_the_report_and_the_last_line(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "Checker", lambda *a: Trusting("not covered"))
+    monkeypatch.setattr(Trusting, "prepare", lambda self, pieces: None, raising=False)
+    monkeypatch.setattr(Trusting, "check_flow", lambda self, *a: {"function": a[2], "verdict": "proved", "why": "", "assumes": []})
+    (tmp_path / "tla2tools.jar").write_text("")
+    (tmp_path / "a.py").write_text("print 1\n")
+    (tmp_path / "b.py").write_text("print 2\n")
+    (tmp_path / "c.py").write_text("def f(a):\n    x(a)\n    if a:\n        return 1\n    else:\n        return 2\n")
+    monkeypatch.setattr(cli, "replace", lambda path, raw: (_ for _ in ()).throw(OSError("no space")))
+    assert cli.main([str(tmp_path), "--write", "--tla", str(tmp_path / "tla2tools.jar"), "--json", str(tmp_path / "j")]) == 2
+    assert capsys.readouterr().out.rstrip().endswith("\n1 proved, 2 files not read, 1 file not written")
+    assert [r["verdict"] for r in json.loads((tmp_path / "j").read_text())] == ["not read", "not read", "proved", "not written"]

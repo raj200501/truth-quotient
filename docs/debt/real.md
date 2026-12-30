@@ -445,6 +445,16 @@ We also ran the tool three times at once on the same 784 files of Ansible, and t
 
 A run that was stopped at a bad moment, 2 of 82 times with Ctrl-C, went on for ever. If a process is killed while it sends a result, Python's `concurrent.futures` waits for the rest of it, and that could also happen when memory runs out. So what we said above of killed workers was not true every time. The tool now shares out the work by itself. We stopped it at 144 moments, and all of them ended, with no process and no file left; and we killed 30 workers at random in 5 runs, and each run printed the same to the byte. A run that is told to end (`SIGTERM`, as from `timeout`) now clears away its temporary files too.
 
+## Commits that were taken back
+
+*30 Dec 2026.* If a project reverts a commit something was wrong with it, so a proof that it changed nothing is suspect. We took 433 such commits that change up to 53 Python files each, from aiohttp, Celery, Django, Luigi, Matplotlib, mypy, pandas, pip, SymPy and Scrapy.
+
+- In 20 all that it could read is proved. All of that is docstrings. In 2 of the 20 it couldn't read one of the files.
+- In 24 it found nothing to judge. In 10 of them the code is the same but for spaces and comments, and 14 are in a file that it couldn't read, as those in Python 2.
+- 389 are not approved as a whole. In 23 of these some of the functions are proved. The biggest is Django's change of `try`/`except`/`pass` to `contextlib.suppress()`. Django took it back "because try/except performs better", and not because it did something else.
+
+The 14 misled us: the report left out what it couldn't read, and the last line said "no function changed". Now both name such files.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
