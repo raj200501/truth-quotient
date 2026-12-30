@@ -733,6 +733,14 @@ def main(argv=None):
         parser.error("--against goes with two files or with two folders")
     if args.against and args.write:
         parser.error("--write goes with tq's own rewrites; NEW is already written")
+    if args.json:   # now, and not once all is proved and written
+        try:
+            open(args.json, "a", encoding="utf-8").close()
+        except OSError as error:
+            parser.error(f"--json: {error}")
+    for out in (sys.stdout, sys.stderr):   # a terminal that can't show a name is no reason to stop
+        if hasattr(out, "reconfigure"):
+            out.reconfigure(errors="backslashreplace")
     missing = [what for what, ok in (("Java", shutil.which("java")), ("rustc", shutil.which("rustc")),
                                      ("tla2tools.jar (--tla)", args.tla and os.path.exists(args.tla))) if not ok]
     if missing:

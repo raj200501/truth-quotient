@@ -1354,3 +1354,20 @@ def test_first_runs_at_once_share_a_workspace(tmp_path):
     assert [run.communicate()[1] for run in runs] == [""] * 4
     with pytest.raises(RuntimeError, match="is for something else"):
         rattle.Prover("/another", "bazel", str(tmp_path / "0"))
+
+
+def test_a_name_that_the_terminal_cannot_show(tmp_path, tools):
+    (tmp_path / "a.py").write_text("def naïve(a):\n    if a:\n        return 1\n    else:\n        b('ü')\n", encoding="utf-8")
+    code = f"import sys; sys.path.insert(0, {os.path.dirname(__file__)!r}); import test_debt as t; t.cli.Checker = lambda *a: t.Trusting('proved'); t.cli.shutil.which = str; sys.exit(t.cli.main(sys.argv[1:]))"
+    ran = subprocess.run([sys.executable, "-c", code, *tools, str(tmp_path / "a.py"), "--write"], cwd=ROOT, capture_output=True,
+                         env={**os.environ, "PYTHONIOENCODING": "ascii"})
+    assert ran.returncode == 0 and b"na\\xefve" in ran.stdout, ran.stderr
+    assert "    b('ü')" in (tmp_path / "a.py").read_text(encoding="utf-8")
+
+
+def test_a_json_file_that_cannot_be_written_is_said_first(tmp_path, tools, capsys):
+    path = tmp_path / "a.py"
+    path.write_text(BRANCH % "f")
+    with pytest.raises(SystemExit):
+        cli.main([*tools, str(path), "--write", "--json", str(tmp_path / "no" / "x.json")])
+    assert "--json: " in capsys.readouterr().err and path.read_text() == BRANCH % "f"
