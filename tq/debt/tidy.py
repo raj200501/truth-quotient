@@ -252,14 +252,37 @@ def piece(text, name):
     return 0, length, name
 
 
+def parts(text):
+    """[(the text of a part of a file, the line after it, {the function's name in the file: its name in the part})]: the parts are
+    its top-level statements, each up to the next one, so that a long file isn't read again for each edit.  It is one part if they share lines."""
+    source, found, tree = whole(text)
+    first = [min([s.lineno, *(d.lineno for d in getattr(s, "decorator_list", ()))]) - 1 for s in tree.body]
+    ends = [s.end_lineno for s in tree.body]
+    everything = [(text, (), {n: n for n in found})]
+    if not first or odd_layout(text) or any(end > start for end, start in zip(ends, first[1:])):
+        return everything
+    out, todo = [("".join(source.lines[:first[0]]), (), {})], list(found.items())
+    for start, end in zip(first, [*first[1:], len(source.lines)]):
+        part, names = "".join(source.lines[start:end]), {}
+        if todo and todo[0][1].lineno <= end:
+            here = {(n.lineno + start, n.col_offset): local for local, n in functions(ast.parse(part)).items()}
+            while todo and todo[0][1].lineno <= end:
+                name, node = todo.pop(0)
+                if (node.lineno, node.col_offset) not in here:
+                    return everything
+                names[name] = here[node.lineno, node.col_offset]
+        out.append((part, source.lines[end:end + 1], names))
+    return everything if todo else out
+
+
 def possible(text, name, rebound, width, skip=()):
     """Whether anything could be done, without reading the file again for each of its functions."""
     source, found, _ = whole(text)
     return any(not skipped(what, skip) for what, *_ in edits(source, found[name], rebound, width))
 
 
-def tidy(text, name, rebound, width, skip=()):
-    """(the file with one function tidied, what was done)"""
+def tidy(text, name, rebound, width, skip=(), beyond=()):
+    """(the file with one function tidied, what was done).  `beyond` is the line after it, if it is only a part of a file."""
     did = []
     if not possible(text, name, frozenset(rebound), width, skip):
         return text, did
@@ -267,7 +290,7 @@ def tidy(text, name, rebound, width, skip=()):
         return text, did   # lines or columns that don't count as they look
     start, end, name = piece(text, name)
     lines = whole(text)[0].lines
-    before, text, after, after_it = "".join(lines[:start]), "".join(lines[start:end]), "".join(lines[end:]), lines[end:end + 1]
+    before, text, after, after_it = "".join(lines[:start]), "".join(lines[start:end]), "".join(lines[end:]), lines[end:end + 1] or beyond
     for _ in range(200):
         source, found, _ = parsed(text)
         node = found[name]

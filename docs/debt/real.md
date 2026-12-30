@@ -287,6 +287,11 @@ Ruff's findings, without those on long lines, go from 28,757 to 26,950. A few ru
 
 This was slow at first, ten minutes for autotyping's 29,649 records. Where only a hint or a docstring changed, the tool no longer compares spellings, and takes half of that. The verdicts are the same.
 
+## Extreme files
+
+*30 Dec 2026.* We made 15 files such as a function of 20,000 lines, 90 `if` in each other, and a list of 60,000 numbers. None made the tool crash. It leaves a file alone, and says so, if something in it is nested too deeply, such as 900 `elif` or a sum of 3,000 terms.
+Files with many functions were slow, as the tool read the whole file again for each edit. Now it works on one statement at the top of the file at a time, and compares the whole file once at the end. With 1,000 functions to tidy that takes 6 seconds in place of 137, with 8,000 it takes 74. On eleven old packages and Python's library the records and the files written are the same as before, byte for byte.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
