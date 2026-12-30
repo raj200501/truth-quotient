@@ -297,6 +297,11 @@ Files with many functions were slow, as the tool read the whole file again for e
 *30 Dec 2026.* As a reviewer would use `--against`: 255 commits of click, pytest, httpx, attrs, black, packaging and sphinx whose message starts with "simplify", "refactor", "clean up" or the like. It proves all of 12 commits and a part of 36 more: 355 records, of which 15 are for functions whose code changed. We read those 15, and all are right. Of the 12, 9 only change docstrings or type hints.
 So for most of what people call a clean-up it gives no proof. Many do change something, such as black's "Remove unnecessary if-statement" and sphinx's `cls(namespace, overrides)` for `cls(namespace, overrides or {})`, and it says where. Others rely on what the reader knows, such as that a `cast` does nothing. Of 25,968 planted mistakes, no harmful one passes.
 
+## Commits that fix something
+
+*30 Dec 2026.* A fix changes what the code does, so here a proof is suspect. We took 801 commits of click, pytest, httpx, attrs, black, packaging, werkzeug, jinja and requests with a line in their message that starts with "fix", "correct", "handle", "prevent", "avoid" or the like, and compared their files outside the tests. It proves all of 76, and a part of 54 more. We looked at each of the 76: they fix docstrings, type hints and the hints of variables, and none changes what the code does. In all there are 19 proofs for functions whose code changed: 9 use f-strings, and 10 change the hint of a variable. We read those too, and all are right.
+"Does the same" goes both ways, so we also compared each commit the other way round, new to old: all 1,656 verdicts are the same.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
