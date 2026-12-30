@@ -294,7 +294,7 @@ Files with many functions were slow, as the tool read the whole file again for e
 
 ## Single commits
 
-*30 Dec 2026.* As a reviewer would use `--against`: 255 commits of click, pytest, httpx, attrs, black, packaging and sphinx whose message starts with "simplify", "refactor", "clean up" or the like. It proves all of 12 commits and a part of 48 more: 355 records, of which 15 are for functions whose code changed. We read those 15, and all are right. Of the 12, 9 only change docstrings or type hints.
+*30 Dec 2026.* As a reviewer would use `--against`: 255 commits of click, pytest, httpx, attrs, black, packaging and sphinx whose message starts with "simplify", "refactor", "clean up" or the like. It proves all of 12 commits and a part of 36 more: 355 records, of which 15 are for functions whose code changed. We read those 15, and all are right. Of the 12, 9 only change docstrings or type hints.
 So for most of what people call a clean-up it gives no proof. Many do change something, such as black's "Remove unnecessary if-statement" and sphinx's `cls(namespace, overrides)` for `cls(namespace, overrides or {})`, and it says where. Others rely on what the reader knows, such as that a `cast` does nothing. Of 25,968 planted mistakes, no harmful one passes.
 
 ## This repository
