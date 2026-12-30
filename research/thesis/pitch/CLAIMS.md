@@ -3,10 +3,10 @@
 This file covers YC_APPLICATION.md, ONE_PAGER.md and THREAD.md. Each claim is listed once, with where it is used and
 the repository file and lines that support it.
 
-**Which version of the repository.** Line numbers refer to `origin/main` at commit `7eb0439` (23 Dec 2026, 05:53
-UTC), read with `git show origin/main:<path>`. The local checkout is at an older commit (`304d3af`). Some of the files
-cited here (docs/NEO_APPLICATION.md, the pilot results, plan revisions 22–23) do not exist there. Work that is only on
-the unmerged branch `cand` (commit `26fe5bd`) is cited by commit and marked **unmerged**. It is not re-validated.
+**Which version of the repository.** Rows D4, D11, E10 and section F were updated on 30 Dec 2026 and cite `main` at
+that date. The other rows cite line numbers at commit `7eb0439` (23 Dec 2026, 05:53 UTC), read with
+`git show 7eb0439:<path>`. The branch `cand` (commit `26fe5bd`) has since been merged into `main`, and its engine
+changes were validated again (E10).
 
 **Abbreviations.**
 - Drafts: **YC** = YC_APPLICATION.md, with its section number (§1–§11; "hdr" is the notes at the top). **1P** =
@@ -84,14 +84,14 @@ the unmerged branch `cand` (commit `26fe5bd`) is cited by commit and marked **un
 | D1 | All three validations use trusted code only: the standard library, code written for the tests, and refactors agents wrote for the trial | YC §6; 1P Evidence; TH 7 | CC:230-231; README:36 |
 | D2 | The published validations are at commit `7eb0439`: the standard-library run last at engine `7c64735`, all three re-run at `901d8c8` | TH hdr | README:36; CC:236 |
 | D3 | 80 standard-library functions from 28 modules, drawn at random, then screened to functions it can run | YC §6; 1P Evidence; TH 7 | CC:236; README:37 |
-| D4 | 318 planted single-point changes; a reproduced counterexample for 242 (76.1%), 178 of them at tier A | YC §6; 1P Evidence; TH 7 | CC:236; README:37 |
+| D4 | 318 planted single-point changes; a reproduced counterexample for 242 (76.1%), 48 of them at tier A under the present rule (178 under the rule before it), last run at `b8a6252` | YC §6; 1P Evidence; TH 7 | README:40; CC:650; results/stdlib_validation.json |
 | D5 | 242 of the 281 whose changed line ran in an input it compared (86.1%) | YC §6; TH 7 | CC:236 |
 | D6 | Some planted changes cannot change behavior, so these are lower bounds | YC §6; 1P Evidence; TH 7 | CC:236 |
 | D7 | Without input inference: 191 (60.1%) | YC §6 | CC:236 |
 | D8 | No counterexample on any of 289 behavior-preserving rewrites (8 unknown), or on 160 functions compared with themselves (127 no difference, 33 unknown) | YC §6; 1P Evidence; TH 7 | CC:236; README:37 |
 | D9 | Hunt: 340 old/new pairs written to fool it; not a held-out test, because earlier misses became engine fixes | YC §6; 1P Evidence; TH 8 | CC:237-239; README:38 |
 | D10 | 11 labels corrected after reading the code | YC §6; TH 8 | CC:242-245; README:38 |
-| D11 | 162 of 164 real differences found, 140 at tier A | YC §6; 1P Evidence; TH 8 | CC:246; HUNT:44; HUNT:48 |
+| D11 | 162 of 164 real differences found, 132 at tier A under the present rule (140 before it) | YC §6; 1P Evidence; TH 8 | README:41; PLAN:501-502 |
 | D12 | No tier-A counterexample on any of the 176 behavior-preserving pairs; 56 of them got a tier-B counterexample with its caveat | YC §6; TH 8 | CC:247-248; HUNT:45 |
 | D13 | Because tier B is this common on rewrites that are fine, the comment folds tier B away | YC §6; TH 8 | HUNT:49; HUNT:57-59 |
 | D14 | Still missed: a renamed environment variable, and a `queue.SimpleQueue`'s contents | YC §6; TH 8 | HUNT:112-118; CC:278-282 |

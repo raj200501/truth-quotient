@@ -177,22 +177,22 @@ What this means:
 
 ## 6. How far along are you? [check the live form]
 
-We have two working prototypes and a validation of Claim Check on trusted code. One pilot on real agent pull
-requests failed its reach bar; the second is described below. We have no customers, customer pilots or revenue.
+We have two working prototypes and a validation of Claim Check on trusted code. Two pilots on real agent pull
+requests failed their reach bar (19 and then 20 of 60 reached a verdict; 24 were needed); both are described below. We have no customers, customer pilots or revenue.
 
 **Claim Check, measured on trusted code only** (the Python standard library, code written for the tests, and
 refactors that agents wrote for a trial). Here and below, "no difference" means that none was found on the inputs
 tried. It is not proof:
 - **Planted changes.** We took 80 standard-library functions from 28 modules, drawn at random and then screened to
   functions it can run, and planted 318 single-point changes in them. It gave a reproduced counterexample for 242
-  (76.1%), 178 of them at tier A. Of the 281 changes whose changed line ran in an input it compared, it caught 242
+  (76.1%), 48 of them at tier A under the present rule (178 under the rule before it). Of the 281 changes whose changed line ran in an input it compared, it caught 242
   (86.1%). Some planted changes cannot change behavior at all, so these are lower bounds. Without input inference it
   caught 191 (60.1%).
 - **False positives.** It gave no counterexample on any of 289 rewrites that preserve behavior (8 it could not check),
   or on 160 functions compared with themselves (127 no difference, 33 it could not check).
 - **Adversarial hunt.** We wrote 340 old/new pairs to fool it. This is not a held-out test: earlier misses on these
   pairs became fixes to the engine. Reading the code showed 11 of the labels to be wrong, and we corrected them. It
-  then found 162 of the 164 real differences (140 at tier A). It gave no tier-A counterexample on any of the 176
+  then found 162 of the 164 real differences (132 at tier A under the present rule; 140 before it). It gave no tier-A counterexample on any of the 176
   pairs that preserve behavior, but 56 of those got a tier-B flag with a caveat, which is why its comment folds tier
   B away. It misses differences outside what it treats as input, such as a renamed environment variable.
 - **Refactor trial (pre-registered).** Six agents, all one current model, refactored 60 standard-library functions
@@ -202,8 +202,8 @@ tried. It is not proof:
   exposed). Three reading-only AI reviewers of the same model approved all 108, the contradicted one included. Their
   one request for changes found a difference Claim Check missed. On careful refactors of small functions, Claim
   Check almost always found no difference. That is evidence that the claims held, not proof.
-- **Engineering.** 295 Claim Check tests and 22 tests of the GitHub Action pass on Python 3.12 and 3.13. The
-  repository's whole suite passed in a fresh clone on 23 Dec 2026 (1,189 passed, 22 skipped). The Action has been
+- **Engineering.** The repository's whole suite passed in a fresh clone of `0403757` on 30 Dec 2026: 1,903 tests,
+  none skipped (Python 3.13, as root, with Lean and TLC), the Claim Check and GitHub Action tests among them. The Action has been
   tested on simulated pull-request events, not yet on GitHub's own runners. Claim Check is meant to be free in CI,
   but no open-source license is chosen yet.
 

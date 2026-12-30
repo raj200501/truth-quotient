@@ -8,8 +8,8 @@ Do not post this until all of the following hold:
   engine (the standard library at `2f5df1a` and again at `b8a6252`, the second pilot's engine, with every verdict the
   same; the hunt at `f58be1f`), so post 11's "the validations were run again" holds. Post 9's trial was not run again:
   it ran on the engine before those changes.
-- **Posts 6 and 12 still describe the released version.** Post 6 describes the sandbox at `7eb0439`, which unmerged
-  work changes. Post 12 says the Action has not yet run on GitHub's own runners; change that line if it has.
+- **Posts 6 and 12 still describe the released version.** Post 6 describes the sandbox at `7eb0439`; the engine
+  work merged since changes it, so check post 6 against docs/CLAIM_CHECK.md before posting. Post 12 says the Action has not yet run on GitHub's own runners; change that line if it has.
 - **Every counterexample in someone else's code has gone to its maintainer privately first.** Report it as "the
   claim is contradicted on this input", with the script.
 

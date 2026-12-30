@@ -1,7 +1,7 @@
 # Pitch drafts
 
-Drafts for the two founders, not for publication. Words in braces, such as `{PILOT2_VERDICTS}` and
-`{FOUNDER_1_NAME}`, are filled in after the second pilot and by the founders. Every number in them traces to a
+Drafts for the two founders, not for publication. Words in braces, such as `{FOUNDER_1_NAME}`, are
+filled in by the founders. Every number in them traces to a
 source in the repository through [CLAIMS.md](CLAIMS.md); a number that changes there changes here.
 
 | File | What it is |

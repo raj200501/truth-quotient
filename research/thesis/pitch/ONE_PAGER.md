@@ -57,8 +57,9 @@ contradicted claims on real pull requests, our plan makes it a feature of the ho
 Check.
 
 **What's next.**
-- Claim Check: *[if KC1 passed]* the main study, with blind adjudication before any rate; *[if it fired]* more work
-  on reach.
+- Claim Check: precision first (arguments built from the types and uses the code shows; changes the pull request
+  states graded as disclosed), then reach. Measuring again needs a new plan revision, the validations run again and a
+  fresh draw.
 - Mainprise: 20 conversations with engineering leaders who run AI approvers; five SOC 2 audit firms' answers; three
   paid 60-day shadow pilots; a decision memo against every kill criterion.
 
