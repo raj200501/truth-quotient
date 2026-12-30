@@ -268,6 +268,25 @@ The 31 old packages above, run again on the same day's code, give the same 9,883
 *30 Dec 2026.* Many projects refuse code that `black` would lay out differently. We formatted ten of the old packages with it, 3,079 files, and then ran `tq debt --write`. Of 1,634 functions that it tidied, `black` wants another layout in 10 places, each a statement that now fits on fewer lines, so run the formatter after it. At first there were some more, where an empty line stayed behind after a `pass` or `return`; the tool now takes those along.
 Ruff's findings, without those on long lines, go from 28,757 to 26,950. A few rules get up to 8 more, such as SIM201: the tool writes `not a == b`, as `a != b` can be something else.
 
+## Tools for type hints and docstrings
+
+*30 Dec 2026.* On eight of the old packages:
+
+| Tool | proved | not proved | not covered |
+| --- | --- | --- | --- |
+| autotyping, `--aggressive` | 27,525 | 1,921 | 203 |
+| docformatter 1.7.8 | 13,605 | 220 | 81 |
+| com2ann | 296 | 17 | 23 |
+| no_implicit_optional | 138 | 0 | 10 |
+| teyit | 67 | 466 | 0 |
+
+- **docformatter changes strings that are no docstrings**, and the tool refuses those functions: it joins the lines of HTML and of templates, and puts a full stop after texts, as in `u"""Failed: '%s'.""" % uri` in rdflib. A function of only `return """<html>`, `<p>two` and `"""`, on three lines, is enough to see it. In tornado it changes what two tests of templates load.
+- The hints that were refused are in functions inside others, as Python evaluates those each time the outer one runs.
+- teyit writes `assertIsNone(x)` for `assertTrue(x is None)`, and another check gives another message.
+- add-trailing-comma changes no function.
+
+This was slow at first, ten minutes for autotyping's 29,649 records. Where only a hint or a docstring changed, the tool no longer compares spellings, and takes half of that. The verdicts are the same.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

@@ -1305,3 +1305,12 @@ def test_a_call_in_place_of_a_copy_has_a_condition(monkeypatch):
 ])
 def test_what_goes_takes_the_empty_lines_before_it_along(old, new):
     assert tidy.tidy(old, "f", frozenset(), 100)[0] == new
+
+
+def test_a_type_hint_alone_adds_no_other_condition():
+    """The code is the same, so nothing in it has to be read as another spelling."""
+    text = "def f(a)%s:\n    try:\n        a()\n    except IOError:\n        pass\n    with contextlib.suppress(OSError):\n        a()\n"
+    [(name, assumed, versions)] = cli.changed(Module(text % ""), Module(text % " -> None"))
+    assert assumed == ["nothing reads its type hints, which changed"] and ast.dump(versions[0]) == ast.dump(versions[1])
+    [(name, assumed, _)] = cli.changed(Module(text % ""), Module((text % " -> None").replace("OSError", "IOError")))
+    assert len(assumed) > 1
