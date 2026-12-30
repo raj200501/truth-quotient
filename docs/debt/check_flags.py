@@ -1,4 +1,5 @@
 """Ways to change a flag that `tq debt --write` might not notice, as it takes away the code behind a flag that is always False.
+And ways to change a function, as a copy of it becomes a call of it.
 
     python docs/debt/check_flags.py
 
@@ -58,10 +59,70 @@ CASES = {
 }
 
 
+def fn(name, body="    for x in xs:\n        if x == k:\n            return True\n    return False\n", sig="xs: list[int], k: int"):
+    return f"def {name}({sig}):\n{body}\n\n"
+
+
+A, B = fn("a1"), fn("b1")
+
+
+def two(top="", mid="", end="", a=A, b=B, **others):
+    return {**files(**others), "a.py": top + a + mid + b + end}
+
+
+# what: (the files, whether b1, a copy of a1, may become a call of a1)
+COPIES = {
+    'nothing': (two(), True),
+    'star after': (two(end="from m import *\n"), False),
+    'star between': (two(mid="from m import *\n\n\n"), False),
+    'star before': (two(top="from m import *\n\n\n"), True),
+    'try star after': (two(end="try:\n    from _fast import *\nexcept ImportError:\n    pass\n"), False),
+    'import after': (two(end="from m import a1\n"), False),
+    'try import after': (two(end="try:\n    from _fast import a1\nexcept ImportError:\n    pass\n"), False),
+    'rebound': (two(end="a1 = cached(a1)\n"), False),
+    'global': (two(end="def g():\n    global a1\n    a1 = b1\n"), False),
+    'cycle a1=b1': (two(end="a1 = b1\n"), False),
+    'del': (two(end="del a1\n"), False),
+    'decorated first': (two(a="@slow\n"+A), False),
+    'decorated second': (two(b="@cache\n"+B), False),
+    'defined twice': (two(end="\n\n"+A), False),
+    'under if': (two(a="if X:\n"+"".join("    "+l+"\n" if l else "\n" for l in A.splitlines())), False),
+    'globals': (two(end="globals()['a1'] = b1\n"), False),
+    'globals other': (two(end="globals()['zz'] = b1\n"), True),
+    'patched elsewhere': (two(t_DOT_py="mock.patch('a.a1')\n"), False),
+    'patched elsewhere object': (two(t_DOT_py="mock.patch.object(a, 'a1')\n"), False),
+    'monkeypatch.setattr': (two(t_DOT_py="def t(monkeypatch):\n    monkeypatch.setattr(a, 'a1', x)\n"), False),
+    'set elsewhere': (two(t_DOT_py="import a\na.a1 = x\n"), False),
+    'set elsewhere as': (two(t_DOT_py="import a as q\nq.a1 = x\n"), False),
+    'set elsewhere tuple': (two(t_DOT_py="import a\na.a1, z = x\n"), False),
+    'set elsewhere with': (two(t_DOT_py="import a\nwith x as a.a1: pass\n"), False),
+    'patch.multiple': (two(t_DOT_py="mock.patch.multiple('a', a1=x)\n"), False),
+    'patch.dict': (two(t_DOT_py="mock.patch.dict('a.__dict__', {'a1': x})\n"), False),
+    'setattr const': (two(t_DOT_py="setattr(a, 'a1', x)\n"), False),
+    'deleted elsewhere': (two(t_DOT_py="del a.a1\n"), False),
+    'only called': (two(t_DOT_py="import a\na.a1([], 1)\n"), True),
+    'imported': (two(t_DOT_py="from a import a1\n"), True),
+    'defaults': (two(a=fn("a1",sig="xs: list[int], k: int = 1"),b=fn("b1",sig="xs: list[int], k: int = 2")), False),
+    'param named as first': (two(b=fn("b1",sig="xs: list[int], a1: int").replace("== k","== a1")), False),
+    'other annotation': (two(b=fn("b1",sig="xs: list[str], k: str")), True),
+    'swapped params': (two(b=fn("b1",sig="k: int, xs: list[int]")), False),
+    'recursive': (two(a=fn("a1","    for x in xs:\n        if a1(xs, x):\n            return True\n    return False\n"),b=fn("b1","    for x in xs:\n        if b1(xs, x):\n            return True\n    return False\n")), False),
+    'async': (two(a="async "+A), False),
+    '__all__': (two(top="__all__ = ['a1', 'b1']\n\n\n"), True),
+    'by name in file': (two(end="def g(v):\n    setattr(sys.modules[__name__], 'a1', v)\n"), False),
+    'load_into': (two(end="load_into(__name__)\n"), False),
+    'code swapped': (two(end="a1.__code__ = b1.__code__\n"), False),
+    'code swapped elsewhere': (two(t_DOT_py="a.a1.__code__ = x\n"), False),
+    'defaults set': (two(end="a1.__defaults__ = (1,)\n"), True),
+    'numba by loop': (two(end="for n in ['a1']:\n    globals()[n] = jit(globals()[n])\n"), False),
+    'constant differs': ({"a.py":"K = 1\nJ = 2\n\n\n"+fn("a1","    for x in xs:\n        if x == K:\n            return True\n    return False\n","xs: list[int]")+fn("b1","    for x in xs:\n        if x == J:\n            return True\n    return False\n","xs: list[int]")}, False),
+}
+
+
 def main():
     wrong = 0
     with tempfile.TemporaryDirectory() as top:
-        for i, (what, (texts, may)) in enumerate(CASES.items()):
+        for i, (what, (texts, may)) in enumerate([*CASES.items(), *COPIES.items()]):
             folder = pathlib.Path(top, str(i))
             for name, text in texts.items():
                 (folder / name).parent.mkdir(exist_ok=True, parents=True)
@@ -69,10 +130,11 @@ def main():
             subprocess.run(["git", "init", "-q", folder], check=True)
             for given in (folder / "a.py", folder):   # the second finds nothing more if the first took the flag away
                 subprocess.run([sys.executable, "-W", "ignore", "-m", "tq", "debt", given, "--write"], cwd=ROOT, stdout=subprocess.DEVNULL)
-            gone = "if NEW" not in (folder / "a.py").read_text()
+            now = (folder / "a.py").read_text()
+            gone = "if NEW" not in now if i < len(CASES) else "return a1(" in now.split("def b1")[-1] or "return b1(" in now
             wrong += gone and not may
             print("BAD " if gone and not may else "ok  ", "gone" if gone else "kept", what, flush=True)
-    print(f"{wrong} flags taken away that may change")
+    print(f"{wrong} wrong")
     sys.exit(bool(wrong))
 
 

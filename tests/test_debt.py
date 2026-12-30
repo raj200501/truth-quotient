@@ -1539,3 +1539,13 @@ def test_a_flag_that_its_own_file_may_set_by_name_stays(tmp_path, more, kept):
         def check(self, old, new, name):
             return {"function": name, "verdict": "proved", "why": "", "assumes": []}
     assert ("if NEW" in cli.clean(str(tmp_path / "a.py"), text, None, Yes(), lambda record: None)[0]) is kept
+
+
+@pytest.mark.parametrize("text, may", [
+    ("a.a1([], 1)", False), ("if a.a1 (x) == 2: pass", False), ("from a import a1", False), ("a.a11 = 1", False), ("a.a1 = x", True), ("a.a1, z = x", True),
+    ("with x as a.a1: pass", True), ("del a.a1", True), ("patch.multiple('a', a1=x)", True), ("patch('a.a1')", True), ("a.a1.__code__ = x", True),
+])
+def test_what_in_another_file_may_replace_a_function(tmp_path, text, may):
+    (tmp_path / "a.py").write_text("")
+    (tmp_path / "b.py").write_text(text)
+    assert bool(cli.mentioned_elsewhere(str(tmp_path / "a.py"), ["a1"], cli.PATCHED)) is may

@@ -274,8 +274,10 @@ class Checker:
 
 def by_name(module):
     """Whether the file reads or changes names of its own in ways that don't show which, such as setattr(module, name, ..)."""
+    if any(isinstance(s, ast.Expr) and isinstance(s.value, ast.Call) and any(isinstance(n, ast.Name) and n.id == "__name__" for n in ast.walk(s)) for s in module.tree.body):
+        return True   # load_into(__name__) may set anything here
     return any((isinstance(n, ast.Name) and n.id in ("globals", "locals", "vars", "setattr", "delattr", "exec", "eval", "__dict__"))
-               or (isinstance(n, ast.Attribute) and n.attr in ("__dict__", "modules", "import_module")) for n in ast.walk(module.tree))
+               or (isinstance(n, ast.Attribute) and n.attr in ("__dict__", "modules", "import_module", "__code__")) for n in ast.walk(module.tree))
 
 
 def called(module, name):
@@ -285,7 +287,8 @@ def called(module, name):
     return call.func.id if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in module.functions else None
 
 
-PATCHED = rb"""['"](?:[\w.]+\.)?%s['"]|\.%s\s*=[^=]"""     # "orders.has_sku", "has_sku", orders.has_sku = ..
+# "orders.has_sku", "has_sku", patch.multiple(orders, has_sku=..), and orders.has_sku unless it is called there: it may be set, as in `with x as orders.has_sku`
+PATCHED = rb"""['"](?:[\w.]+\.)?%s['"]|\bmultiple\([^)]*\b%s\s*=|\.%s\b(?!\s*\()"""
 
 
 def mentioned_elsewhere(path, names, form=rb"\b%s\b"):
@@ -452,8 +455,6 @@ def clean(path, text, only, checker, say, width=100, skip=()):
     old = Module(text)
     dynamic = by_name(old)
     flags = {n: v for n, v in old.constants.items() if type(v) is bool and n.isupper() and not dynamic}
-    if any(isinstance(s, ast.Expr) and isinstance(s.value, ast.Call) and any(isinstance(n, ast.Name) and n.id == "__name__" for n in ast.walk(s)) for s in old.tree.body):
-        flags = {}   # load_into(__name__) may set anything here
     texts = " ".join(n.value for n in ast.walk(old.tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)) if flags else ""
     flags = {n: v for n, v in flags.items() if not re.search(rf"\b{n}\b", texts)}   # __all__ = ["NEW"], or getattr(m, "NEW")
     flags = {n: v for n, v in flags.items() if n not in mentioned_elsewhere(path, flags)} if flags else {}

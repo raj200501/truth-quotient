@@ -365,6 +365,11 @@ None of the 163 files with such an import in our old packages has a constant bef
 *30 Dec 2026.* `check_flags.py` puts a flag that is False in a small repository, and beside it 36 things that may change it or don't. What another file mentions was seen each time: in scripts, notebooks, settings, a Dockerfile. In its own file seven ways went unseen, and the code behind the flag was removed: its name in a string (as in `__all__`, `getattr(m, "NEW")` or a list of flags), `execfile`, `f.__globals__`, the `f_globals` of a frame, and `load_into(__name__)`. In all of these the flag now stays.
 Not seen is another file that sets names that it computes, as in `for k in x: setattr(a, k, True)`. The `assumes` line says so.
 
+## Ways to change a function that a copy calls
+
+*30 Dec 2026.* If `b1` is a copy of `a1`, the tool writes `return a1(xs, k)` in it, so `b1` changes with `a1`. We tried 44 files where something may replace `a1`, or not. Seven went unseen: in another file `a.a1, z = x`, `with x as a.a1`, `del a.a1`, `patch.multiple("a", a1=x)` and `a.a1.__code__ = x`; in the same one `a1.__code__ = ..` and `load_into(__name__)`. In these the copy now stays.
+For another file it is now enough that it has `a.a1` without a call, so a copy may also stay without need, as with `map(a.a1, y)`.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
