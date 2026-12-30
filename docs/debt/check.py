@@ -78,6 +78,8 @@ PAIRS += [
     ("async", "async " + POSITIVE, "def f(a: int):\n    return a > 0\n", "not covered"),
     ("an annotation that holds", TRUE.replace("bool", "bool = True"), TRUE.replace("bool", "bool = True").replace("a == True", "a"), "proved"),
     ("an annotation that the default breaks", TRUE.replace("bool", "bool = 5"), TRUE.replace("bool", "bool = 5").replace("a == True", "a"), "not covered"),
+    ("a constant that a star import may replace", "L = 10\nfrom m import *\ndef f(a: int):\n    return not a < L\n", "L = 10\nfrom m import *\ndef f(a: int):\n    return a >= L\n", "not covered"),
+    ("an annotation that a constant breaks", "D = 5\n" + TRUE + "f(D)\n", "D = 5\n" + TRUE.replace("a == True", "a") + "f(D)\n", "not covered"),
     ("an annotation that a call breaks", TRUE + "f(5)\n", TRUE.replace("a == True", "a") + "f(5)\n", "not covered"),
 ]
 

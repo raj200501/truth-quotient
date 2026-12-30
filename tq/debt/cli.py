@@ -127,6 +127,7 @@ class Checker:
                 raise Unsupported(f"one version returns {before.result}, the other {after.result}")
             out["assumes"] = (before if before.only_equal == after.only_equal else after if before.only_equal else before).assumed + [f"nothing changes {c} from {m.constants[c]} while the program runs"
                                                for m, used in ((old, mine), (new, theirs)) for c in sorted(used - set(free))]
+            out["assumes"] += [f"nothing makes {c} anything but {'a bool' if type(old.constants[c]) is bool else 'an int'}" for c in free]
             if called(old, name) != called(new, name):
                 out["assumes"] += [f"nothing replaces {n} while the program runs" for n in (called(old, name), called(new, name)) if n]
             broken = contradicted(old, name, out["assumes"]) or contradicted(new, name, out["assumes"])

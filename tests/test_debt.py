@@ -1513,3 +1513,16 @@ def test_an_annotation_is_a_condition_too(arguments, assumed, broken):
     module = Module(f"def f({arguments}):\n    if a == True:\n        return 1\n    return 2\n")
     function = model.read(module, "f")
     assert function.assumed == [assumed] and model.contradicted(module, "f", function.assumed) == broken
+
+
+def test_a_star_import_may_bring_another_value_of_a_constant():
+    for text, known in (("L = 10\nfrom m import *", {}), ("from m import *\nL = 10", {"L": 10}), ("L = True\ntry:\n    from m import *\nexcept E: pass\nK = 2", {"K": 2}),
+                        ("L = 10\nfrom m import x", {"L": 10})):
+        assert Module(text).constants == known
+
+
+def test_a_constant_that_a_function_is_called_with_can_break_a_condition():
+    says = ["a is a bool (as its annotation says)"]
+    for top, broken in (("D = 5", True), ("D = True", False), ("D = 5\nD = x", False)):
+        assert bool(model.contradicted(Module(f"{top}\ndef f(a: bool): pass\nf(D)"), "f", says)) is broken
+        assert bool(model.contradicted(Module(f"{top}\ndef f(a: bool = D): pass"), "f", says)) is broken

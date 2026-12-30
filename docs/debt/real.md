@@ -354,6 +354,12 @@ Two of the scripts stopped with an error of their own, and are fixed: `check_mod
 *30 Dec 2026.* `def f(a: bool = 5)` with `if a:` for `if a == True:` was proved, and no condition said that `a` must be a bool: the tool believed the annotation. Python doesn't, and `f()` gives another result. An annotation is now a condition like any other, "a is a bool (as its annotation says)", and it is compared with the defaults and the calls in the file.
 This is rare. Of 37,842 functions in 14 newer packages the tool reads 41 by their values, 14 of them with such an annotation, and none of those is contradicted in its file.
 
+## A constant, and then `from m import *`
+
+*30 Dec 2026.* A settings file often sets `NEW = False` and then has `from local_settings import *`, which may set it to True. The tool took `NEW` for a flag that is always False, and removed `if NEW:` with what is in it. Now it doesn't take such a name for a constant. If the import comes first, it still does.
+For a constant that both versions read, `assumes` now says that it stays an int or a bool. And `f(D)` with `D = 5` in the file now contradicts "a is a bool", as `f(5)` did.
+None of the 163 files with such an import in our old packages has a constant before it.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

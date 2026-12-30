@@ -8,9 +8,9 @@ ok   range(n): proved
 ok   a constant that both versions read: proved
 ok   strings: proved
 ok   a chain of strings: proved
-ok   a misspelt string: different: f(['opened']): before [], after ['opened']
-ok   all for any: different: f([], -1): before False, after True
-ok   >= for >: different: f([-1], -1): before [], after [-1]
+ok   a misspelt string: different: f(['open']): before ['open'], after []
+ok   all for any: different: f([], 1): before False, after True
+ok   >= for >: different: f([0], 0): before [], after [0]
 ok   the last match for the first: different: f([0, 1], -1): before 0, after 1
 ok   i += 1 forgotten: different: f([-1, 2], 2): before True, after still running after 150 loop steps
 ok   an index one too far: different: f([], -1): before False, after raises IndexError
@@ -40,6 +40,8 @@ ok   is for ==: not covered: line 2: comparison a is 1
 ok   async: not covered: no function f at the top of the file
 ok   an annotation that holds: proved
 ok   an annotation that the default breaks: not covered: a is taken for a bool, but in the file it is also 5
+ok   a constant that a star import may replace: not covered: line 4: the name L
+ok   an annotation that a constant breaks: not covered: a is taken for a bool, but in the file it is also D
 ok   an annotation that a call breaks: not covered: a is taken for a bool, but in the file it is also 5
 ok   162 one-step changes: plain Python tells 57 apart from the old version. Of those TLC finds 47, Rattle refuses 10 more, and 0 are proved
 ok   of the rest, 2 are proved, 0 are not, and 103 are outside the subset

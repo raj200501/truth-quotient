@@ -159,7 +159,10 @@ class Module:
                 self.top.add(node.rest)
             todo += ast.iter_child_nodes(node)
         self.top |= {n for node in ast.walk(self.tree) if isinstance(node, ast.Global) for n in node.names} | changed
-        for node in self.tree.body if "*" not in changed else ():
+        everything = [any(isinstance(n, ast.ImportFrom) and n.names[0].name == "*" for n in ast.walk(node)) for node in self.tree.body]
+        for i, node in enumerate(self.tree.body) if "*" not in changed else ():
+            if any(everything[i + 1:]):
+                continue   # LIMIT = 10, and then from m import *, which may bring another LIMIT
             if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
                     and bound.count(node.targets[0].id) == 1):
                 value = node.value
@@ -228,7 +231,7 @@ def contradicted(module, name, conditions):
             given += [*zip(order, n.args[:plain]), *((k.arg, k.value) for k in n.keywords)]
     for p, value in given:
         if p in asked:
-            seen = kinds(value)
+            seen = kinds(ast.Constant(module.constants[value.id]) if isinstance(value, ast.Name) and value.id in module.constants else value)
             if "tuple" in seen if asked[p] == "no tuple" else seen - FITS[asked[p]] - ({k for k in seen if " of " in k} if "plain" in asked[p] else set()):
                 return f"{p} is taken for {asked[p]}, but in the file it is also {ast.unparse(value)[:60]}" if asked[p] != "no tuple" else \
                     f"{p} must be no tuple, but in the file it is also {ast.unparse(value)[:60]}"
