@@ -292,6 +292,11 @@ This was slow at first, ten minutes for autotyping's 29,649 records. Where only 
 *30 Dec 2026.* We made 15 files such as a function of 20,000 lines, 90 `if` in each other, and a list of 60,000 numbers. None made the tool crash. It leaves a file alone, and says so, if something in it is nested too deeply, such as 900 `elif` or a sum of 3,000 terms.
 Files with many functions were slow, as the tool read the whole file again for each edit. Now it works on one statement at the top of the file at a time, and compares the whole file once at the end. With 1,000 functions to tidy that takes 6 seconds in place of 137, with 8,000 it takes 74. On eleven old packages and Python's library the records and the files written are the same as before, byte for byte.
 
+## Single commits
+
+*30 Dec 2026.* As a reviewer would use `--against`: 255 commits of click, pytest, httpx, attrs, black, packaging and sphinx whose message starts with "simplify", "refactor", "clean up" or the like. It proves all of 12 commits and a part of 48 more: 355 records, of which 15 are for functions whose code changed. We read those 15, and all are right. Of the 12, 9 only change docstrings or type hints.
+So for most of what people call a clean-up it gives no proof. Many do change something, such as black's "Remove unnecessary if-statement" and sphinx's `cls(namespace, overrides)` for `cls(namespace, overrides or {})`, and it says where. Others rely on what the reader knows, such as that a `cast` does nothing. Of 25,968 planted mistakes, no harmful one passes.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
