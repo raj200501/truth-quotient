@@ -69,7 +69,7 @@ def replaced(tree):
     def is_space(e):
         if isinstance(e, ast.Call) and called(e) in ("globals", "locals", "vars"):
             return is_module(e.args[0]) if e.args else called(e) == "globals" or at_top(e)
-        return isinstance(e, ast.Attribute) and e.attr == "__dict__" and is_module(e.value) or (
+        return isinstance(e, ast.Attribute) and (e.attr == "__dict__" and is_module(e.value) or e.attr in ("__globals__", "func_globals", "f_globals")) or (
             isinstance(e, ast.Name) and isinstance(e.ctx, ast.Load) and e.id in spaces)
 
     def at_top(n):
@@ -99,7 +99,7 @@ def replaced(tree):
             names.update(t.id for n in everything if isinstance(n, ast.Assign) and kind(n.value) for t in n.targets if isinstance(t, ast.Name))
     for n in everything:
         args = n.args if isinstance(n, ast.Call) else ()
-        if called(n) in ("exec", "eval") and isinstance(n.func, ast.Name) and (len(args) < 2 or isinstance(args[1], (ast.Constant, ast.Starred))):
+        if called(n) in ("exec", "eval", "execfile") and isinstance(n.func, ast.Name) and (len(args) < 2 or isinstance(args[1], (ast.Constant, ast.Starred))):
             out.add("*")
         elif called(n) in ("setattr", "delattr", "__setattr__") and args and is_module(args[0]):
             out |= said(args[1]) if len(args) > 1 else {"*"}

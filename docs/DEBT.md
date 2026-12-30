@@ -137,7 +137,7 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
   so on where a guess is wrong. Another type, such as a NumPy array, may behave differently.
 - It takes builtins such as `list` for what they are, unless the file itself gives them another meaning. Another file that does so is not seen.
 - It holds for ints that fit in 64 bits and lists that fit in memory.
-- A flag is folded only if no other code file in the repository mentions it. A copy becomes a call only if no other code file patches the original, as in `mock.patch("orders.has_sku")`.
+- A flag is folded only if no other code file in the repository mentions it, and its own file has it in no string ([`debt/check_flags.py`](debt/check_flags.py) tries 37 ways to change one). A copy becomes a call only if no other code file patches the original, as in `mock.patch("orders.has_sku")`.
   Both stay if the file itself uses `globals()`, `setattr`, `exec` or the like. Setting one by a computed name from another file would go unseen; `assumes` says so.
 - For control flow, it is about what the function does and in which order. Code that looks at its own source, line numbers or bytecode can tell.
 - `--write` puts the new text in a temporary file next to yours and then swaps the two, so a full disk or a killed run leaves the old file or the new one, never half of one. A killed run can leave a `.tq-*.tmp` behind. A file that can't be written is named, and the others are still done. A file with a second name (a hard link) is written in place, without that protection.

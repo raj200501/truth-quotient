@@ -452,6 +452,10 @@ def clean(path, text, only, checker, say, width=100, skip=()):
     old = Module(text)
     dynamic = by_name(old)
     flags = {n: v for n, v in old.constants.items() if type(v) is bool and n.isupper() and not dynamic}
+    if any(isinstance(s, ast.Expr) and isinstance(s.value, ast.Call) and any(isinstance(n, ast.Name) and n.id == "__name__" for n in ast.walk(s)) for s in old.tree.body):
+        flags = {}   # load_into(__name__) may set anything here
+    texts = " ".join(n.value for n in ast.walk(old.tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)) if flags else ""
+    flags = {n: v for n, v in flags.items() if not re.search(rf"\b{n}\b", texts)}   # __all__ = ["NEW"], or getattr(m, "NEW")
     flags = {n: v for n, v in flags.items() if n not in mentioned_elsewhere(path, flags)} if flags else {}
     records, first, now = [], {}, text
     for name, node in old.functions.items():

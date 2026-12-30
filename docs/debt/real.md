@@ -360,6 +360,11 @@ This is rare. Of 37,842 functions in 14 newer packages the tool reads 41 by thei
 For a constant that both versions read, `assumes` now says that it stays an int or a bool. And `f(D)` with `D = 5` in the file now contradicts "a is a bool", as `f(5)` did.
 None of the 163 files with such an import in our old packages has a constant before it.
 
+## More ways to change a flag
+
+*30 Dec 2026.* `check_flags.py` puts a flag that is False in a small repository, and beside it 36 things that may change it or don't. What another file mentions was seen each time: in scripts, notebooks, settings, a Dockerfile. In its own file seven ways went unseen, and the code behind the flag was removed: its name in a string (as in `__all__`, `getattr(m, "NEW")` or a list of flags), `execfile`, `f.__globals__`, the `f_globals` of a frame, and `load_into(__name__)`. In all of these the flag now stays.
+Not seen is another file that sets names that it computes, as in `for k in x: setattr(a, k, True)`. The `assumes` line says so.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

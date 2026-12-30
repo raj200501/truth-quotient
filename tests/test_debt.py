@@ -1526,3 +1526,16 @@ def test_a_constant_that_a_function_is_called_with_can_break_a_condition():
     for top, broken in (("D = 5", True), ("D = True", False), ("D = 5\nD = x", False)):
         assert bool(model.contradicted(Module(f"{top}\ndef f(a: bool): pass\nf(D)"), "f", says)) is broken
         assert bool(model.contradicted(Module(f"{top}\ndef f(a: bool = D): pass"), "f", says)) is broken
+
+
+@pytest.mark.parametrize("more, kept", [
+    ("", False), ("load_into(__name__)", True), ("log = getLogger(__name__)", False), ("__all__ = ['NEW']", True), ("def g(m): return getattr(m, 'NEW')", True), ("FLAGS = ['RENEW', 'NEW_ONE']", False), ("execfile('local.py')", True),
+    ("f.__globals__['NEW'] = True", True), ("f.__globals__['OLD'] = True", False), ("sys._getframe().f_globals.update(x)", True), ("print(sys._getframe(1).f_globals['__name__'])", False),
+])
+def test_a_flag_that_its_own_file_may_set_by_name_stays(tmp_path, more, kept):
+    text = f"NEW = False\n\n\ndef f(a: int):\n    if NEW:\n        return a > 1\n    return a > 2\n\n\n{more}\n"
+
+    class Yes:
+        def check(self, old, new, name):
+            return {"function": name, "verdict": "proved", "why": "", "assumes": []}
+    assert ("if NEW" in cli.clean(str(tmp_path / "a.py"), text, None, Yes(), lambda record: None)[0]) is kept
