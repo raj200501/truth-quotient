@@ -261,7 +261,7 @@ It showed that a link in a folder was followed: ansible has 300 such links, and 
 
 *30 Dec 2026.* Django 2.2.28, with its tests. `tq debt --write` tidies 553 functions in 240 files, all proved, with 1,832 lines out and 1,333 in, in a minute and a half. Most have an `else` after a branch that leaves. Django's own 12,761 tests, run with SQLite on Python 3.11, end the same before and after, one by one: 15 fail or stop in both.
 
-The 31 old packages above, run again on the same day's code, give the same 9,883 proofs. Of the files written, only two of theirs differ, as a line that does nothing now stays if it has a comment. In Ansible, 296 files that are links are now left alone.
+The 31 old packages above, run again on the same day's code, give the same 9,883 proofs. Of the files written, only two of theirs differ, as an edit that would lose a comment is no longer made. In Ansible, 296 files that are links are now left alone.
 
 ## This repository
 
