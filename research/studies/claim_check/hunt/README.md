@@ -80,7 +80,7 @@ corrections below (`corrected_label` in `results.json`):
     difference: every call now starts at the same depth with the same recursion headroom, so `depth_sum(997)`, which
     ran out of stack in the new version only when called from deep inside the search, returns in both.
 - **One verdict depends on the checker's build.** `set-of-objects-order` was tier B, with the set-order caveat, at
-  `c68e2e7`, and unknown in every other run, `901d8c8` included. Its old version lists names in the iteration order
+  `c68e2e7` and in the run at `68f8428`, and unknown in every other run, `901d8c8` included. Its old version lists names in the iteration order
   of a set of objects, which follows their memory addresses, so whether the difference repeats in fresh processes
   can change with the checker's own code. Within one commit it did not change (both runs, and the run with installed
   packages, agreed). Either verdict fits the label, since a caller cannot rely on a set's order; neither is tier A.

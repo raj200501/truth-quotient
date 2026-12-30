@@ -676,7 +676,7 @@ needed 24; blind review confirmed 3 of that pilot's 15 tier-A counterexamples as
   Run with installed packages imported for real instead of stand-ins, one verdict changes: a tier-B flag that
   came from a stand-in goes away. A second run at the same commit gave the same verdict on every pair. One
   behavior-preserving pair, whose old version lists objects' names in a set's order, which follows their
-  memory addresses, was tier B (with the set-order caveat) at one engine commit and unknown at the others.
+  memory addresses, was tier B (with the set-order caveat) at two engine commits, `c68e2e7` and `68f8428`, and unknown at the others.
 
   The 2 misses are under Limits. After the input changes under Build inputs, the job the checker runs is the same
   for every pair but one, whose `path` parameter is now offered the fixture folder, and one more pair's input is an
