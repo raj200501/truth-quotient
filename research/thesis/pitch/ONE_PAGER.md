@@ -53,7 +53,7 @@ contradicted claims on real pull requests, our plan makes it a feature of the ho
 - $100M a year would need a second, unsized product: outcome-graded trials of coding agents.
 
 **Status.** No customers, customer pilots or revenue. No organisation has run Mainprise, and no customer has run Claim
-Check. The repository is private for now.
+Check.
 
 **What's next.**
 - Claim Check: *[if KC1 passed]* the main study, with blind adjudication before any rate; *[if it fired]* more work

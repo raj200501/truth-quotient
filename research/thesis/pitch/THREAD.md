@@ -3,8 +3,8 @@
 Do not post this until all of the following hold:
 - **The second pilot has run.** Fill in `{PILOT2_VERDICTS}`, `{PILOT2_BAR}` and `{PILOT2_KC1}` in post 11, and keep
   version A or version B of its last lines.
-- **Readers can run it.** The repository, or at least the Action, is public. Put its address in `{REPO_URL}`. Today
-  the repository is private.
+- **Readers can run it.** The repository, or at least the Action, is public. Put its address in `{REPO_URL}`, and
+  check that the install line works from a machine that is not ours.
 - **The numbers belong to the engine you describe.** Posts 7–9 quote the validations published at commit `7eb0439`.
   The engine changes before the second pilot, and its validations are run again. Replace each number with the re-run
   value, update CLAIMS.md, and check that post 11's sentence "the validations were run again" is true.
