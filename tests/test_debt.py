@@ -1562,3 +1562,22 @@ def test_what_reads_type_hints(more):
 def test_a_t_string_keeps_the_text_of_its_parts(old, new):
     [(_, _, (a, b))] = cli.changed(*(Module(f"def f(a):\n    return {x}\n") for x in (old, new)))
     assert ast.dump(a) != ast.dump(b)
+
+
+@pytest.mark.parametrize("test, made, kept", [
+    ("sys.version_info >= (3, 14)", "", True), ("sys.platform == 'win32' and a", "", True), ("TYPE_CHECKING", "", True), ("not typing.TYPE_CHECKING", "", True),
+    ("a.platform", "", False), ("a", "", False), ("a", "def g(): pass", True), ("a", "class g: pass", True),
+])
+def test_an_else_that_a_type_checker_needs_stays(test, made, kept):
+    text = f"def f(a):\n    if {test}:\n        {made or 'x()'}\n        return 1\n    else:\n        {made or 'y()'}\n        return 2\n"
+    now, _ = cli.tidied(text, None, set(), Trusting(), lambda record: None, 100)
+    assert ("else:" in now) is kept
+
+
+@pytest.mark.parametrize("text, same", [
+    ("    if TYPE_CHECKING:\n        if a:\n            x()\n", True), ("    if a:\n        if sys.version_info >= (3, 14):\n            x()\n", True), ("    if a:\n        if b:\n            x()\n", False),
+    ("    \"\"\"Does nothing.\"\"\"\n    return\n", True), ("    \"\"\"Does it.\"\"\"\n    x()\n    return\n", False), ("    x()\n    return\n", False),
+])
+def test_what_is_there_for_a_reader_or_a_type_checker_stays(text, same):
+    text = f"def f(a):\n{text}"
+    assert (cli.tidied(text, None, set(), Trusting(), lambda record: None, 100)[0] == text) is same

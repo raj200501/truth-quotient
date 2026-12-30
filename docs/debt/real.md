@@ -382,6 +382,11 @@ Not tested: CherryPy's tests don't start on Python 3.11, peewee's aren't in its 
 A t-string keeps the text of its parts, so `t"{str(a)}"` is not `t"{a}"`, and not even `t"{a==1}"` is `t"{a == 1}"`. Of 24 such changes none was approved. New ways to read type hints (`__annotate__`, `annotationlib`) went unseen, and are now known, as is `getfullargspec`.
 It proved 922 clean-ups. We had them written into 250 files of the library, but for 22 that would make a line too long, and ran Python's own tests on both: 41,785 tests with the same outcomes. `test_site` failed first, as the two runs shared a home folder; by itself it passes. Sixteen test files fail in our container with either library.
 
+## Type checkers and linters
+
+*30 Dec 2026.* A clean-up that keeps what the code does can still upset a type checker. We had 26 current packages (SQLAlchemy, pydantic, aiohttp, trio and others) cleaned up, 2,425 functions, and compared what mypy says before and after. It had 27 new complaints. Most were about `if sys.version_info ..: return .. else: ..`, where mypy skips the branch for another Python, and doesn't once the `else` is gone. The others came from a function defined in both branches, and from `if TYPE_CHECKING:` joined with the `if` in it.
+These now stay, and so does a `return` with only a docstring above it, which says that nothing is done on purpose. With that, 2,390 functions are cleaned up and mypy has no new complaint; 10 old ones are gone. Of Ruff's 53,231 (rules E, F, W, B, SIM, RET, PL, UP and C4) 50,471 are left.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

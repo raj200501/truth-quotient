@@ -1,12 +1,12 @@
 Python 3.13.18's standard library
 540 files
-815 tidied
-815 tidied, judged the same
+805 tidied
+805 tidied, judged the same
 0 tidied, but refused
 0 outside
-28,757 changes
-20,348 changes told apart
-8,114 passed
+28,625 changes
+20,275 changes told apart
+8,056 passed
 0 told apart yet passed
-9,251 pieces that pass, of 1199 forms: Rattle proves 9,249, and not 2
+9,181 pieces that pass, of 1190 forms: Rattle proves 9,179, and not 2
 0 not as expected

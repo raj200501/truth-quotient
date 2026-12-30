@@ -69,8 +69,16 @@ def is_elif(source, s):
     return source.lines[s.lineno - 1].encode()[s.col_offset:].startswith(b"elif")
 
 
+def read_by_checkers(test):
+    """A type checker works these out: `if sys.version_info >= (3, 14)`, `if TYPE_CHECKING`, .."""
+    return any(isinstance(n, ast.Attribute) and n.attr in ("version_info", "platform") and isinstance(n.value, ast.Name) and n.value.id == "sys"
+               or getattr(n, "attr", getattr(n, "id", None)) in ("TYPE_CHECKING", "MYPY") for n in ast.walk(test))
+
+
 def joined(source, tests, word):
     """The tests with and/or between them, each in parentheses if it needs them; None if they don't fit on one line."""
+    if any(map(read_by_checkers, tests)):
+        return None
     loose = (ast.IfExp, ast.Lambda, ast.NamedExpr, *((ast.BoolOp,)))
     out = []
     for t in tests:
@@ -129,7 +137,8 @@ def edits(source, function, rebound, width):
                     yield "statements that never run", s.end_lineno + 1, rest[-1].end_lineno, []
             if isinstance(s, ast.Pass) and len(block) > 1 and not noted:
                 yield "pass for nothing", s.lineno, s.lineno, []
-            if isinstance(s, ast.Return) and s.value is None and owner is function and not rest and len(block) > 1 and not noted:
+            if isinstance(s, ast.Return) and s.value is None and owner is function and not rest and not noted \
+                    and len(block) > 1 + (ast.get_docstring(function, clean=False) is not None):
                 yield "a return at the end for nothing", s.lineno, s.lineno, []
             if isinstance(s, ast.Continue) and isinstance(owner, (ast.For, ast.AsyncFor, ast.While)) and part == "body" and not rest and len(block) > 1 and not noted:
                 yield "a continue at the end for nothing", s.lineno, s.lineno, []
@@ -158,7 +167,7 @@ def edits(source, function, rebound, width):
                 if (gives_bool(s.test, rebound) and s.test.lineno == s.test.end_lineno and not source.commented(s.lineno, last)
                         and wide(pad) + len(value) + 7 <= width):
                     yield "an if that returns True or False", s.lineno, last, [f"{pad}return {value}\n"]
-            if s.orelse and leaves(s.body):
+            if s.orelse and leaves(s.body) and not for_type_checkers(s):
                 yield from after_leaving(source, s)
             if s.orelse and all(isinstance(t, ast.Pass) for t in s.orelse) and not is_else_if(source, s):
                 start = s.body[-1].end_lineno + 1
@@ -175,6 +184,15 @@ def edits(source, function, rebound, width):
                     tests = joined(source, [s.test, other.test], "or")
                     if tests and not source.commented(s.lineno, other.lineno) and wide(pad) + len(tests) + 4 <= width and head:
                         yield "two branches that do the same", s.lineno, other.lineno, [f"{pad}if {tests}:\n"]
+
+
+def for_type_checkers(s):
+    """Whether a type checker needs the `else`: it reads `if sys.version_info >= (3, 14): .. else: ..` for one of the two alone, and
+    takes a function that both branches define for one, but for a second one if it comes after the `if`."""
+    if read_by_checkers(s.test):
+        return True
+    made, other = ({n.name for t in branch for n in ast.walk(t) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))} for branch in (s.body, s.orelse))
+    return bool(made & other)
 
 
 def after_leaving(source, s):
