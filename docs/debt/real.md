@@ -342,6 +342,7 @@ For such an x the tool still asked that `format()` and `str()` give the same. Th
 *30 Dec 2026.* `def f(a=2.5)` with `not (a < 1)` for `a >= 1` was proved, "a is an int", though its own default is none. So was `f"{a}"` for `"%s" % a`, "a is no tuple", with `f((1, 2))` in the same file. Now the tool compares such conditions with the defaults of a function at the top of a file and with the values written out in calls of it there. Of the 281 real functions that it reads by their values, 12 had a guess that is wrong by this: `ports` in a test of Twisted was taken for an int, and is bytes.
 It also leaves `super(C, self)` alone if `C` stands for something else in the file too.
 On 936 changed functions of Twisted, pylint, SCons and Babel all records are as before. Of the look-alike pairs 56 are still proved on a condition that is broken, 6 fewer than before: there the value that breaks it comes from elsewhere, so read the `assumes` lines.
+Would it help to look at calls of methods, and at calls from other files? We tried it on 12,213 functions that Ruff changed in 29 packages. 577 conditions are on a parameter, and no call with a value written out breaks one: the one that seemed to is of another function with the same name. So we left it at that.
 
 ## This repository
 
