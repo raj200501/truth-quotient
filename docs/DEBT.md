@@ -118,7 +118,7 @@ The exit status is 0 if every change is proved, 1 if one differs, 3 if one is no
 
 **Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. From 9 on, Rattle may not finish the proof of a right change, and then the tool refuses it. Tabs are fine if all blocks of the file are indented
 with them. Files with both tabs and spaces there, form feeds or mixed line ends are skipped, and the tool names them; Windows line ends are fine, and kept. Skipped too are edits that need a line longer than `--width` (100), and the tool names those functions at the end.
-Of Python 3.13's standard library, it finds something to tidy in 807 functions.
+Of Python 3.13's standard library, it finds something to tidy in 815 functions.
 
 **Values:** functions at the top of a file that take and return ints, bools, strings, lists of ints and lists of strings, or `None` for "not found", with:
 assignments, `if`, `while`, `for` over a parameter or its `range(len(..))`, `return`, `append`, comparisons, `and`/`or`/`not`, `in` a
@@ -163,9 +163,9 @@ True. CPython or rustc had noticed three of them, and the fourth was a crash, bu
 With `--pairs`, Rattle judges such functions beside a changed copy. Of 247 pairs, plain Python tells 65 apart, 26 of them where TLC sees nothing, and none of the 65 is proved. Of the other 182 it proves 149.
 
 [`debt/check_flow.py`](debt/check_flow.py) does the same for control flow, on the standard library ([log](debt/check_flow.log)). Its judge is an interpreter of
-its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 28,633 one-step
-changes it tells 20,260 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Of the 9,203 pieces that
-do pass, Rattle proves 9,201, and the tool refuses the other two: they make no difference, but have ten conditions each, and from about nine the proof may not finish. The whole run takes about 25 minutes on 4 cores. With two or
+its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 28,757 one-step
+changes it tells 20,348 apart from the original, and none of those passes. It also finds all 815 tidied functions the same. Of the 9,251 pieces that
+do pass, Rattle proves 9,249, and the tool refuses the other two: they make no difference, but have ten conditions each, and from about nine the proof may not finish. The whole run takes about 25 minutes on 4 cores. With two or
 three changes at a time (`--steps`), which could hide each other, 37,136 of 56,738 are told apart, and none of those passes either; Rattle wasn't run there. An earlier run
 of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
 

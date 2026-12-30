@@ -344,6 +344,11 @@ It also leaves `super(C, self)` alone if `C` stands for something else in the fi
 On 936 changed functions of Twisted, pylint, SCons and Babel all records are as before. Of the look-alike pairs 56 are still proved on a condition that is broken, 6 fewer than before: there the value that breaks it comes from elsewhere, so read the `assumes` lines.
 Would it help to look at calls of methods, and at calls from other files? We tried it on 12,213 functions that Ruff changed in 29 packages. 577 conditions are on a parameter, and no call with a value written out breaks one: the one that seemed to is of another function with the same name. So we left it at that.
 
+## The attacks, run again
+
+*30 Dec 2026.* The tool has changed much since we recorded the attacks on it, so we ran all of them again: `check.py`, `check_flow.py`, `check_values.py` and `check_wild.py` (both with a new seed), `check_modern.py`, and `check_write.py` on three packages. No wrong change is proved, and no file is written wrongly.
+Two of the scripts stopped with an error of their own, and are fixed: `check_modern.py` at a link to nowhere, and `check_wild.py` at a function with nothing in it to change.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

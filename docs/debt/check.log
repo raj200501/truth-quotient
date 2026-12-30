@@ -9,11 +9,11 @@ ok   a constant that both versions read: proved
 ok   strings: proved
 ok   a chain of strings: proved
 ok   a misspelt string: different: f(['open']): before ['open'], after []
-ok   all for any: different: f([], 1): before False, after True
-ok   >= for >: different: f([1], 1): before [], after [1]
-ok   the last match for the first: different: f([1, 0], -1): before 1, after 0
-ok   i += 1 forgotten: different: f([2, 1], 1): before True, after still running after 150 loop steps
-ok   an index one too far: different: f([], 2): before False, after raises IndexError
+ok   all for any: different: f([], -1): before False, after True
+ok   >= for >: different: f([-1], -1): before [], after [-1]
+ok   the last match for the first: different: f([0, 1], -1): before 0, after 1
+ok   i += 1 forgotten: different: f([-1, 1], 1): before True, after still running after 150 loop steps
+ok   an index one too far: different: f([], 0): before False, after raises IndexError
 ok   another value of a constant: different: f(11): before True, after False
 ok   wrong for lists of more than 6: not proved: open goals: returns-then-len-gt6
 ok   wrong from the 7th match on: not proved: open goals: scan-preserved

@@ -105,6 +105,8 @@ def pairs(taken, many, pick):
     for _ in range(many * 50):
         old = pick.choice(taken)
         ways = list(changes(old.functions["f"]))
+        if not ways:
+            continue   # nothing in it to change
         new = Module(ast.unparse(ast.fix_missing_locations(pick.choice(ways[-5:] if pick.random() < .5 else ways))) + "\n")
         if not covered(old, new) or new.text in [n.text for _, n in jobs]:
             continue

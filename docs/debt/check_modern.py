@@ -171,10 +171,12 @@ def main():
         for folder, _, files in os.walk(top):
             for file in files:
                 path = os.path.join(folder, file)
+                if not file.endswith(".py"):
+                    continue
                 try:
                     with open(path, encoding="utf-8") as handle:
-                        tree = ast.parse(handle.read()) if file.endswith(".py") else ast.Module([], [])
-                except (SyntaxError, UnicodeDecodeError, ValueError):
+                        tree = ast.parse(handle.read())
+                except (SyntaxError, UnicodeDecodeError, ValueError, OSError):   # a link to nowhere, too
                     continue
                 for e in ast.walk(tree):
                     same = modern.Modern(set(), set(), None).found(e) if isinstance(e, ast.expr) and not isinstance(e, ast.Name) else None
