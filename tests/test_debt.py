@@ -1314,3 +1314,32 @@ def test_a_type_hint_alone_adds_no_other_condition():
     assert assumed == ["nothing reads its type hints, which changed"] and ast.dump(versions[0]) == ast.dump(versions[1])
     [(name, assumed, _)] = cli.changed(Module(text % ""), Module((text % " -> None").replace("OSError", "IOError")))
     assert len(assumed) > 1
+
+
+BRANCH = "def %s(a):\n    if a:\n        return 1\n    else:\n        return b(a)\n"
+MANY = ("# first\n\nimport x\n\n" + BRANCH % "f" + "\n\n@d(\n    1)\n" + BRANCH % "f" + "# between\nclass A:\n    @p\n    " + (BRANCH % "f").replace("\n", "\n    ").rstrip(" ")
+        + "\nif x:\n    " + (BRANCH % "g").replace("\n", "\n    ").rstrip(" ") + "else:\n    " + (BRANCH % "g").replace("\n", "\n    ").rstrip(" ") + "x = 1; y = 2\n# last\n")
+
+
+def test_a_file_in_parts_is_the_file():
+    parts, names = tidy.parts(MANY), list(tidy.functions(ast.parse(MANY)))
+    assert "".join(p for p, _, _ in parts) == MANY and len(parts) == 1     # x = 1; y = 2 share a line
+    parts = tidy.parts(MANY.replace("; ", "\n"))
+    assert "".join(p for p, _, _ in parts) == MANY.replace("; ", "\n") and len(parts) == 8
+    assert [n for _, _, local in parts for n in local] == names == ["f", "f#2", "A.f", "g", "g#2"]
+    assert [local for _, _, local in parts if local] == [{"f": "f"}, {"f#2": "f"}, {"A.f": "A.f"}, {"g": "g", "g#2": "g#2"}]
+
+
+@pytest.mark.parametrize("text", [MANY, MANY.replace("; ", "\n")])
+def test_every_function_of_a_file_in_parts_is_tidied(tmp_path, text):
+    now, records, _ = clean(text, tmp_path)
+    assert set(records) == {"f", "f#2", "A.f", "g", "g#2"} and now.count("else:") == 1
+    assert now == text.replace("    else:\n        return b(a)", "    return b(a)").replace("        else:\n            return b(a)", "        return b(a)")
+
+
+def test_a_long_file_is_not_read_again_for_each_edit(tmp_path, monkeypatch):
+    sizes, parse = [], ast.parse
+    monkeypatch.setattr(ast, "parse", lambda text, *a, **k: sizes.append(len(text)) or parse(text, *a, **k))
+    text = "\n\n".join(BRANCH % f"f{i}" for i in range(60))
+    clean(text, tmp_path)
+    assert sum(n > len(text) // 2 for n in sizes) < 20

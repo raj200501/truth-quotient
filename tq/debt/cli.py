@@ -305,46 +305,55 @@ def mentioned_elsewhere(path, names, form=rb"\b%s\b"):
 
 def tidied(text, only, done, checker, say, width, skip=()):
     """(the new text, a record for each function whose control flow could be tidied): the functions that clean() can't read."""
-    records = []
     module = Module(text)
-    rebound = set(module.bound) | (flow.ALWAYS_BOOL if "*" in module.top else set())
-    first, edited = text, []
-    for name in tidy.functions(module.tree):
-        if name in done or (only and name not in only):
-            continue
-        # Nothing to do in the file as it was is nothing to do now, unless a function around this one, or in it, has been edited.
-        if not any((name + ".").startswith(e + ".") or (e + ".").startswith(name + ".") for e in edited) \
-                and not tidy.possible(first, name, frozenset(rebound), width, tuple(skip)):
-            continue
-        changed, did = tidy.tidy(text, name, rebound, width, skip)
-        if not did:
-            continue
-        trees = ast.parse(text), ast.parse(changed)
-        old, new = map(tidy.functions, trees)
-        if list(old) != list(new) or not same_outside(trees, (text, changed), (old[name], new[name])):
-            record = {"function": name, "verdict": "not covered", "why": "the edit reached beyond the function"}
-        else:
-            record = checker.check_flow(old[name], new[name], name, rebound)
-        records.append({**record, "debt": [f"{w} ({did.count(w)})" if did.count(w) > 1 else w for w in dict.fromkeys(did)]})
-        say(records[-1])
-        if record["verdict"] == "proved":
-            text = changed
-            edited.append(name)
-    return text, records
+    rebound, names = frozenset(module.bound) | (flow.ALWAYS_BOOL if "*" in module.top else frozenset()), tidy.functions(module.tree)
+    for parts in (tidy.parts(text), [(text, (), {n: n for n in names})]):
+        records, out, edited = [], [], []
+        for part, beyond, local in parts:
+            for name in local:
+                if name not in done and (not only or name in only):
+                    part, record = one_tidied(part, name, local, beyond, rebound, checker, width, skip)
+                    if record:
+                        records.append(record)
+                        edited += [name] * (record["verdict"] == "proved")
+            out.append(part)
+        now = "".join(out)
+        if now == text or (list(tidy.functions(ast.parse(now))) == list(names) and ast.dump(outside(text, edited)) == ast.dump(outside(now, edited))):
+            break   # else the parts of the file hang together in a way that nobody foresaw, so once more in one piece
+    for record in records:
+        say(record)
+    return now, records
+
+
+def one_tidied(text, name, local, beyond, rebound, checker, width, skip):
+    """(the part of a file with one function tidied, if that is proved, and the record, if there was anything to do)"""
+    changed, did = tidy.tidy(text, local[name], rebound, width, skip, beyond)
+    if not did:
+        return text, None
+    trees = ast.parse(text), ast.parse(changed)
+    old, new = map(tidy.functions, trees)
+    if list(old) != list(new) or not same_outside(trees, (text, changed), (old[local[name]], new[local[name]])):
+        record = {"function": name, "verdict": "not covered", "why": "the edit reached beyond the function"}
+    else:
+        record = checker.check_flow(old[local[name]], new[local[name]], name, rebound)
+    record = {**record, "debt": [f"{w} ({did.count(w)})" if did.count(w) > 1 else w for w in dict.fromkeys(did)]}
+    return changed if record["verdict"] == "proved" else text, record
 
 
 def foreseen(text, only, width, skip=()):
     """[(piece, function)] that tidied() will probably ask about."""
     module, out = Module(text), []
-    rebound = set(module.bound) | (flow.ALWAYS_BOOL if "*" in module.top else set())
-    for name, node in tidy.functions(module.tree).items():
-        changed, did = tidy.tidy(text, name, rebound, width, skip) if not only or name in only else (text, [])
-        if did:
-            new = tidy.functions(ast.parse(changed)).get(name)
-            try:
-                out += [(p, name) for p in flow.pieces(flow.own(node), flow.own(new), rebound)] if new else []
-            except Unsupported:
-                pass
+    rebound = frozenset(module.bound) | (flow.ALWAYS_BOOL if "*" in module.top else frozenset())
+    for part, beyond, names in tidy.parts(text):
+        nodes = tidy.functions(ast.parse(part)) if names else {}
+        for name, local in names.items():
+            changed, did = tidy.tidy(part, local, rebound, width, skip, beyond) if not only or name in only else (part, [])
+            if did:
+                new = tidy.functions(ast.parse(changed)).get(local)
+                try:
+                    out += [(p, name) for p in flow.pieces(flow.own(nodes[local]), flow.own(new), rebound)] if new else []
+                except Unsupported:
+                    pass
     return out
 
 
