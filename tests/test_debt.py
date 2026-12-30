@@ -1371,3 +1371,13 @@ def test_a_json_file_that_cannot_be_written_is_said_first(tmp_path, tools, capsy
     with pytest.raises(SystemExit):
         cli.main([*tools, str(path), "--write", "--json", str(tmp_path / "no" / "x.json")])
     assert "--json: " in capsys.readouterr().err and path.read_text() == BRANCH % "f"
+
+
+@pytest.mark.parametrize("old, new, assumed", [
+    ("return a + b\n    return '<' + a + '>' + b", "return a + b", []),                          # a line that never runs
+    ("if a:\n        return a + b\n    else:\n        return '<' + a", "if a:\n        return a + b\n    return '<' + a", []),
+    ("return '<' + a + '>'", "return f'<{a}>'", ["a is a plain str"]),
+])
+def test_no_condition_that_the_versions_do_without(old, new, assumed):
+    [(_, got, _)] = cli.changed(*(Module(f"def f(a, b):\n    {body}\n") for body in (old, new)))
+    assert got == assumed

@@ -302,6 +302,11 @@ So for most of what people call a clean-up it gives no proof. Many do change som
 *30 Dec 2026.* A fix changes what the code does, so here a proof is suspect. We took 801 commits of click, pytest, httpx, attrs, black, packaging, werkzeug, jinja and requests with a line in their message that starts with "fix", "correct", "handle", "prevent", "avoid" or the like, and compared their files outside the tests. It proves all of 76, and a part of 54 more. We looked at each of the 76: they fix docstrings, type hints and the hints of variables, and none changes what the code does. In all there are 19 proofs for functions whose code changed: 9 use f-strings, and 10 change the hint of a variable. We read those too, and all are right.
 "Does the same" goes both ways, so we also compared each commit the other way round, new to old: all 1,656 verdicts are the same.
 
+## The tool against itself
+
+*30 Dec 2026.* On eleven old packages that it had not seen (Fabric, Pygments, boto, celery, feedparser, gunicorn, nose, paramiko, reportlab, web.py, xlrd; 2,269 files) `--write` edited 863 functions, a second run found nothing more to do, and `--against` compared the old files with the new ones. It refused one of the 863, though the edit was right: a line that never runs was put in the modern spelling, which gave conditions that nothing needs. Now it takes the two versions as they are written if they do the same without that. All 863 are proved, and one more has two conditions less.
+Of 46,663 planted mistakes none passes. One seemed to: it set a variable that nothing reads to another number. `check_against.py` now counts that as no difference.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

@@ -512,8 +512,19 @@ def changed(old, new, only=()):
             if aside and ast.dump(versions[0]) == ast.dump(versions[1]):   # nothing else changed, as after a tool that adds hints
                 yield name, [f"nothing reads its {' or '.join(aside)}, which changed"], versions
                 continue
+            written = versions
             versions, assumed = modern.alike(*versions, taken, [modern.method_of(m.tree, f) for m, f in ((old, a[name]), (new, b[name]))])
+            if assumed and same_ways(*written, rebound_in(old, new)):
+                versions, assumed = written, []   # as when only a line that never runs is spelled differently
             yield name, [f"nothing reads its {' or '.join(aside)}, which changed"] * bool(aside) + assumed, versions
+
+
+def same_ways(old, new, rebound):
+    """Whether two versions do the same, as they are written, by Python's own run of the pieces.  What it is good for still has to be proved."""
+    try:
+        return all(piece.traces(0) == piece.traces(1) for piece in flow.pieces(old, new, rebound))
+    except Unsupported:
+        return False
 
 
 def rebound_in(old, new):

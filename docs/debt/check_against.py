@@ -239,6 +239,9 @@ def attack(pair, most=12, statements=True):
                     continue   # while 2
                 count["mistakes planted"] += 1
                 if judge(*((one, bad) if side else (bad, two)), taken, methods, rebound):
+                    if ast.dump(without_unread(bad)) == ast.dump(without_unread(good)):   # what a variable is set to that nothing reads
+                        count["changes that make no difference"] += 1
+                        continue
                     runs = runs or check_flow.runs(good)
                     if what in ("statements", "not left out", "another comparison") and (check_flow.apart(runs, bad) is None or check_flow.apart(check_flow.runs(without_unread(good)), without_unread(bad)) is None):
                         count["changes that make no difference"] += 1
