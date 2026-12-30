@@ -138,7 +138,7 @@ def edits(source, function, rebound, width):
                 text = any(isinstance(n, (ast.Constant, ast.JoinedStr)) and n.lineno != n.end_lineno for t in inner.body for n in ast.walk(t))
                 notes = [line[shift:] for n, line in enumerate(source.lines[s.lineno:inner.lineno - 1], s.lineno + 1) if line.strip()]
                 if (tests and not text and s.lineno not in source.comments and inner.lineno not in source.comments
-                        and len(pad) + len(tests) + 4 <= width and all(not line.strip() or not line[:shift].strip() for line in body + notes)):
+                        and wide(pad) + len(tests) + 4 <= width and movable(body + notes, shift, pad, source.lines[inner.lineno - 1])):
                     yield "nested ifs", s.lineno, s.end_lineno, notes_dedented(notes, pad) + [f"{pad}if {tests}:\n"] + [
                         line[shift:] if line.strip() else line for line in body]
             after = s.orelse if s.orelse else rest[:1]
@@ -148,7 +148,7 @@ def edits(source, function, rebound, width):
                     continue    # `not f(x)` is True or False, but f(x) may be anything
                 last = after[0].end_lineno
                 if (gives_bool(s.test, rebound) and s.test.lineno == s.test.end_lineno and not source.commented(s.lineno, last)
-                        and len(pad) + len(value) + 7 <= width):
+                        and wide(pad) + len(value) + 7 <= width):
                     yield "an if that returns True or False", s.lineno, last, [f"{pad}return {value}\n"]
             if s.orelse and leaves(s.body):
                 yield from after_leaving(source, s)
@@ -159,13 +159,13 @@ def edits(source, function, rebound, width):
             if s.orelse and simple and len(s.body) == 1 and isinstance(inner, ast.Pass) and not is_else_if(source, s):
                 first = s.orelse[0].lineno
                 text = negated(source, s.test)
-                if not source.commented(s.lineno, first - 1) and len(pad) + len(text) + 4 <= width:
+                if not source.commented(s.lineno, first - 1) and wide(pad) + len(text) + 4 <= width:
                     yield "an empty if", s.lineno, first - 1, [f"{pad}if {text}:\n"]
             if s.orelse and is_else_if(source, s) and simple:
                 other = s.orelse[0]
                 if [ast.dump(t) for t in s.body] == [ast.dump(t) for t in other.body] and other.test.end_lineno == other.lineno and other.body[0].lineno > other.lineno:
                     tests = joined(source, [s.test, other.test], "or")
-                    if tests and not source.commented(s.lineno, other.lineno) and len(pad) + len(tests) + 4 <= width and head:
+                    if tests and not source.commented(s.lineno, other.lineno) and wide(pad) + len(tests) + 4 <= width and head:
                         yield "two branches that do the same", s.lineno, other.lineno, [f"{pad}if {tests}:\n"]
 
 
@@ -184,7 +184,7 @@ def after_leaving(source, s):
         return
     body = source.lines[at[0]:last]
     if (any(isinstance(n, (ast.Constant, ast.JoinedStr)) and n.lineno != n.end_lineno for t in s.orelse for n in ast.walk(t))
-            or any(line.strip() and line[:shift].strip() for line in body)):
+            or not movable(body, shift, source.lines[s.lineno - 1][:s.col_offset], source.lines[other.lineno - 1])):
         return
     yield what, at[0], last, [line[shift:] if line.strip() else line for line in body]
 
@@ -216,8 +216,27 @@ def functions(tree):
     return out
 
 
+@functools.lru_cache(8)
 def odd_layout(text):
-    return "\f" in text or "\r" in text or "\t" in re.sub(r"\S.*", "", text)
+    """Whether lines or columns don't count as they look: form feeds, mixed line ends, or blocks that are indented with tabs and others with spaces."""
+    if "\f" in text or "\r" in text:
+        return True
+    if "\t" not in re.sub(r"\S.*", "", text):
+        return False
+    try:   # only what blocks are indented with: strings and lines that go on may have tabs as they like
+        return len({c for t in tokenize.generate_tokens(io.StringIO(text).readline) if t.type == tokenize.INDENT for c in t.string}) > 1
+    except (tokenize.TokenError, SyntaxError):
+        return True
+
+
+def movable(lines, shift, pad, inner):
+    """Whether `shift` can be taken from the start of each line: they are indented there as the block is, and not with the other of tabs and spaces."""
+    more = inner[len(pad):len(pad) + 1]
+    return all(not line.strip() or line[:shift] == more * shift for line in lines)
+
+
+def wide(pad):
+    return len(pad.expandtabs(4))
 
 
 def skipped(what, skip):

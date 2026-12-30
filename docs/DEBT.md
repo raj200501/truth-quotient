@@ -116,8 +116,8 @@ The exit status is 0 if every change is proved, 1 if one differs, 3 if one is no
 
 ## What it covers
 
-**Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. From 9 on, Rattle may not finish the proof of a right change, and then the tool refuses it. Files with tabs, form feeds or mixed
-line ends are skipped, and the tool names them; Windows line ends are fine, and kept. Skipped too are edits that need a line longer than `--width` (100), and the tool names those functions at the end.
+**Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. From 9 on, Rattle may not finish the proof of a right change, and then the tool refuses it. Tabs are fine if all blocks of the file are indented
+with them. Files with both tabs and spaces there, form feeds or mixed line ends are skipped, and the tool names them; Windows line ends are fine, and kept. Skipped too are edits that need a line longer than `--width` (100), and the tool names those functions at the end.
 Of Python 3.13's standard library, it finds something to tidy in 807 functions.
 
 **Values:** functions at the top of a file that take and return ints, bools, strings, lists of ints and lists of strings, or `None` for "not found", with:
@@ -170,7 +170,7 @@ three changes at a time (`--steps`), which could hide each other, 37,136 of 56,7
 of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
 
 [`debt/check_against.py`](debt/check_against.py) attacks `--against` as a whole, with the comparison of spellings, which no proof covers. It plants one mistake, mostly in an
-expression, in the old or the new version of functions that Ruff's fixes or a newer release changed. Of 1,566,570, none passes, apart from 494 that take back just what had been refused, and those that Python itself
+expression, in the old or the new version of functions that Ruff's fixes or a newer release changed. Of 1,632,765, none passes, apart from 494 that take back just what had been refused, and those that Python itself
 defines to be the same. `--self-test` breaks the comparison in 22 ways, one at a time, and the attack notices each.
 
 [`debt/check_lookalikes.py`](debt/check_lookalikes.py) does it by hand: 264 pairs of functions that look alike, alone and beside harmless changes.

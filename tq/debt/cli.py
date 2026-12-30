@@ -719,6 +719,10 @@ def folders_against(old, new, only, checker, say):
     return records, failed
 
 
+def some(names, most=8):
+    return ", ".join(names[:most]) + (f" and {len(names) - most:,} more" if len(names) > most else "")
+
+
 def main(argv=None):
     env = os.environ.get
     parser = argparse.ArgumentParser(prog="tq debt", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -827,9 +831,9 @@ def main(argv=None):
     print(f"\n{counts or 'no function changed'}")
     linked = [] if args.against else list(python_files([p for p in args.file if os.path.isdir(p)], True))
     if linked:
-        print("left alone, as they are links to other files: " + ", ".join(linked))
+        print("left alone, as they are links to other files: " + some(linked))
     if odd:
-        print("control flow left alone, as the file has tabs, form feeds or mixed line ends: " + ", ".join(odd))
+        print("control flow left alone, as the file has form feeds, mixed line ends, or both tabs and spaces before its blocks: " + some(odd))
     if long:
-        print(f"left alone, as a line would be longer than {args.width} (see --width): " + ", ".join(long))
+        print(f"left alone, as a line would be longer than {args.width} (see --width): " + some(long))
     return 1 if "different" in verdicts else 2 if failed else 3 if verdicts & {"not proved", "not covered"} else 0

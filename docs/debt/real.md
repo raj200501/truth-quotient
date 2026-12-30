@@ -313,6 +313,11 @@ Of 46,663 planted mistakes none passes. One seemed to: it set a variable that no
 Of the 264 look-alike pairs, each tried in several forms, none is now proved wrongly without a condition that says so. Of the harmless changes beside them 1,290 of 1,320 are proved, 2 fewer than before. On the 31 old packages all 10,165 records are the same as before.
 A limit that is left: if another file replaces a builtin such as `list` in this one, the tool does not see it, and no condition says so.
 
+## Business applications, and tabs
+
+*30 Dec 2026.* ERPNext 12.29, Frappe 12.23 and Odoo 13: 7,686 files of accounting, stock, payroll and the like. The first run tidied 470 functions in Odoo and 1 in the other two, whose blocks are indented with tabs: the tool left every such file alone. Now it works on files where all blocks are indented with tabs. A line moves only if it is indented as the block is, so 16 files that have both are still left alone.
+It tidies 1,127 functions in 604 files: 470 in Odoo, 347 in Frappe and 310 in ERPNext. All files compile, a second run finds nothing more to do, and `--against` proves all 1,127 again. Of 66,195 planted mistakes none passes. We did not run the applications' own tests, which need a database.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

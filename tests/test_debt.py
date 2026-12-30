@@ -304,11 +304,10 @@ def test_an_edit_touches_only_its_lines():
     assert tidy.tidy(REAL, "A.keep", set(), 100) == (REAL, [])
 
 
-def test_long_lines_multiline_strings_and_tabs_are_left_alone():
+def test_long_lines_and_multiline_strings_are_left_alone():
     nested = HEAD + "    if a:\n        if b:\n            c('''x\n  y''')\n"
     assert tidy.tidy(nested, "f", set(), 100)[1] == []
     assert tidy.tidy(HEAD + "    if a:\n        if b:\n            c()\n", "f", set(), 12)[1] == []
-    assert tidy.tidy(HEAD + "\tif a:\n\t\tif b:\n\t\t\tc()\n", "f", set(), 100)[1] == []
 
 
 def test_the_recorded_attack_on_control_flow_let_nothing_through():
@@ -454,7 +453,8 @@ def test_windows_line_ends_are_kept_and_mixed_ones_left_alone(tmp_path, monkeypa
     monkeypatch.setattr(cli, "Checker", lambda *a: Trusting("proved"))
     monkeypatch.setattr(cli.shutil, "which", lambda name: name)
     old = (HEAD + "    if a():\n        if b():\n            c('''x\n    y''')\n            d()\n    if a:\n        if b:\n            c()\n").encode()
-    files = {"windows.py": old.replace(b"\n", b"\r\n"), "mixed.py": old.replace(b"\n", b"\r\n", 2), "tabs.py": old.replace(b"    ", b"\t")}
+    files = {"windows.py": old.replace(b"\n", b"\r\n"), "mixed.py": old.replace(b"\n", b"\r\n", 2), "tabs.py": old.replace(b"    ", b"\t"),
+             "both.py": old + b"def g():\n\tpass\n"}
     for name, content in files.items():
         (tmp_path / name).write_bytes(content)
     (tmp_path / "tla.jar").write_bytes(b"")
@@ -462,10 +462,11 @@ def test_windows_line_ends_are_kept_and_mixed_ones_left_alone(tmp_path, monkeypa
     new = (tmp_path / "windows.py").read_bytes()
     assert new.count(b"\r\n") == new.count(b"\n") == new.count(b"\r") and b"    if a and b:\r\n        c()\r\n" in new
     assert ast.dump(ast.parse(new)) == ast.dump(ast.parse(new.replace(b"\r\n", b"\n"))) and b"'''x\r\n    y'''" in new
-    assert all((tmp_path / n).read_bytes() == files[n] for n in ("mixed.py", "tabs.py"))
+    assert all((tmp_path / n).read_bytes() == files[n] for n in ("mixed.py", "both.py"))
+    assert b"\tif a and b:\n\t\tc()\n" in (tmp_path / "tabs.py").read_bytes()
     said = capsys.readouterr().out
-    assert "mixed line ends" in said and "mixed.py" in said.split("mixed line ends")[1] and "tabs.py" in said.split("mixed line ends")[1]
-    assert "windows.py" not in said.split("mixed line ends")[1]
+    assert "mixed line ends" in said and "mixed.py" in said.split("mixed line ends")[1] and "both.py" in said.split("mixed line ends")[1]
+    assert "tabs.py" not in said.split("mixed line ends")[1] and "windows.py" not in said.split("mixed line ends")[1]
 
 
 def test_against_sets_the_docstring_and_type_hints_aside_and_says_so(tmp_path):
@@ -1406,3 +1407,25 @@ def test_a_builtin_replaced_through_globals(first, same):
 def test_a_constant_replaced_through_globals_is_none():
     assert Module("N = 3\nM = 4\nglobals()['N'] = 5").constants == {"M": 4}
     assert Module("N = 3\nglobals()[x] = 5").constants == {}
+
+
+def test_blocks_that_are_indented_with_tabs():
+    nested = HEAD + "\tif a:\n\t\t# why\n\t\tif b:\n\t\t\tc(1,\n\t\t\t  2)\n\n\t\t\td()\n"
+    assert tidy.tidy(nested, "f", set(), 100)[0] == HEAD + "\t# why\n\tif a and b:\n\t\tc(1,\n\t\t  2)\n\n\t\td()\n"
+    leaves = HEAD + "\tif a:\n\t\treturn 1\n\telse:\n\t\t# so\n\t\tb()\n\t\tc()\n"
+    assert tidy.tidy(leaves, "f", set(), 100)[0] == HEAD + "\tif a:\n\t\treturn 1\n\t# so\n\tb()\n\tc()\n"
+    assert tidy.tidy(HEAD + "\tif a:\n\t\tif b:\n\t\t\tc()\n", "f", set(), 14)[1] == []    # a tab is as wide as 4
+
+
+@pytest.mark.parametrize("line", ["\t\t\tc(1,\n        2)", "\t\t\tc()\n        # so"])
+def test_a_line_that_is_indented_in_another_way_does_not_move(line):
+    assert tidy.tidy(HEAD + f"\tif a:\n\t\tif b:\n{line}\n\t\t\td()\n", "f", set(), 100)[1] == []
+
+
+def test_tabs_in_strings_and_in_lines_that_go_on_are_no_odd_layout():
+    assert not tidy.odd_layout("def f():\n    x = \'\'\'\n\ty\'\'\'\n    g(1,\n\t2)\n")
+    assert tidy.odd_layout("def f():\n    x\ndef g():\n\ty\n") and tidy.odd_layout("def f():\n \tx\n") and tidy.odd_layout("\f\n")
+
+
+def test_a_long_list_of_names_is_cut():
+    assert cli.some(["a"] * 8) == ", ".join("a" * 8) and cli.some(["a"] * 1010).endswith("a and 1,002 more")
