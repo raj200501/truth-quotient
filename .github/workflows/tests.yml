@@ -1,8 +1,10 @@
 name: Tests
 
 on:
+  # Pushes to main only: a working branch is tested when it is merged, or by hand (workflow_dispatch), so one push
+  # to a branch and to main does not run the suite twice.
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:   # only for a fork's: a push has tested a branch of this repository already (see `if` below)
   workflow_dispatch:
 

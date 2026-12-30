@@ -3643,6 +3643,7 @@ def test_the_runs_and_the_repro_script_see_the_same_temporary_and_configuration_
     assert run.returncode == 1 and "note: TMPDIR, XDG_CACHE_HOME removed from the environment" in run.stdout, run.stdout
 
 
+@pytest.mark.root
 @pytest.mark.skipif(os.geteuid() != 0 or not os.path.isdir("/root") or os.stat("/root").st_mode & 0o007,
                     reason="needs root, and a /root other users cannot list")
 def test_a_difference_from_the_systems_permission_refusal_is_tier_b(tmp_path):
