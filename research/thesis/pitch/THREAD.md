@@ -1,8 +1,7 @@
 # Claim Check: draft public thread
 
 Do not post this until all of the following hold:
-- **The second pilot has run.** Fill in `{PILOT2_VERDICTS}`, `{PILOT2_BAR}` and `{PILOT2_KC1}` in post 11, and keep
-  version A or version B of its last lines.
+- **Post 11 has the second pilot's numbers** (30 Dec 2026). Check them against the study README before posting.
 - **Readers can run it.** The repository, or at least the Action, is public. Put its address in `{REPO_URL}`, and
   check that the install line works from a machine that is not ours.
 - **The numbers belong to the engine you describe.** Posts 7–9 quote the validations published at commit `7eb0439`.
@@ -89,13 +88,9 @@ raised on every input (6), async code (3) and changed signatures (3).
 
 **11/**
 Those 60 became a development set for changing the engine, and the validations were run again on the changed engine.
-Pilot 2 drew a fresh 60, under a revised plan frozen before the run. {PILOT2_VERDICTS} of 60 reached a verdict,
-against a bar of {PILOT2_BAR}, so the reach criterion {PILOT2_KC1}.
-
-*Version A (it passed):* Next is the main sample. Each counterexample is adjudicated blind, and goes to the maintainer
-privately first, before we publish any rate.
-
-*Version B (it fired):* As before, we publish the funnel and no rate. What blocked the rest is in the write-up.
+Pilot 2 drew a fresh 60, under a revised plan committed before the draw. 20 of 60 reached a verdict, against the
+same bar of 24, so the reach criterion fired again: funnel, no rate. Blind review of its counterexamples confirmed 3 of
+15 top-grade ones; the rest were changes the PR itself announces, or inputs that don't fit. That's what we fix next.
 
 **12/**
 Limits:

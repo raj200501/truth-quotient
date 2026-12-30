@@ -33,10 +33,11 @@ engineering lead how many of those changes later failed.
 
 On real agent pull requests, the first pilot reached a verdict on 19 of 60. The plan, set in advance, needed 24, so
 its reach criterion (KC1) fired and we published no rate. Those 60 became the development set for engine changes.
-The second pilot, on a fresh draw under a revised plan frozen before the run, reached {PILOT2_VERDICTS} of 60 against
-a bar of {PILOT2_BAR}, so KC1 {PILOT2_KC1}. *[If passed:]* the main study runs next, with blind adjudication before
-any rate. *[If fired:]* again, funnel only and no rate. The holdout prototype works on a public-data replay and a
-synthetic demo. Kill criteria we set in advance have fired three times, and we changed our claims each time.
+The second pilot, on a fresh draw under a revised plan committed before the draw, reached 20 of 60 against the same
+bar of 24, so KC1 fired again: funnel only, no rate. Blind review of its counterexamples confirmed 3 of 15 at the top
+grade (95% CI 4–48%); the rest were changes the pull request states or inputs that do not fit, so precision comes
+before reach in what we build next. The holdout prototype works on a public-data replay and a synthetic demo. Kill
+criteria we set in advance have fired four times, and we changed our claims each time.
 
 **Wedge to business.** Claim Check is built to reach developers on their own pull requests, with no sales cycle, and
 to start a record of whether agents' claims hold. What it cannot settle ("no difference found", "not checked") is

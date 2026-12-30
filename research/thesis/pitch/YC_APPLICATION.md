@@ -16,9 +16,6 @@ Before you use it:
   - `{FOUNDER_1_BACKGROUND}`, `{FOUNDER_2_BACKGROUND}`, `{FOUNDER_ROLES}`, `{FOUNDER_TIME_WORKED_TOGETHER}` and
     `{FOUNDER_FULL_TIME_STATUS}`. The co-founder's draft for another program says to add backgrounds only once they
     are confirmed, and never to infer a biography from a username;
-  - `{PILOT2_VERDICTS}`: how many of the second pilot's 60 pull requests reached a verdict;
-  - `{PILOT2_BAR}`: the reach bar in the revised plan (the first plan's bar was 24 of 60);
-  - `{PILOT2_KC1}`: "passed" or "fired again".
 
 ---
 
@@ -228,12 +225,14 @@ tried. It is not proof:
   needs an input the old version handled and arguments of kinds the code declares, after a blind dry run on the
   development set confirmed only 7 of 18 tier-A counterexamples. The validations ran again on the changed engine, and
   the revised plan (revision 24) and the fresh draw were committed before any of the new sample was fetched.
-- **Second pilot.** On a fresh draw of 60, {PILOT2_VERDICTS} reached a verdict, against a bar of {PILOT2_BAR} set in
-  the revised plan before the run. KC1 {PILOT2_KC1}.
-  - *If KC1 passed:* the study goes on to its main sample. Every counterexample is adjudicated blind before any rate
-    of contradicted claims is published. We have no such rate yet.
-  - *If KC1 fired again:* as before, we publish the funnel and no rate, and say what blocked the rest. Reach on real
-    pull requests is still Claim Check's main open problem.
+- **Second pilot (30 Dec 2026).** On a fresh draw of 60, 20 reached a verdict (33.3%), against the same bar of 24,
+  set in the revised plan before the draw. KC1 fired again, so we published the funnel and no rate. As the revised
+  plan also set before the draw, every counterexample was adjudicated blind: two automated reviewers, and a third
+  where they differed, confirmed 3 of the 15 tier-A counterexamples as contradicted claims (20%; 95% CI 4–48%). The
+  others were real differences, but changes the pull request itself states (a "refactor" that also announces a fix)
+  or inputs that do not fit the function's purpose. So the next work is precision first (inputs that fit the code,
+  reading the description for stated changes), then reach. A person still has to check a fixed 20% of those
+  reviews.
 
 **The Mainprise holdout:**
 - A working prototype: the verifiable holdout, an outcome label from pull-request metadata, estimates with intervals,
@@ -243,7 +242,7 @@ tried. It is not proof:
   designated, and a stand-in audit label found 9 escapes: 68.7 per 1,000 lane pull requests (95% interval
   31.9–126.4). This shows the mechanics. It is not an approver's escape rate: 85.7% of those pull requests had a
   human approval.
-- Kill criteria we set in advance have fired three times: KC1 above; K9, because no organisation in a public replay
+- Kill criteria we set in advance have fired four times: KC1 in both pilots above; K9, because no organisation in a public replay
   could show, with a holdout of 10% or less, that a stand-in lane stays under a strict budget (so we sell estimates, not
   assurances); and K8's network test, because pooling organisations' data gave no earlier warning of drift (so we
   make no network claims).
@@ -373,7 +372,8 @@ About 150 words, two speakers. If you show a demo, say on screen that its data i
 > reproduce it.
 >
 > **{FOUNDER_2_NAME}:** On real agent pull requests, our first pilot reached a verdict on 19 of 60, short of the bar
-> we set. The second reached {PILOT2_VERDICTS} of 60.
+> we set. The second, on a fresh draw after we changed the engine, reached 20, and blind review confirmed only 3 of
+> its 15 top-grade counterexamples. That is what we are fixing first.
 >
 > **{FOUNDER_1_NAME}:** We have no customers yet. Next: paid pilots with teams that run AI approval.
 
