@@ -331,6 +331,12 @@ Of the 180 that are left, 44 need a line over 100 characters. 46 are an `if` tha
 We planted 484 changes in 218 of the 281, one at a time, and ran both versions in Python on up to 6,000 inputs of the types that the tool names. 32 don't run by themselves. 303 give something else for some input: none is proved. 91 are proved, and give the same for every input.
 78 of the 91 only change a docstring, and there the tool did not say that nothing may read it, as it does in a proof by control flow. Now it does. It also proved a change of a docstring or of type hints on that condition when the same file reads them, as with `f.__doc__` or `get_type_hints(f)`. Now it refuses that.
 
+## What it approves of Ruff's unsafe fixes
+
+*30 Dec 2026.* Before, we read what the tool refuses of these; now we read what it approves, with more rules (SIM, RET, PIE, C4, PERF, FURB, UP, PLR, PLW, PLC, E7, FLY, RSE, B, TRY, LOG, G) on 14 packages. It proves 7,267 functions, does not prove 2,859 and does not cover 2,748. We looked at 75 kinds of change that it approves without a condition: all are right.
+Where Ruff turns `"%s" % x` into another form, x must be no tuple. Of 1,745 such places in proved functions 1,672 have a condition for x, and in the other 73 x can't be a tuple, as in `"%s" % ", ".join(a)`.
+For such an x the tool still asked that `format()` and `str()` give the same. They do for every text, so that condition is gone: 41 of 2,027 on five packages, with the same verdicts.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

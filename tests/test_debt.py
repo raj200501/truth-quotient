@@ -1469,3 +1469,13 @@ def test_a_condition_that_the_file_itself_breaks(tmp_path, before, after, more, 
         check_flow = staticmethod(lambda old, new, name, rebound: {"function": name, "verdict": "proved", "why": "", "assumes": []})
     [record] = cli.against(str(tmp_path / "a"), str(tmp_path / "b"), (), Same, lambda r: None)
     assert record["verdict"] == verdict and ("reads such" in record["why"]) == (verdict != "proved")
+
+
+@pytest.mark.parametrize("old, new, assumed", [
+    ("'[%s]' % ', '.join(a)", "'[{}]'.format(', '.join(a))", []), ("'[%s]' % 'x{}'.format(a)", "'[{}]'.format('x{}'.format(a))", []),
+    ("'[%s]' % a.join(b)", "'[{}]'.format(a.join(b))", ["a.join(b) is no tuple", "format() and str() give the same for a.join(b)"]),
+    ("'[%s]' % a", "'[{}]'.format(a)", ["a is no tuple", "format() and str() give the same for a"]),
+])
+def test_what_is_surely_a_text_needs_no_condition(old, new, assumed):
+    [(_, got, (a, b))] = cli.changed(*(Module(f"def f(a, b):\n    return g({x})\n") for x in (old, new)))
+    assert got == assumed and ast.dump(a) == ast.dump(b)

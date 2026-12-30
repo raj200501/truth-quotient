@@ -75,6 +75,11 @@ def surely_text(x):
         isinstance(x, ast.Call) and isinstance(x.func, ast.Attribute) and x.func.attr in ("format", "join") and surely_text(x.func.value))
 
 
+def shown_alike(x):
+    """What it assumes to take {x} for {x!s}: nothing for a plain str, as ", ".join(..) always is."""
+    return [] if surely_text(x) and not isinstance(x, ast.BinOp) else [f"format() and str() give the same for {ast.unparse(x)}"]
+
+
 def surely_int(x, rebound):
     return isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id in ("len", "id", "ord", "int") and not rebound & {x.func.id, "*"}
 
@@ -142,8 +147,8 @@ def from_percent(e, tuples=(), rebound=frozenset()):
         return None
     sure = [a.rsplit(" is a plain ", 1)[0] for a in assumed if " is a plain " in a]
     assumed = [a for a in assumed if not (a.endswith(" is no tuple") and a[:-len(" is no tuple")] in sure)]
-    plain = [ast.unparse(p[0]) for p in parts if isinstance(p, tuple) and p[1] == -1 and not p[2] and not surely_int(p[0], rebound) and ast.unparse(p[0]) not in sure]
-    return join([*parts, text[at:]]), [QUIET] * many + assumed + [f"format() and str() give the same for {x}" for x in plain]
+    plain = [p[0] for p in parts if isinstance(p, tuple) and p[1] == -1 and not p[2] and not surely_int(p[0], rebound) and ast.unparse(p[0]) not in sure]
+    return join([*parts, text[at:]]), [QUIET] * many + assumed + [a for x in plain for a in shown_alike(x)]
 
 
 def added_up(e):
@@ -177,7 +182,7 @@ def plainer(e, rebound):
                 v = ast.FormattedValue(x.args[0], ord("r") if x.func.id == "repr" else ord("s"), None)
             if alone and v.conversion == ord("s"):
                 v = ast.FormattedValue(v.value, -1, None)
-                assumed.append(f"format() and str() give the same for {ast.unparse(v.value)}")
+                assumed += shown_alike(v.value)
             if v.conversion == -1 and spec == ast.dump(ast.JoinedStr([ast.Constant("d")])) and not surely_no_number(x, "int"):
                 v = ast.FormattedValue(x, -1, None)
                 assumed += [] if surely_int(x, rebound) else [f"{ast.unparse(x)} is a plain int"]
