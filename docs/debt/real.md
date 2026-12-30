@@ -376,6 +376,12 @@ For another file it is now enough that it has `a.a1` without a call, so a copy m
 For 14 of the 17 packages with new ones we ran the tests of the old code and of the new: 26,500 tests, with the same outcomes. That took some care. Whoosh and ansible need one process at a time, as their tests share files and state; three single tests (in rdflib, sympy and tornado) vary by themselves; and astroid and pylint need their own test samples back, as 26 of their tests read those as text.
 Not tested: CherryPy's tests don't start on Python 3.11, peewee's aren't in its package, and we have none for SCons.
 
+## Python 3.14
+
+*30 Dec 2026.* On Python 3.14.6 the tests of `tq debt` pass. In its standard library it reads 3,911 functions, and gives the same verdict as on 3.13 for the 3,863 that 3.13 can read too: the other three files have t-strings or `except A, B:`.
+A t-string keeps the text of its parts, so `t"{str(a)}"` is not `t"{a}"`, and not even `t"{a==1}"` is `t"{a == 1}"`. Of 24 such changes none was approved. New ways to read type hints (`__annotate__`, `annotationlib`) went unseen, and are now known, as is `getfullargspec`.
+It proved 922 clean-ups. We had them written into 250 files of the library, but for 22 that would make a line too long, and ran Python's own tests on both: 41,785 tests with the same outcomes. `test_site` failed first, as the two runs shared a home folder; by itself it passes. Sixteen test files fail in our container with either library.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

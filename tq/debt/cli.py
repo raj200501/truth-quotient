@@ -650,7 +650,7 @@ def rest_of_file(texts, both):
 
 
 # What reads those of a function.  A bare `__doc__` is that of the file.
-READERS = {"docstring": r"\.__doc__\b|['\"]__doc__|\bgetdoc\b", "type hints": r"\b__annotations__\b|\bget_type_hints\b|\bget_annotations\b|\bsignature\("}
+READERS = {"docstring": r"\.__doc__\b|['\"]__doc__|\bgetdoc\b", "type hints": r"\b__annotate__\b|\b__annotations__\b|\bannotationlib\b|\bget_type_hints\b|\bget_annotations\b|\bgetfullargspec\b|\bsignature\("}
 
 
 def against(old_path, new_path, only, checker, say):

@@ -1549,3 +1549,16 @@ def test_what_in_another_file_may_replace_a_function(tmp_path, text, may):
     (tmp_path / "a.py").write_text("")
     (tmp_path / "b.py").write_text(text)
     assert bool(cli.mentioned_elsewhere(str(tmp_path / "a.py"), ["a1"], cli.PATCHED)) is may
+
+
+@pytest.mark.parametrize("more", ["h(f.__annotate__)", "annotationlib.call_annotate_function(f, 1)", "inspect.getfullargspec(f)", "typing.get_type_hints(f)"])
+def test_what_reads_type_hints(more):
+    assert re.search(cli.READERS["type hints"], more)
+
+
+@pytest.mark.skipif(sys.version_info < (3, 14), reason="t-strings are new in Python 3.14")
+@pytest.mark.parametrize("old, new", [("t'{str(a)}'", "t'{a}'"), ("t'{a!s}'", "t'{a}'"), ("t'{a==1}'", "t'{a == 1}'"), ("t'{(a)}'", "t'{a}'"), ("t'{a.get(1, None)}'", "t'{a.get(1)}'"),
+                                      ("t'{a}'", "f'{a}'")])
+def test_a_t_string_keeps_the_text_of_its_parts(old, new):
+    [(_, _, (a, b))] = cli.changed(*(Module(f"def f(a):\n    return {x}\n") for x in (old, new)))
+    assert ast.dump(a) != ast.dump(b)
