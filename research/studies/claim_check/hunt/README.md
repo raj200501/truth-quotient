@@ -3,7 +3,8 @@
 **What it measures.** Whether the checker says "the versions differ" when they do and keeps quiet when they do not,
 on code written to make it fail. Every pair is synthetic (written for the hunt) and runs only against the Python
 standard library, each function in the checker's sandbox. This is a test of the engine, not an estimate of how
-often real agent pull requests are wrong; that study is planned and has not run ([`../README.md`](../README.md)).
+often real agent pull requests are wrong; that study stopped at its second pilot, before its main sample, and
+publishes no such rate ([`../README.md`](../README.md)).
 
 ## The pairs
 

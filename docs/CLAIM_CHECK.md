@@ -1107,5 +1107,5 @@ It lacks Graphify's bounded proofs and its language coverage.
 
 On agents' pull requests themselves, Gong et al. (MSR 2026) measured how often the descriptions of AIDev
 pull requests diverge from their diffs: 1.7% of 23,247 by a text-and-metadata score validated at
-F1 0.63, and 3.5% among refactors. No code was executed. The planned study tests the behavior claims by
-running the code.
+F1 0.63, and 3.5% among refactors. No code was executed. Our study ran the behavior claims' code, in two pilots of 60 AIDev pull requests, and
+stopped at the second on reach ([study](../research/studies/claim_check/README.md#second-pilot)).
