@@ -16,6 +16,7 @@ import ast
 import collections
 import concurrent.futures
 import configparser
+import contextlib
 import difflib
 import functools
 import hashlib
@@ -868,6 +869,9 @@ def some(names, most=8):
 
 
 def main(argv=None):
+    if sys.stdout is None or sys.stderr is None:   # closed by who started it, as some schedulers do
+        with open(os.devnull, "w", encoding="utf-8") as nowhere, contextlib.redirect_stdout(sys.stdout or nowhere), contextlib.redirect_stderr(sys.stderr or nowhere):
+            return main(argv)
     env = os.environ.get
     parser = argparse.ArgumentParser(prog="tq debt", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", nargs="+", help="Python files, or folders of them")

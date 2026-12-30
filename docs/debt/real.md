@@ -418,6 +418,21 @@ On the way we found that the tool asked Git where the project starts, and that G
 
 *30 Dec 2026.* Before it folds a flag the tool looks for its name in the rest of the project. We put a file that sets the flag where such a search may miss it. In seven places it did, and removed code that is in use: in a file of more than 5 MB, behind a link to a file or to a folder, in UTF-16 (as PowerShell writes it), in the repository around a submodule, in a doctest in a `.rst` file, and in a folder that is only called `venv`. With a named pipe in the project the tool never ended. All of these are fixed, and `check_flags.py` has 12 cases for them.
 
+## Four projects it had never seen
+
+*30 Dec 2026.* The current source of each, cleaned with `--write`, with the project's own tests before and after.
+
+| Project | Functions proved | Files changed | Tests |
+|---|---|---|---|
+| Dulwich | 140 | 51 | 4,501, the same outcome of each |
+| Luigi | 145 | 51 | 1,524, the same outcome of all but one |
+| Pyramid | 24 | 12 | 2,755, the same outcome of each |
+| Scrapy | 0 | 0 | nothing to do |
+
+The one is `test_tasks_parallel`, which has to end within 4 seconds: by itself it failed 3 of 6 times before and 3 of 6 after. Luigi's `test/contrib` was left out, as most of it needs other services. In Dulwich 42 tests fail and in Luigi 59 fail or can't start here, before as well as after.
+
+We also ran the tool three times at once on the same 784 files of Ansible, and the files are what one run makes of them. With the output going to a full disk, a closed pipe or an encoding that can't show it, no file is ever half written. With the output closed it used to crash before it did anything, and now works.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

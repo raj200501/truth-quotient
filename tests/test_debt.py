@@ -1705,3 +1705,13 @@ def test_what_cannot_be_looked_through_may_mention_a_flag(tmp_path, monkeypatch)
     real = os.scandir
     monkeypatch.setattr(os, "scandir", lambda p: (_ for _ in ()).throw(PermissionError()) if str(p).endswith("x") else real(p))
     assert cli.mentioned_elsewhere(path, ["NEW"]) == {"NEW"}
+
+
+def test_output_may_be_closed(tmp_path, monkeypatch):
+    (tmp_path / "m.py").write_text("x = 1\n")
+    monkeypatch.setattr(cli, "Checker", lambda *a: Trusting("not covered"))
+    monkeypatch.setattr(Trusting, "prepare", lambda self, pieces: None, raising=False)
+    (tmp_path / "tla2tools.jar").write_text("")
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    assert cli.main([str(tmp_path / "m.py"), "--write", "--tla", str(tmp_path / "tla2tools.jar")]) == 0
