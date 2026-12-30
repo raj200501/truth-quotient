@@ -7,9 +7,9 @@ our own plan's, or a source's.
 
 Before you use it:
 - Every number and fact here is in CLAIMS.md, with the repository file and line that supports it.
-- If you submit after the second pilot, the engine will have changed since the validations quoted here were run.
-  Quote the re-run validations for that engine, and update CLAIMS.md to match.
-- Each passage about the second pilot gives one version for each KC1 outcome. Keep the one that is true.
+- The second pilot ran on 30 Dec 2026 on the changed engine, and KC1 fired again. §6 quotes the validations run
+  again on that engine (the standard library at `b8a6252`, the hunt at `f58be1f`); the refactor trial ran on the
+  engine before those changes. If the engine changes again, quote the validations re-run on it and update CLAIMS.md.
 - We have no customers, customer pilots, revenue, waitlist or paid commitments. Do not add any until they exist.
 - Placeholders to fill:
   - `{FOUNDER_1_NAME}` (GitHub raj200501) and `{FOUNDER_2_NAME}` (GitHub anirudhs1010);
@@ -222,7 +222,8 @@ tried. It is not proof:
 - **Since then.** Those 60 became our development set, and we changed the engine on them: async functions run, more
   packages load in the sandbox, packages a repository uses without declaring them are installed from wheels, and a
   load failure that both versions share is no longer a counterexample. Tier A, the grade that fails a check, now also
-  needs an input the old version handled and arguments of kinds the code declares, after a blind dry run on the
+  needs an input the old version accepted, or rejected by a check of the changed function's own, and every argument
+  of a kind the code declares, after a blind dry run on the
   development set confirmed only 7 of 18 tier-A counterexamples. The validations ran again on the changed engine, and
   the revised plan (revision 24) and the fresh draw were committed before any of the new sample was fetched.
 - **Second pilot (30 Dec 2026).** On a fresh draw of 60, 20 reached a verdict (33.3%), against the same bar of 24,
@@ -337,9 +338,10 @@ agents' pull requests.
 
 ## 10. What is hardest? [check the live form]
 
-1. **Reach on real code.** Claim Check can only check what it can call and load. On real agent pull requests, the
-   first pilot reached a verdict on 19 of 60. The fixes are engineering work: package loading, async code, signatures.
-   The sandbox makes that work harder, because it has to refuse what untrusted code should not do while still letting
+1. **Precision, then reach, on real code.** On real agent pull requests the pilots reached a verdict on 19 and then
+   20 of 60, and blind review confirmed 3 of the second pilot's 15 top-grade counterexamples. The fixes are
+   engineering work: arguments built from what the code shows, reading the description for the changes it states,
+   then code that does not run in both versions on generated inputs. The sandbox makes the reach work harder, because it has to refuse what untrusted code should not do while still letting
    common packages load.
 2. **Demand is untested.** No buyer has paid. In public data, only one owner reached 5,000 agent pull requests a
    quarter in Jan–Mar 2026, and the buyers we target are private organisations that public data cannot show.

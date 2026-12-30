@@ -82,7 +82,7 @@ changes were validated again (E10).
 | # | Claim | Used in | Source |
 |---|---|---|---|
 | D1 | All three validations use trusted code only: the standard library, code written for the tests, and refactors agents wrote for the trial | YC §6; 1P Evidence; TH 7 | CC:230-231; README:36 |
-| D2 | The published validations are at commit `7eb0439`: the standard-library run last at engine `7c64735`, all three re-run at `901d8c8` | TH hdr | README:36; CC:236 |
+| D2 | The validations quoted were run again on the changed engine: the standard library at `2f5df1a` and again at `b8a6252`, the second pilot's engine, with every case the same; the hunt at `f58be1f`; the refactor trial was not run again | TH hdr | PLAN:501-507; PLAN:550-553; results/stdlib_validation.json |
 | D3 | 80 standard-library functions from 28 modules, drawn at random, then screened to functions it can run | YC §6; 1P Evidence; TH 7 | CC:236; README:37 |
 | D4 | 318 planted single-point changes; a reproduced counterexample for 242 (76.1%), 48 of them at tier A under the present rule (178 under the rule before it), last run at `b8a6252` | YC §6; 1P Evidence; TH 7 | README:40; CC:650; results/stdlib_validation.json |
 | D5 | 242 of the 281 whose changed line ran in an input it compared (86.1%) | YC §6; TH 7 | CC:236 |
@@ -116,7 +116,7 @@ changes were validated again (E10).
 | E7 | Main blockers, a breakdown made after the run: a stand-in for a missing package (15), no changed function to check (8), the old version raised on every generated input (6), async functions (3), the signature or kind of method changed (3) | YC §6; TH 10 | STUDY:32-41 |
 | E8 | The checker's own failures cost at most 2 verdicts | YC §6 | STUDY:46-47 |
 | E9 | The 60 are now the development set; the next measurement needs the validations run again, a revised plan and a fresh draw | YC §6; TH 11 | MEMO:191-192; PLAN:431-433; STUDY:62-63 |
-| E10 | Engine work on the development set: running async functions; letting common packages load in the sandbox; installing packages a repository uses without declaring them; a load failure both versions share is no longer a counterexample; tier A also needs an input the old version handled and arguments of kinds the code declares. **Merged and validated again** (hunt, standard library, self-check) before the second pilot's draw | YC §6; TH hdr (post 6 note) | PLAN:441-536 (revision 24, with each validation's commit); branch `cand` (tip `26fe5bd`) is merged into `main` |
+| E10 | Engine work on the development set: running async functions; letting common packages load in the sandbox; installing packages a repository uses without declaring them; a load failure both versions share is no longer a counterexample; tier A also needs an input the old version accepted, or rejected by a check of the changed function's own, and every argument of a kind the code declares. **Merged and validated again** (hunt, standard library, self-check) before the second pilot's draw | YC §6; TH hdr (post 6 note) | PLAN:441-536 (revision 24, with each validation's commit); branch `cand` (tip `26fe5bd`) is merged into `main` |
 | E11 | KC3: with fewer than 8 adjudicated counterexamples in merged tier-A pull requests (or if review bots had flagged half of them), Claim Check is presented as a feature of the holdout, not a product of its own | YC §2; 1P Wedge | PLAN:633-635; MEMO:100-101; MEMO:106-107 |
 | E12 | If KC1 passes, the main sample runs next; every counterexample is adjudicated blind before any rate is published | YC §6; 1P Evidence, Next | PLAN:615-622; PLAN:626-629; PLAN:636-637 |
 | E13 | Counterexamples go to maintainers as "the claim is contradicted on this input", with the repro script, never as a fault in the code, and never publicly before the maintainer can answer | TH 11 (version A), hdr | PLAN:638-640 |
@@ -266,8 +266,8 @@ and :8; N15:3). The drafts name no AI company or product. Where a source names o
 - **That vendors' reviewers favour their own agents.** Not established (NEO:57; MEMO:232-233). The drafts say so.
 - **Any developer adoption, demand or conversion from Claim Check to the holdout.** Nothing in the repository shows
   this. The drafts call it an expectation and say it is untested (README:59).
-- **That anyone outside can install Claim Check today**, until the repository is public and the install line has
-  been tried from a machine that is not ours.
+- **That anyone outside can install Claim Check today**, until the install line has been tried from a machine that
+  is not ours.
 - **Founder names, backgrounds, roles, time worked together and full-time status.** Left as placeholders.
 - **The pilot's counterexample counts** (PILOTJ:47-48). None are adjudicated, and STUDY:58-60 says they must not be
   quoted as a rate, so the drafts do not quote them.

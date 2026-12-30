@@ -165,8 +165,9 @@ guessing, and we publish where it was wrong.
    function the checker can run.** A counterexample with a one-file repro; "no difference on N inputs" with the
    changed lines those inputs ran; or "not checked" with the reason. For changes in a proved class, the research lane
    can add a proof with its assumptions listed. Others' pages (13 Dec) give no false-positive rate; ours are
-   published: none on 289 behavior-preserving rewrites, and no tier-A counterexample on 176 rewrites written to fool it (56 of them got a tier-B flag, which the comment
-   folds away).
+   published, on trusted code: none on 289 behavior-preserving rewrites, and no tier-A counterexample on 176 rewrites
+   written to fool it (56 of them got a tier-B flag, which the comment folds away). On real agent pull requests the
+   top grade is not yet precise: blind review confirmed 3 of the second pilot's 15 (below).
 2. **The wedge:** Claim Check in CI, free, useful on day one (above).
 3. **The business:** the holdout's measurement of what an AI-approval lane lets through (below).
 4. **The research option: proof coverage as a measured number.** We report the share of agent-written loops a proof
