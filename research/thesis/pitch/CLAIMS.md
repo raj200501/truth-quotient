@@ -118,24 +118,25 @@ the unmerged branch `cand` (commit `26fe5bd`) is cited by commit and marked **un
 | E9 | The 60 are now the development set; the next measurement needs the validations run again, a revised plan and a fresh draw | YC §6; TH 11 | MEMO:191-192; PLAN:431-433; STUDY:62-63 |
 | E10 | Engine work on the development set: running async functions; letting common packages load in the sandbox; installing packages a repository uses without declaring them; a load failure both versions share is no longer a counterexample; tier A also needs an input the old version handled and arguments of kinds the code declares. **Merged and validated again** (hunt, standard library, self-check) before the second pilot's draw | YC §6; TH hdr (post 6 note) | PLAN:441-536 (revision 24, with each validation's commit); branch `cand` (tip `26fe5bd`) is merged into `main` |
 | E11 | KC3: with fewer than 8 adjudicated counterexamples in merged tier-A pull requests (or if review bots had flagged half of them), Claim Check is presented as a feature of the holdout, not a product of its own | YC §2; 1P Wedge | PLAN:633-635; MEMO:100-101; MEMO:106-107 |
-| E12 | If KC1 passes, the main sample runs next; every counterexample is adjudicated blind before any rate is published | YC §6; 1P Evidence, Next; TH 11 (version A) | PLAN:615-622; PLAN:626-629; PLAN:636-637 |
+| E12 | If KC1 passes, the main sample runs next; every counterexample is adjudicated blind before any rate is published | YC §6; 1P Evidence, Next | PLAN:615-622; PLAN:626-629; PLAN:636-637 |
 | E13 | Counterexamples go to maintainers as "the claim is contradicted on this input", with the repro script, never as a fault in the code, and never publicly before the maintainer can answer | TH 11 (version A), hdr | PLAN:638-640 |
-| E14 | If KC1 fires, the funnel is published and no rate | YC §6; 1P Evidence; TH 11 (version B) | PLAN:626-629 |
+| E14 | If KC1 fires, the funnel is published and no rate | YC §6; 1P Evidence; TH 11 | PLAN:626-629 |
 | E15 | Part of the blocker is the sandbox itself: it refuses things some common packages do while they are imported (loading native libraries through ctypes, a writable temporary folder, changing environment variables) | YC §10 | STUDY:48-57; MEMO:188-190 |
 
-## F. The second pilot: placeholders, not claims
+## F. The second pilot (30 Dec 2026)
 
-| Placeholder | Used in | What to put there |
-|---|---|---|
-| `{PILOT2_VERDICTS}` | YC §6, §11; 1P Evidence; TH 11 | The number of the 60 that reached a verdict |
-| `{PILOT2_BAR}` | YC §6; 1P Evidence; TH 11 | The reach bar in the revised plan (the first plan's was 24 of 60: PLAN:390) |
-| `{PILOT2_KC1}` | YC §6; 1P Evidence; TH 11 | "passed" or "fired again" |
+| # | Claim | Used in | Source |
+|---|---|---|---|
+| F1 | A fresh draw of 60 (none from a repository of the development set or the first pilot), under plan revision 24, committed before the draw; the draw was committed before any of its pull requests was fetched | YC §6; 1P Evidence; TH 11 | STUDY:69-78; PLAN:441 (revision 24) |
+| F2 | 20 of 60 reached a verdict (33.3%), against the same bar of 24; KC1 fired again: funnel published, no rate | YC §6, §11; 1P Evidence; TH 11 | STUDY:80-94; results/pilot2_summary.json |
+| F3 | Blind adjudication, set before the draw: two automated reviewers per distinct counterexample and a third where they differed; 3 of 15 tier-A counterexamples confirmed (20%; 95% CI 4.3–48.1%) | YC §6, §11; 1P Evidence; TH 11 | STUDY:103-115; results/pilot2_adjudication.json |
+| F4 | The other 12 at tier A: 5 changes the pull request states, 5 inputs that do not fit the function's purpose (no or borderline), 2 both | YC §6; 1P Evidence; TH 11 | STUDY:117-122; results/pilot2_adjudication.json (`not_confirmed_why`) |
+| F5 | The person check of a fixed 20% subset is still to do, and no counterexample has gone to a maintainer | YC §6 | STUDY:123-125 |
+| F6 | Next: precision first (inputs that fit, stated changes), then reach; none of it started | YC §6; 1P Evidence; TH 11 | STUDY:129-135 |
 
-The drafts also say the second pilot runs "on a fresh draw, under a revised plan frozen before the run", and TH 11 says
-"the validations were run again on the changed engine". The task brief states these plans, and the repository says
-they are needed (MEMO:191-192; PLAN:3-6 describes how the plan is to be frozen). As of `7eb0439` and `cand`, the
-revised plan, the freeze, the fresh draw and the re-run validations do not exist yet. Check each one before using the
-drafts.
+The validations run again on the changed engine are in plan revision 24 (PLAN:501-512) and, for the standard library,
+in revision 25. The drafts call the revised plan "committed before the draw", not "frozen" or "pre-registered": it
+never became `PREREG.md`.
 
 ## G. The Mainprise holdout
 
@@ -155,7 +156,7 @@ drafts.
 | G12 | Replay: one large organisation's merged agent PRs in AIDev, Oct–Dec 2025, treated as an AI lane with a 10% simulated holdout; 131 of 1,368 designated; 9 escapes on a stand-in audit label; 68.7 per 1,000 lane PRs (95% interval 31.9–126.4); 85.7% had a human approval; not an approver's escape rate | YC §6; 1P Evidence | README:174-178; NEO:41 |
 | G13 | K9 fired: no organisation (0 of 32) could show, with a holdout of 10% or less, that a 20% stand-in lane stays under 5 escapes per 1,000 agent PRs (label units); so estimates, not assurances | YC §3, §6; 1P Evidence | README:85-87; README:151-153; THESIS:382-383; NEO:45 |
 | G14 | K8's network test (E12) fired: pooling organisations gave no earlier drift warning; so no network claims | YC §6; 1P Evidence | README:87-88; THESIS:381 |
-| G15 | Kill criteria fired three times (KC1, K9, K8's network test), and each changed what we claim | YC §6; 1P Evidence | KC1: PLAN:413-415; K9, K8: README:85-88 |
+| G15 | Kill criteria fired four times (KC1 in both pilots, K9, K8's network test), and each changed what we claim | YC §6; 1P Evidence | KC1: PLAN:413-415; K9, K8: README:85-88 |
 | G16 | A randomized lane could be measured from its control group (exploratory replay of one public quarter) | YC §3 | README:139 |
 | G17 | At 10,000 agent PRs a quarter, one quarter tells a lane at 5 escapes per 1,000 lane PRs from one at 50, not from one at 10; so a quarter can flag a lane running far over a budget, but showing that a lane meets one needs high volume and a lane far below it | YC §3, §10 | THESIS:178-180; THESIS:187-190; MEMO:208-212 |
 | G18 | The approver picks its lane and nobody reviews lane PRs, so pre-merge proxies miss their escapes | YC §4 | THESIS:45-46 |
@@ -265,7 +266,6 @@ and :8; N15:3). The drafts name no AI company or product. Where a source names o
 - **That vendors' reviewers favour their own agents.** Not established (NEO:57; MEMO:232-233). The drafts say so.
 - **Any developer adoption, demand or conversion from Claim Check to the holdout.** Nothing in the repository shows
   this. The drafts call it an expectation and say it is untested (README:59).
-- **The second pilot's result, date, bar, plan and draw.** Left as placeholders.
 - **That anyone outside can install Claim Check today**, until the repository is public and the install line has
   been tried from a machine that is not ours.
 - **Founder names, backgrounds, roles, time worked together and full-time status.** Left as placeholders.
