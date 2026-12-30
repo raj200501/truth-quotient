@@ -8,12 +8,12 @@ ok   range(n): proved
 ok   a constant that both versions read: proved
 ok   strings: proved
 ok   a chain of strings: proved
-ok   a misspelt string: different: f(['open']): before ['open'], after []
+ok   a misspelt string: different: f(['opened']): before [], after ['opened']
 ok   all for any: different: f([], -1): before False, after True
 ok   >= for >: different: f([-1], -1): before [], after [-1]
 ok   the last match for the first: different: f([0, 1], -1): before 0, after 1
-ok   i += 1 forgotten: different: f([-1, 1], 1): before True, after still running after 150 loop steps
-ok   an index one too far: different: f([], 0): before False, after raises IndexError
+ok   i += 1 forgotten: different: f([-1, 2], 2): before True, after still running after 150 loop steps
+ok   an index one too far: different: f([], -1): before False, after raises IndexError
 ok   another value of a constant: different: f(11): before True, after False
 ok   wrong for lists of more than 6: not proved: open goals: returns-then-len-gt6
 ok   wrong from the 7th match on: not proved: open goals: scan-preserved
@@ -27,6 +27,20 @@ ok   0 for False: not covered: returns bool and a number or a list
 ok   a len of its own: not covered: line 3: the file may rebind len
 ok   a new default: not covered: the signature changed
 ok   strings in order: not covered: < between int and str
+ok   a copy for the list itself: not covered: returns xs itself, not a new list
+ok   the list itself for a copy: not covered: returns xs itself, not a new list
+ok   another name for the list: not covered: out is a second name for the list xs
+ok   a copy in one branch: not covered: returns xs itself, not a new list
+ok   append to the caller's list: not covered: line 2: changes xs, which the caller or the module can see
+ok   += on the caller's list: not covered: line 2: changes xs, which the caller or the module can see
+ok   a list as a default: not covered: line 2: changes xs, which the caller or the module can see
+ok   x after the loop: not covered: x may be read before it is set
+ok   True for 1: not covered: one version returns count, the other bool
+ok   is for ==: not covered: line 2: comparison a is 1
+ok   async: not covered: no function f at the top of the file
+ok   an annotation that holds: proved
+ok   an annotation that the default breaks: not covered: a is taken for a bool, but in the file it is also 5
+ok   an annotation that a call breaks: not covered: a is taken for a bool, but in the file it is also 5
 ok   162 one-step changes: plain Python tells 57 apart from the old version. Of those TLC finds 47, Rattle refuses 10 more, and 0 are proved
 ok   of the rest, 2 are proved, 0 are not, and 103 are outside the subset
 0 not as expected

@@ -60,6 +60,26 @@ PAIRS = [
     ("a new default", "def f(a, b=1):\n    return a > b\n", "def f(a, b=2):\n    return a > b\n", "not covered"),
     ("strings in order", "def f(name):\n    return name < 'a'\n", "def f(name):\n    return 'a' > name\n", "not covered"),
 ]
+# What a comparison of results doesn't show: which list it is, what happens to the caller's, and whether a type is what it says
+SAME, COPY = "def f(xs: list[int]):\n    return xs\n", "def f(xs: list[int]):\n    out = []\n    for x in xs:\n        out.append(x)\n    return out\n"
+TRUE = "def f(a: bool):\n    if a == True:\n        return 1\n    return 2\n"
+POSITIVE = "def f(a: int):\n    if a > 0:\n        return True\n    return False\n"
+PAIRS += [
+    ("a copy for the list itself", SAME, COPY, "not covered"),
+    ("the list itself for a copy", COPY, SAME, "not covered"),
+    ("another name for the list", COPY.replace("[]", "xs").replace("    for x in xs:\n        out.append(x)\n", ""), COPY, "not covered"),
+    ("a copy in one branch", "def f(xs: list[int], a: bool):\n    if a:\n        return xs\n    return []\n", "def f(xs: list[int], a: bool):\n    if a:\n        return [x for x in xs]\n    return []\n", "not covered"),
+    ("append to the caller's list", "def f(xs: list[int]):\n    xs.append(1)\n    return len(xs)\n", "def f(xs: list[int]):\n    return len(xs) + 1\n", "not covered"),
+    ("+= on the caller's list", "def f(xs: list[int]):\n    xs += [1]\n    return len(xs)\n", "def f(xs: list[int]):\n    return len(xs) + 1\n", "not covered"),
+    ("a list as a default", "def f(a: int, xs=[]):\n    xs.append(a)\n    return len(xs)\n", "def f(a: int, xs=[]):\n    return len(xs) + 1\n", "not covered"),
+    ("x after the loop", "def f(xs: list[int]):\n    for x in xs:\n        pass\n    return x\n", "def f(xs: list[int]):\n    return xs[-1]\n", "not covered"),
+    ("True for 1", POSITIVE.replace("True", "1").replace("False", "0"), "def f(a: int):\n    return a > 0\n", "not covered"),
+    ("is for ==", "def f(a: int):\n    return a == 1\n", "def f(a: int):\n    return a is 1\n", "not covered"),
+    ("async", "async " + POSITIVE, "def f(a: int):\n    return a > 0\n", "not covered"),
+    ("an annotation that holds", TRUE.replace("bool", "bool = True"), TRUE.replace("bool", "bool = True").replace("a == True", "a"), "proved"),
+    ("an annotation that the default breaks", TRUE.replace("bool", "bool = 5"), TRUE.replace("bool", "bool = 5").replace("a == True", "a"), "not covered"),
+    ("an annotation that a call breaks", TRUE + "f(5)\n", TRUE.replace("a == True", "a") + "f(5)\n", "not covered"),
+]
 
 
 def changes(node):
