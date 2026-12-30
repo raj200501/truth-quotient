@@ -398,6 +398,22 @@ In all changed files there are 4,472 comments such as `# type: ignore`, `# noqa`
 `--against` for two folders does the same: SQLAlchemy and what Ruff makes of it (4,542 functions that differ) take 63 seconds and not 159, the core of pandas 56 and not 102.
 We killed the run, stopped it with Ctrl-C and killed single workers: nothing goes on running, and no file is missing from the result.
 
+## Ruff's unsafe fixes, put to the test
+
+*30 Dec 2026.* Does it matter which of Ruff's fixes the tool approves? We took SQLAlchemy with its own tests, on SQLite, and four versions of it:
+
+| Version | Tests |
+|---|---|
+| As it is | 28,068 pass |
+| All that Ruff does with `--unsafe-fixes --preview` | none runs: importing it fails, as a class that is a `dict` became a `UserDict` |
+| The changed functions that are approved, 3,197 | 28,062 pass, and 6 fail |
+| All 4,559 changed functions, without what Ruff changes outside of them | 607 fail, and 382 have errors, when pytest gives up |
+
+Most of the 607 come from `x in (a, b)` that became `x in {a, b}`, which a list doesn't survive. Of 115 functions with such a change 114 were refused, and in the other one it is in a function inside it, which was refused.
+The 6 are tests that compare type hints as text, `Optional[X]` with `X | None`. For each the tool had said "nothing reads its type hints, which changed" under `assumes`, but not that some of the project does. Now it names the files.
+
+On the way we found that the tool asked Git where the project starts, and that Git doesn't say if the folder belongs to another user, as is common in a container. Then, and without Git, it looked for a flag only in the folder of the file itself. So `a.x.NEW = True` in `b/y.py` went unseen, and the code behind `NEW` in `a/x.py` was removed. It now finds the project by itself.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

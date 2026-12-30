@@ -127,7 +127,8 @@ def main():
             for name, text in texts.items():
                 (folder / name).parent.mkdir(exist_ok=True, parents=True)
                 (folder / name).write_text(text)
-            subprocess.run(["git", "init", "-q", folder], check=True)
+            if i % 2:   # with git and without, as the tool has to find the project by itself then
+                subprocess.run(["git", "init", "-q", folder], check=True)
             for given in (folder / "a.py", folder):   # the second finds nothing more if the first took the flag away
                 subprocess.run([sys.executable, "-W", "ignore", "-m", "tq", "debt", given, "--write"], cwd=ROOT, stdout=subprocess.DEVNULL)
             now = (folder / "a.py").read_text()

@@ -137,6 +137,7 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
   so on where a guess is wrong. Another type, such as a NumPy array, may behave differently.
 - It takes builtins such as `list` for what they are, unless the file itself gives them another meaning. Another file that does so is not seen.
 - It holds for ints that fit in 64 bits and lists that fit in memory.
+- The project is the repository that a file is in. Without one it is the highest folder above the file with something like `pyproject.toml`, or the folder that you name. For a file by itself, with none of these, only its own folder is looked at: name the folder of the project instead.
 - A flag is folded only if no other code file in the repository mentions it, and its own file has it in no string ([`debt/check_flags.py`](debt/check_flags.py) tries 37 ways to change one). A copy becomes a call only if no other code file patches the original, as in `mock.patch("orders.has_sku")` (44 more cases in `check_flags.py`).
   Both stay if the file itself uses `globals()`, `setattr`, `exec` or the like. Setting one by a computed name from another file would go unseen; `assumes` says so.
 - For control flow, it is about what the function does and in which order. Code that looks at its own source, line numbers or bytecode can tell.

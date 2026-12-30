@@ -294,15 +294,48 @@ def called(module, name):
 PATCHED = rb"""['"](?:[\w.]+\.)?%s['"]|\bmultiple\([^)]*\b%s\s*=|\.%s\b(?!\s*\()"""
 
 
+NAMED = []     # the folders that the tool was asked to go through
+SIGNS = (".git", ".hg", ".svn")
+SETTINGS = ("pyproject.toml", "setup.py", "setup.cfg", "tox.ini", "manage.py", "requirements.txt", "Pipfile", "__init__.py")
+
+
+def project(folder):
+    """The folder of the whole project that a folder is in: the repository, or without one the highest folder that has its settings,
+    is a package, holds one, or was named.  Git isn't asked, as it says nothing of a repository that belongs to someone else."""
+    folder = os.path.realpath(folder)
+    above = [folder]
+    while os.path.dirname(above[-1]) != above[-1]:
+        above.append(os.path.dirname(above[-1]))
+    for each in above:
+        if any(os.path.exists(os.path.join(each, sign)) for sign in SIGNS):
+            return each
+    named, best, home = {os.path.realpath(n) for n in NAMED}, folder, os.path.realpath(os.path.expanduser("~"))
+    for i, each in enumerate(above[:-1]):
+        package = i and os.path.exists(os.path.join(above[i - 1], "__init__.py"))
+        if each in named or each != home and (package or any(os.path.exists(os.path.join(each, name)) for name in SETTINGS)):
+            best = each
+    return best
+
+
+def who_reads(root, what):
+    """The Python files of a project that read docstrings or type hints."""
+    out = []
+    for path in python_files([root]):
+        try:
+            if re.search(READERS[what], source(path)[0]):
+                out.append(os.path.relpath(path, root))
+        except (SyntaxError, UnicodeDecodeError, ValueError, OSError):
+            pass
+    return out
+
+
 ELSEWHERE = [0]     # how often it was asked what is in other files
 
 
 def mentioned_elsewhere(path, names, form=rb"\b%s\b"):
     """The names that another file of the project has in it, in this form."""
     ELSEWHERE[0] += 1
-    start = os.path.dirname(os.path.abspath(path))
-    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start, capture_output=True, text=True)
-    root, found = top.stdout.strip() if top.returncode == 0 else start, set()
+    root, found = project(os.path.dirname(os.path.abspath(path))), set()
     for folder, folders, files in os.walk(root):
         folders[:] = [f for f in folders if f not in (".git", "node_modules", "__pycache__", ".venv", "venv")]
         for file in files:
@@ -855,6 +888,9 @@ def main(argv=None):
         sys.stdout.flush()
 
     many = len(args.file) > 1 or os.path.isdir(args.file[0])
+    NAMED[:] = [f if os.path.isdir(f) else os.path.dirname(os.path.abspath(f)) for f in args.file]
+    if len(NAMED) > 1:
+        NAMED.append(os.path.commonpath([os.path.realpath(f) for f in NAMED]))
     quiet = lambda r: None if many and r["verdict"] in ("clean", "not covered") and not r.get("debt") else say(r)   # noqa: E731
     records, failed, long, odd = [], 0, [], []
     try:
@@ -935,6 +971,11 @@ def main(argv=None):
     counts = ", ".join(f"{sum(r['verdict'] == v for r in records)} {v}" for v in ("proved", "different", "not proved", "not covered", "clean") if v in verdicts)
     print(f"\n{counts or 'no function changed'}")
     linked = [] if args.against else list(python_files([p for p in args.file if os.path.isdir(p)], True))
+    for what in READERS if args.against else ():
+        count = sum(r["verdict"] == "proved" and any(a.startswith("nothing reads its ") and what in a for a in r.get("assumes", ())) for r in records)
+        readers = who_reads(project(os.path.abspath(args.file[0] if many else os.path.dirname(os.path.abspath(args.file[0])))), what) if count else ()
+        if readers:
+            print(f"{count} proved if nothing reads the {what} that changed, but some of the project reads such: " + some(readers))
     if linked:
         print("left alone, as they are links to other files: " + some(linked))
     if odd:

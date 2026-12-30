@@ -1648,3 +1648,45 @@ def test_two_folders_are_judged_alike_in_several_processes_and_in_one(tmp_path, 
         seen.append((cli.folders_against(str(tmp_path / "old"), str(tmp_path / "new"), None, Trusting("not covered"), said.append), said, capsys.readouterr()))
     assert seen[0] == seen[1] and seen[0][0][1] == 1
     assert [r["function"] for r in seen[0][0][0]] == ["(the file)", *(f"f{n}" for n in range(14) if n != 5)]
+
+
+def test_the_files_that_read_type_hints_are_named_if_a_proof_depends_on_them(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "Checker", lambda *a: Trusting("not covered"))
+    monkeypatch.setattr(Trusting, "prepare", lambda self, pieces: None, raising=False)
+    monkeypatch.setattr(Trusting, "check_flow", lambda self, *a: {"function": a[2], "verdict": "proved", "why": "", "assumes": []})
+    (tmp_path / "tla2tools.jar").write_text("")
+    for name, text in {"lib/m.py": "def f(a: Optional[int]):\n    return g(a)\n", "new/m.py": "def f(a: int | None):\n    return g(a)\n", "test/t.py": "x = m.f.__annotations__\n", "test/u.py": "x = 1\n"}.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text)
+    subprocess.run(["git", "init", "-q", tmp_path], check=True)
+
+    def said(old, new):
+        cli.main([str(tmp_path / old), "--against", str(tmp_path / new), "--tla", str(tmp_path / "tla2tools.jar")])
+        return [line for line in capsys.readouterr().out.splitlines() if "reads such" in line]
+    for old, new in (("lib", "new"), ("lib/m.py", "new/m.py")):
+        [line] = said(old, new)
+        assert line == f"1 proved if nothing reads the type hints that changed, but some of the project reads such: {os.path.join('test', 't.py')}"
+    (tmp_path / "test" / "t.py").write_text("")
+    assert said("lib", "new") == []
+
+
+@pytest.mark.parametrize("files, named, top", [
+    (["a/b/x.py", ".git/HEAD"], [], "."), (["a/b/x.py", ".git"], [], "."), (["a/b/x.py", "a/.hg/x", "pyproject.toml"], [], "a"), (["a/b/x.py", "setup.py"], [], "."),
+    (["a/b/x.py", "a/b/__init__.py"], [], "a"), (["a/b/x.py", "a/b/__init__.py", "a/__init__.py"], [], "."), (["a/b/x.py"], ["."], "."), (["a/b/x.py"], ["a"], "a"),
+    (["a/b/x.py"], [], "a/b"), (["a/b/x.py", "a/setup.cfg", "requirements.txt"], ["a/b"], "."),
+])
+def test_where_a_project_starts(tmp_path, monkeypatch, files, named, top):
+    for name in files:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("")
+    monkeypatch.setattr(cli, "NAMED", [str(tmp_path / n) for n in named])
+    assert cli.project(str(tmp_path / "a" / "b")) == os.path.realpath(tmp_path / top)
+
+
+def test_a_file_of_settings_at_home_makes_no_project_of_all_there(tmp_path, monkeypatch):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "setup.cfg").write_text("")
+    monkeypatch.setattr(cli, "NAMED", [])
+    assert cli.project(str(tmp_path / "a")) == os.path.realpath(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert cli.project(str(tmp_path / "a")) == os.path.realpath(tmp_path / "a")
