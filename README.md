@@ -74,7 +74,9 @@ nothing is built.
   stand-in for ([result](research/studies/claim_check/README.md#pilot-result)).
 - **Old code (research):** [`tq debt`](docs/DEBT.md) cleans up old Python functions and writes only the changes that are proved: TLA+
   looks for a difference, then Rattle proves there is none. On 23 published packages it tidied 1,689 functions, and in the 21
-  whose tests we could run, no test changed its outcome. Those are small changes of control flow. It can also rewrite loops and flags, but few real functions fit that.
+  whose tests we could run, no test changed its outcome. On larger code it did the same: 806 functions of Python 3.13's
+  standard library (42,206 tests), 969 of SQLAlchemy 2.0 (21,923 tests) and 505 of Django 4.2 (16,338 tests), each
+  change proved and every test outcome as before ([the numbers](docs/debt/real.md)). Those are small changes of control flow. It can also rewrite loops and flags, but few real functions fit that.
 - **Proof lane (research):** for changes in a proved class, a Lean-checked proof instead of a test. Measured reach is
   small: about 9.5% of the loops agents added in a 49,708-PR sample of AIDev match a proved shape (parse only, under stated assumptions; [below](#b-lean-checked-verification-of-narrow-code-changes-a-separate-research-track)).
 - **Checked against itself:** each tool's guarantees were attacked in rounds by separate AI agents in this program;
