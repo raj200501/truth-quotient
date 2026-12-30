@@ -186,4 +186,4 @@ all the files need together, many in one crate, and changes of the same form onl
 export TQ_TLA_JAR=/path/to/tla2tools.jar TQ_RATTLE=/path/to/rattle/rattle TQ_BAZEL=bazelisk TQ_RATTLE_WORKSPACE=~/.cache/tq/rattle
 ```
 
-Without Rattle the command still looks for differences, but it proves nothing, so `--write` changes nothing. `--evidence DIR` keeps the TLA+ modules and the Rattle crates.
+Several runs may share a workspace, as when pre-commit starts them at once: one proves at a time, and the others wait. Without Rattle the command still looks for differences, but it proves nothing, so `--write` changes nothing. `--evidence DIR` keeps the TLA+ modules and the Rattle crates.

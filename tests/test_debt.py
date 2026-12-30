@@ -5,6 +5,7 @@ import itertools
 import json
 import os
 import re
+import time
 import subprocess
 import sys
 
@@ -1343,3 +1344,13 @@ def test_a_long_file_is_not_read_again_for_each_edit(tmp_path, monkeypatch):
     text = "\n\n".join(BRANCH % f"f{i}" for i in range(60))
     clean(text, tmp_path)
     assert sum(n > len(text) // 2 for n in sizes) < 20
+
+
+def test_first_runs_at_once_share_a_workspace(tmp_path):
+    """pre-commit, for one, starts several at a time."""
+    code = "import sys, time; from tq.debt import rattle\nwhile time.time() < float(sys.argv[2]): pass\nfor i in range(40): rattle.Prover('/rattle', 'bazel', f'{sys.argv[1]}/{i}')"
+    at = str(time.time() + 1.5)
+    runs = [subprocess.Popen([sys.executable, "-c", code, str(tmp_path), at], cwd=ROOT, stderr=subprocess.PIPE, text=True) for _ in range(4)]
+    assert [run.communicate()[1] for run in runs] == [""] * 4
+    with pytest.raises(RuntimeError, match="is for something else"):
+        rattle.Prover("/another", "bazel", str(tmp_path / "0"))

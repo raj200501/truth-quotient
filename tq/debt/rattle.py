@@ -4,6 +4,7 @@ that spec says, for every input that fits an i64 and a machine's memory.  So the
 The proof is written here too, for functions with at most one loop over a list: at the head of the loop, the spec applied
 to what is left of the list and to the variables' values is the spec applied to the whole list.  Rattle checks it, so a
 mistake in this file can lose a proof but can't make a wrong one pass."""
+import contextlib
 import fcntl
 import os
 import re
@@ -492,25 +493,30 @@ class Prover:
         os.makedirs(self.workspace, exist_ok=True)
         path = os.path.join(self.workspace, "MODULE.bazel")
         text = f'bazel_dep(name = "rattle")\nlocal_path_override(module_name = "rattle", path = "{os.path.abspath(folder)}")\n'
-        if not os.path.exists(path):
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write(text)
-        else:
+        with self.alone():   # several first runs at once
+            if not os.path.exists(path) or not os.path.getsize(path):
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(text)
             with open(path, encoding="utf-8") as handle:
                 if handle.read() != text:
                     raise RuntimeError(f"{path} is for something else; give another workspace")
 
+    @contextlib.contextmanager
+    def alone(self):
+        """One run at a time in a workspace, from writing a crate to the verdict on it."""
+        with open(os.path.join(self.workspace, ".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
     def prove(self, files, name):
         """(whether Rattle accepts the crate, why not)"""
-        with open(os.path.join(self.workspace, ".lock"), "w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)   # one run at a time in a workspace
+        with self.alone():
             return self.build(files, name)
 
     def prove_all(self, crates):
         """prove() for each of [(files, name)], with different names: in one build, so that Bazel uses all processors.  Only if
         that build fails does each crate get one of its own, to see which it was."""
-        with open(os.path.join(self.workspace, ".lock"), "w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with self.alone():
             for files, name in crates:
                 self.write(files, name)
             run = subprocess.run([*self.command, "build", "--noshow_progress", "--keep_going", *(f"//{name}:{name}" for _, name in crates)],
