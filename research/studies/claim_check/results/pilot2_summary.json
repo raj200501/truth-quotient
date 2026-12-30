@@ -1,0 +1,207 @@
+{
+ "made_with": [
+  {
+   "engine_commit": "b8a6252bd0f27ebe30357f9f1543425da0813c53",
+   "engine_dirty": false,
+   "hypothesis": "6.173.2",
+   "python": "3.13.18",
+   "workers": 2
+  }
+ ],
+ "complete": true,
+ "not_run": 0,
+ "kc1": {
+  "count": 20,
+  "of": 60,
+  "share": 0.3333,
+  "threshold": 0.4,
+  "result": "fires: publish the funnel only"
+ },
+ "kc1_sensitivity": {
+  "of pull requests with a function to check": {
+   "count": 20,
+   "of": 57,
+   "share": 0.3509
+  },
+  "every function must reach a verdict": {
+   "count": 1,
+   "of": 60,
+   "share": 0.0167
+  },
+  "any number of inputs, any lines": {
+   "count": 26,
+   "of": 60,
+   "share": 0.4333
+  },
+  "50 inputs instead of 200": {
+   "count": 20,
+   "of": 60,
+   "share": 0.3333
+  }
+ },
+ "funnel": {
+  "pull_requests": 60,
+  "fetched": 60,
+  "with_a_function_to_check": 57,
+  "checkable": 26,
+  "reach_a_verdict": 20,
+  "with_a_counterexample": 12,
+  "with_a_tier_A_counterexample": 9
+ },
+ "funnel_by_claim_tier": {
+  "A": {
+   "pull_requests": 30,
+   "fetched": 30,
+   "with_a_function_to_check": 29,
+   "checkable": 12,
+   "reach_a_verdict": 9,
+   "with_a_counterexample": 4,
+   "with_a_tier_A_counterexample": 4
+  },
+  "B": {
+   "pull_requests": 30,
+   "fetched": 30,
+   "with_a_function_to_check": 28,
+   "checkable": 14,
+   "reach_a_verdict": 11,
+   "with_a_counterexample": 8,
+   "with_a_tier_A_counterexample": 5
+  }
+ },
+ "funnel_by_install": {
+  "build_only": {
+   "pull_requests": 3,
+   "fetched": 3,
+   "with_a_function_to_check": 2,
+   "checkable": 0,
+   "reach_a_verdict": 0,
+   "with_a_counterexample": 0,
+   "with_a_tier_A_counterexample": 0
+  },
+  "installed": {
+   "pull_requests": 25,
+   "fetched": 25,
+   "with_a_function_to_check": 23,
+   "checkable": 13,
+   "reach_a_verdict": 10,
+   "with_a_counterexample": 6,
+   "with_a_tier_A_counterexample": 5
+  },
+  "nothing_declared": {
+   "pull_requests": 14,
+   "fetched": 14,
+   "with_a_function_to_check": 14,
+   "checkable": 7,
+   "reach_a_verdict": 6,
+   "with_a_counterexample": 4,
+   "with_a_tier_A_counterexample": 2
+  },
+  "nothing_installable": {
+   "pull_requests": 1,
+   "fetched": 1,
+   "with_a_function_to_check": 1,
+   "checkable": 0,
+   "reach_a_verdict": 0,
+   "with_a_counterexample": 0,
+   "with_a_tier_A_counterexample": 0
+  },
+  "partly_installed": {
+   "pull_requests": 16,
+   "fetched": 16,
+   "with_a_function_to_check": 16,
+   "checkable": 6,
+   "reach_a_verdict": 4,
+   "with_a_counterexample": 2,
+   "with_a_tier_A_counterexample": 2
+  },
+  "too_large": {
+   "pull_requests": 1,
+   "fetched": 1,
+   "with_a_function_to_check": 1,
+   "checkable": 0,
+   "reach_a_verdict": 0,
+   "with_a_counterexample": 0,
+   "with_a_tier_A_counterexample": 0
+  }
+ },
+ "installed_on_a_guess": {
+  "pull_requests": 7,
+  "reach_a_verdict": {
+   "count": 4,
+   "of": 20,
+   "share": 0.2
+  },
+  "counterexamples": {
+   "A": {
+    "count": 3,
+    "of": 37,
+    "share": 0.0811
+   },
+   "B": {
+    "count": 1,
+    "of": 10,
+    "share": 0.1
+   }
+  },
+  "function_verdicts": {
+   "total": 68,
+   "imported_a_guess": 2,
+   "not_known": 0
+  },
+  "kc1": {
+   "as_written": {
+    "count": 20,
+    "of": 60,
+    "share": 0.3333
+   },
+   "without_those_verdicts": {
+    "count": 19,
+    "of": 60,
+    "share": 0.3167
+   }
+  },
+  "counterexamples_by_tier": {
+   "A": {
+    "as_written": 37,
+    "without_those_verdicts": 37
+   },
+   "B": {
+    "as_written": 10,
+    "without_those_verdicts": 10
+   }
+  }
+ },
+ "functions": {
+  "no_difference": 62,
+  "unknown": 432,
+  "counterexample": 47
+ },
+ "counterexamples": {
+  "functions": {
+   "A": 37,
+   "B": 10
+  },
+  "distinct": {
+   "A": 15,
+   "B": 9
+  }
+ },
+ "functions_not_checkable": {
+  "no input completed in both versions": 169,
+  "the old version raised on every input": 90,
+  "async": 43,
+  "signature changed": 35,
+  "constructor not buildable": 28,
+  "other": 27,
+  "changed lines ran only in inputs set aside": 20,
+  "sandbox process ran out of time": 14,
+  "time budget spent": 6
+ },
+ "functions_not_checkable_with_a_stand_in": 171,
+ "functions_over_the_cap": 233,
+ "changed_file_list_differs_from_aidev": 5,
+ "seconds": {
+  "total": 10796,
+  "longest": 967.1
+ }
+}
