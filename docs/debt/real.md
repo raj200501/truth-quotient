@@ -257,6 +257,12 @@ It showed that a link in a folder was followed: ansible has 300 such links, and 
 
 *29 Dec 2026.* The first two move code off Python 2. On nine old packages, `--against` proves 8 of the functions that each of them changed, all `sorted(list(x))` for `sorted(x)`, and refuses 661 and 383. That is right for most: `list(d.items())` for `d.items()` gives another object, and whether that matters depends on what is done with it. So `--against` is of little use for judging these two tools. yapf only changes the layout, and the tool says that no function changed. Of 52,037 planted mistakes, no harmful one passes.
 
+## Django
+
+*30 Dec 2026.* Django 2.2.28, with its tests. `tq debt --write` tidies 553 functions in 240 files, all proved, with 1,832 lines out and 1,333 in, in a minute and a half. Most have an `else` after a branch that leaves. Django's own 12,761 tests, run with SQLite on Python 3.11, end the same before and after, one by one: 15 fail or stop in both.
+
+The 31 old packages above, run again on the same day's code, give the same 9,883 proofs. Of the files written, only two of theirs differ, as a line that does nothing now stays if it has a comment. In Ansible, 296 files that are links are now left alone.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
