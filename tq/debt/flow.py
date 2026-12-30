@@ -259,12 +259,21 @@ def pieces(old, new, rebound=frozenset(), flags=None):
 
 
 def own(node):
-    """A function without the bodies of the functions in it, which are compared on their own."""
+    """A function without the bodies of the functions in it, which are compared on their own.  What those bodies mention is kept
+    in `mentions`, as they can read and set the variables of this one."""
     node = copy.deepcopy(node)
     for n in ast.walk(node):
         if n is not node and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            inside = [x for s in n.body for x in ast.walk(s)]
+            n.mentions = getattr(n, "mentions", frozenset()) | {x.id for x in inside if isinstance(x, ast.Name)} \
+                | {name for x in inside if isinstance(x, (ast.Global, ast.Nonlocal)) for name in x.names}
             n.body = []
     return node
+
+
+def mentioned_inside(node):
+    """The names in the bodies that own() took out of a function."""
+    return {name for n in ast.walk(node) for name in getattr(n, "mentions", ())}
 
 
 def notes(node):

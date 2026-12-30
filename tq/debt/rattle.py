@@ -10,7 +10,7 @@ import re
 import subprocess
 import tempfile
 
-from .model import Unsupported, MIRROR, always_leaves, parts, subexpressions, walk
+from .model import Mistranslated, Unsupported, MIRROR, always_leaves, parts, subexpressions, walk
 
 RUST = {"int": "i64", "count": "usize", "bool": "bool", "list": "Vec<i64>", "opt": "Option<i64>"}
 ANTT = {"int": "ℤ", "count": "ℕ", "bool": "Bool", "list": "List ℤ", "opt": "Option ℤ"}
@@ -212,6 +212,8 @@ class Spec:
         kind = e[0]
         if kind == "num":
             if wanted == "count":
+                if e[1] < 0:
+                    raise Unsupported("the proof doesn't mix lengths or counts with other ints")
                 return str(e[1])
             return f"(pos {e[1]})" if e[1] >= 0 else f"(negsuc {-e[1] - 1})"
         if kind == "bool":
@@ -468,7 +470,7 @@ def run_rust(code, function, results, rustc="rustc"):
         built = subprocess.run([rustc, "--edition", "2021", "-C", "overflow-checks=on", "-A", "warnings", "main.rs", "-o", "main"],
                                cwd=folder, capture_output=True, text=True)
         if built.returncode:
-            raise RuntimeError(f"rustc refuses the translation:\n{built.stderr[:1500]}")
+            raise Mistranslated(f"rustc refuses the translation:\n{built.stderr[:1500]}")
         ran = subprocess.run([os.path.join(folder, "main")], capture_output=True, text=True, timeout=60)
     lines = ran.stdout.splitlines()
     if ran.returncode or len(lines) != len(expected):

@@ -4,7 +4,7 @@ import copy
 import io
 import tokenize
 
-from .model import names_in, without_docstring
+from .model import names_in, source_lines, without_docstring
 
 FLIP = {ast.Lt: ast.GtE, ast.LtE: ast.Gt, ast.Gt: ast.LtE, ast.GtE: ast.Lt, ast.Eq: ast.NotEq, ast.NotEq: ast.Eq, ast.In: ast.NotIn, ast.NotIn: ast.In}
 
@@ -282,12 +282,12 @@ def body_text(body):
     for n in ast.walk(module):
         if isinstance(n, ast.GeneratorExp):   # any((x for ..)) reads better as any(x for ..)
             text = text.replace(f"({ast.unparse(n)})", ast.unparse(n))
-    return ["    " + line if line else line for line in text.splitlines()]
+    return ["    " + line if line else line for line in text.split("\n")]
 
 
 def rewritten(text, node, body):
     """The file with the function's statements replaced.  Its header, docstring and comments stay."""
-    lines = text.splitlines(keepends=True)
+    lines = source_lines(text)
     first = without_docstring(node.body)[0]
     if first.lineno == node.lineno or (node.body[0] is not first and node.body[0].end_lineno == first.lineno) or first.col_offset != 4:
         return None

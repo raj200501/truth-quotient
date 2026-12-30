@@ -7,15 +7,17 @@ import re
 import tokenize
 
 from .flow import JUMPS, gives_bool, leaves, scope
+from .model import source_lines
 
 
 class Source:
     def __init__(self, text):
-        self.lines = text.splitlines(keepends=True)
-        self.comments = set()
+        self.lines = source_lines(text)
+        self.comments, self.notes = set(), []   # the lines that have one, and what they say
         for t in tokenize.generate_tokens(io.StringIO(text).readline):
             if t.type == tokenize.COMMENT:
                 self.comments.add(t.start[0])
+                self.notes.append(t.string)
 
     def segment(self, node):
         """The source of an expression, on the lines that it is on.  Columns count bytes."""
@@ -113,15 +115,15 @@ def edits(source, function, rebound, width):
             pad = source.lines[s.lineno - 1][:len(source.lines[s.lineno - 1]) - len(source.lines[s.lineno - 1].lstrip())]
             if not source.alone(s):
                 continue
-            rest = block[i + 1:]
+            rest, noted = block[i + 1:], source.commented(s.lineno, s.end_lineno)   # a comment on its line would go with it
             if isinstance(s, JUMPS) and rest and all(source.alone(r) for r in rest):
-                if not source.commented(rest[0].lineno, rest[-1].end_lineno):
+                if not source.commented(s.end_lineno + 1, rest[-1].end_lineno):
                     yield "statements that never run", s.end_lineno + 1, rest[-1].end_lineno, []
-            if isinstance(s, ast.Pass) and (len(block) > 1):
+            if isinstance(s, ast.Pass) and len(block) > 1 and not noted:
                 yield "pass for nothing", s.lineno, s.lineno, []
-            if isinstance(s, ast.Return) and s.value is None and owner is function and not rest and len(block) > 1:
+            if isinstance(s, ast.Return) and s.value is None and owner is function and not rest and len(block) > 1 and not noted:
                 yield "a return at the end for nothing", s.lineno, s.lineno, []
-            if isinstance(s, ast.Continue) and isinstance(owner, (ast.For, ast.AsyncFor, ast.While)) and part == "body" and not rest and len(block) > 1:
+            if isinstance(s, ast.Continue) and isinstance(owner, (ast.For, ast.AsyncFor, ast.While)) and part == "body" and not rest and len(block) > 1 and not noted:
                 yield "a continue at the end for nothing", s.lineno, s.lineno, []
             if not isinstance(s, ast.If) or is_elif(source, s):
                 continue
@@ -225,13 +227,34 @@ def skipped(what, skip):
 @functools.lru_cache(3)
 def parsed(text):
     """What is made of a file, kept for the next question about it: nobody may change the nodes."""
-    found = functions(ast.parse(text))
-    return Source(text), found
+    tree = ast.parse(text)
+    return Source(text), functions(tree), tree
+
+
+@functools.lru_cache(2)
+def whole(text):
+    """The same for a whole file, which the parts of it must not push out."""
+    return parsed.__wrapped__(text)
+
+
+def piece(text, name):
+    """(first line, last line, the function's name there) of the part of a file to work on, as reading a long file again for
+    each edit takes long: the top-level statement that the function is in, up to the next one.  Lines count from 0."""
+    source, found, tree = whole(text)
+    node, length = found[name], len(source.lines)
+    first = [min([s.lineno, *(d.lineno for d in getattr(s, "decorator_list", ()))]) - 1 for s in tree.body]
+    for s, start, end in zip(tree.body, first, [*first[1:], length]):
+        if start < node.lineno <= s.end_lineno <= end:
+            part = "".join(source.lines[start:end])
+            for local, n in parsed(part)[1].items():
+                if (n.lineno + start, n.col_offset) == (node.lineno, node.col_offset):
+                    return start, end, local
+    return 0, length, name
 
 
 def possible(text, name, rebound, width, skip=()):
     """Whether anything could be done, without reading the file again for each of its functions."""
-    source, found = parsed(text)
+    source, found, _ = whole(text)
     return any(not skipped(what, skip) for what, *_ in edits(source, found[name], rebound, width))
 
 
@@ -242,8 +265,11 @@ def tidy(text, name, rebound, width, skip=()):
         return text, did
     if odd_layout(text):
         return text, did   # lines or columns that don't count as they look
+    start, end, name = piece(text, name)
+    lines = whole(text)[0].lines
+    before, text, after = "".join(lines[:start]), "".join(lines[start:end]), "".join(lines[end:])
     for _ in range(200):
-        source, found = parsed(text)
+        source, found, _ = parsed(text)
         node = found[name]
         for what, first, last, new in edits(source, node, rebound, width):
             if skipped(what, skip):
@@ -251,13 +277,15 @@ def tidy(text, name, rebound, width, skip=()):
             lines = source.lines[:first - 1] + new + source.lines[last:]
             changed = "".join(lines)
             try:
-                found = parsed(changed)[1]
+                other, found, _ = parsed(changed)
             except SyntaxError:
                 continue
+            if sorted(other.notes) != sorted(source.notes):
+                continue    # whichever rule it was: nobody asked for a comment to go
             if name in found and scope(found[name]) == scope(node):    # a yield that never runs still makes a generator
                 text = changed
                 did.append(what)
                 break
         else:
             break
-    return text, did
+    return before + text + after, did

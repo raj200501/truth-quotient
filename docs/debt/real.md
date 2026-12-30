@@ -166,6 +166,113 @@ At first `"%s" % x` was left alone, as it does something else if x is a tuple. [
 Some of these work on whole statements, which that check doesn't go over. So we also rewrote [Python's own library](#pythons-standard-library) with every rule wherever it fits: 955 functions got another spelling, 54 return
 directly, and in 37 `any`, `all`, `bool` or a loop that yields changed. All of the 42,206 tests that Python has for it had the same outcome as before. The conditions were not looked at, so that also says that they hold there, as far as the tests see.
 
+### The same releases again
+
+*29 Dec 2026.* With all that was added below for the tools that rewrite code, more of what people changed is proved, and nothing that was is lost:
+
+| Release | Proved then | Proved now |
+|---|---|---|
+| nltk 3.6 → 3.6.7 | 680 | 724 |
+| Werkzeug 1.0.1 → 2.0.3 | 289 | 306 |
+| networkx 3.1 → 3.2.1 | 45 | 45 |
+| Jinja2 2.11.3 → 3.1.4 | 351 | 376 |
+| pyparsing 3.0.9 → 3.1.4 | 81 | 87 |
+| paramiko 2.12.0 → 3.4.0 | 47 | 49 |
+| requests 2.25.1 → 2.28.2 | 19 | 28 |
+| Python's library 3.12 → 3.13 | 288 | 303 |
+
+We read most of the new ones, and one was wrong. It said that `"%02x" % min(255, 50 + n / 10)` and `"{:02x}".format(..)` are the same if that is a plain int, but what is divided with `/` never is. Such a value is refused now.
+It is also a mistake in nltk: `ChartMatrixView.update`, in the window for chart parsers, fails with a TypeError in 3.6 and with a ValueError in 3.9.1, once there is an edge to color. We ran both, with a stand-in for the window.
+
+The attack with planted mistakes, on 12 pairs of releases, most of them new to it, found a worse one, which was ours. For a while `--against` took a variable for unread if only a function inside reads it:
+
+    def f(a):
+        text = b"one"        # b"two" in the new version: "proved"
+        def inner(sock):
+            sock.send(text)
+        return g(dict(a=a), inner)
+
+It now knows what the functions inside mention, and the attack has this case among its own examples. We ran the comparisons since then again, and no verdict had come from it.
+
+### Pairs written to mislead it
+
+*29 Dec 2026.* We wrote 98 pairs of small functions that look alike, and ran both of each: 86 really differ. The tool called 27 of those proved. Most stated a condition that is broken there, such as "x is a plain int", which is what a condition is for. But 14 were wrong or of no use, and are refused now:
+
+- Conditions that are seen to be false in the code itself: `x > 2`, `not x`, `float(x)` or `x * 0.5` as "a plain int", and a name that was just set to a tuple as "no tuple".
+- `a + [a.pop()]` and `[*a, a.pop()]`, where the second one also has what was taken out.
+- `tuple(list(a))` and `tuple(a)`, which gives `a` itself if that is a tuple.
+- A variable that is read through `sys._getframe()`.
+- `assertEquals` in a class that defines its own.
+
+Of the 13 that are left, 12 state the condition that is broken. The last is a limit: if a module replaces `list` through `globals()["list"] = ..`, the tool doesn't see it, and still takes `list()` for `[]`. No approval in the examples above was lost by this.
+
+A second set has 114 pairs, of which 106 differ, about the order of evaluation, `try` and `finally`, loops, closures, `match`, generators and whole numbers. Three were proved, each on a condition that is broken there, such as "a is an int". We then put each of the 212 pairs beside harmless changes to newer spellings, in five ways, as the hole above only opened there. Nothing more came through, and of the harmless changes alone, 1,032 of 1,060 are proved.
+
+A third set has 52 pairs in newer syntax: `match`, `except*`, `:=`, type parameters, `async` loops, f-strings, `/` and `*` in parameters. One was proved, `f"{x}"` for `f"{x!s}"`, on the condition that `format()` and `str()` give the same. Of all 264 pairs beside harmless changes, nothing more came through, and of the harmless changes alone, 1,292 of 1,320 are proved. The tool takes a `match` as one block: it neither tidies the inside, nor proves a rewrite of it.
+
+`docs/debt/check_lookalikes.py` does all of this again, in about 9 minutes. It leaves out syntax that the Python running it doesn't know.
+
+It also found two ways to stop a whole run: a number like 9223372036854775807, which TLC can't work with, and a function with so many numbers that there are too many inputs to try. TLC now leaves such a function open, and the others are still judged.
+
+## CPython's own tests as the code
+
+*29 Dec 2026.* The files in `Lib/test` of Python 3.13 have the strangest Python there is: 613,598 lines. `tq debt` went through them in under 4 minutes and proved 370 changes in 168 files. We wrote these into a copy and ran the 110 test modules that they are in, before and after: 23,807 tests each time.
+
+30 tests fail that did not before, and each one is about the source of its own file: 25 in `test_sys_settrace` and one in `test_compile` compare line numbers, and 4 in `test_inspect` compare source text. That is the limit in DEBT.md, "Code that looks at its own source, line numbers or bytecode can tell". No other test changed.
+
+It showed what the tool could not read. A file with `# coding: latin-1`, or with a byte-order mark as editors on Windows write it, was skipped. Both work now, and keep their encoding. And one function with code nested very deeply, such as 1,500 `elif`, stopped the whole run; now only its file is left alone.
+
+## Fourteen more old packages
+
+*29 Dec 2026.* sympy 1.6, mpmath 1.1.0, docutils 0.16, pycparser 2.20, python-dateutil 2.8.0, simplejson 3.17.0, Markdown 3.1, CherryPy 18.6.0, ply 3.11, SQLObject 3.8.0, passlib 1.7.2, dnspython 2.0.0, html5lib 1.1 and tornado 6.0.4: a million lines, of which `tq debt` changed 3,961 functions. We ran the tests of twelve of them (those of CherryPy and html5lib don't start on Python 3.11, and of sympy most folders), with 14,383 outcomes before and after:
+
+- Two tests of ply fail now, `test_yacc_badid` and `test_lex_dup2`. Both compare a message with a line number in it, such as `yacc_badid.py:36`, and a `pass` above that line is gone.
+- Three tests of dnspython differ, which ask a server on the internet. They change from run to run with the old code too.
+- All others are the same.
+
+Three things came out of it. sympy lost a comment above code that never runs; now no tidying of control flow is accepted that loses one, whichever rule it comes from. A character such as U+2028 in a string, where Python's `splitlines()` stops but Python's parser doesn't, stopped the whole run. And one file of sympy, with 7,321 lines, took 6½ minutes; it takes 2½ now, with the same result.
+
+## Ansible, Twisted, SCons and fourteen others
+
+*29 Dec 2026.* ansible 2.9.10, Twisted 20.3.0, SCons 4.0.1, pylint 2.5.3, astroid 2.4.2, Whoosh 2.7.4, rdflib 5.0.0, Babel 2.8.0, WebOb 1.8.6, pyasn1 0.4.8, peewee 3.13.3, kombu 4.6.11, configobj 5.0.6, waitress 1.4.4, beautifulsoup4 4.9.1, bottle 0.12.18 and tablib 2.0.0: 2.8 million lines in 18 minutes, with 5,922 functions proved. Eleven of them have tests that we could run, with 22,612 outcomes:
+
+- None changed because of what a function does.
+- pylint and astroid keep code to be judged as test data. `tq debt` tidied that too, and 42 and 2 tests failed. With their own test data, and the rest rewritten, they give the same as before. Leave out folders like that.
+- Some tests of Whoosh and ansible depend on the order in which they run, and one of Twisted and one of astroid come and go. Without running them side by side, those of Whoosh, ansible and Twisted are the same.
+
+It showed that a link in a folder was followed: ansible has 300 such links, and a link that leads out of the folder had `--write` change a file outside of it. Links are left alone now.
+
+## Sixteen more releases, compared
+
+*29 Dec 2026.* `--against` on updates that people made: rdflib 5 → 6, waitress 1.4.4 → 2.1.2, Twisted 20.3 → 21.2, Babel 2.8 → 2.9.1, tablib 2 → 3, tornado 6.0.4 → 6.1, dnspython 2.0 → 2.1, passlib 1.7.2 → 1.7.4, SQLObject 3.8 → 3.10, kombu 4.6.11 → 5.2.4, Markdown 3.1 → 3.4.1, python-dateutil 2.8.0 → 2.8.2, astroid 2.4.2 → 2.8, peewee 3.13.3 → 3.15, SCons 4.0.1 → 4.4 and beautifulsoup4 4.9.1 → 4.11.1. It proves 3,367 changed functions the same, 2,518 of them in Twisted.
+
+- **Their own tests.** For twelve of them we put only the proved functions into the old release, 3,019 in all, and ran its tests: 15,422 outcomes. Three tests differ: one asks a server on the internet, and the other two come and go with the old release alone. All others are the same.
+- **Planted mistakes.** Of 308,801, no harmful one passes. 232 take back what was refused, such as a function that returned nothing, returns something in the new release, and returns nothing again with the mistake.
+
+## Run by an older Python
+
+*29 Dec 2026.* On ten of the packages above, `tq debt --write` run by Python 3.11, 3.12 and 3.13 gives the same 4,710 records, 1,063 of them proved, and writes the same files, byte for byte.
+
+## futurize, modernize and yapf
+
+*29 Dec 2026.* The first two move code off Python 2. On nine old packages, `--against` proves 8 of the functions that each of them changed, all `sorted(list(x))` for `sorted(x)`, and refuses 661 and 383. That is right for most: `list(d.items())` for `d.items()` gives another object, and whether that matters depends on what is done with it. So `--against` is of little use for judging these two tools. yapf only changes the layout, and the tool says that no function changed. Of 52,037 planted mistakes, no harmful one passes.
+
+## Django
+
+*30 Dec 2026.* Django 2.2.28, with its tests. `tq debt --write` tidies 553 functions in 240 files, all proved, with 1,832 lines out and 1,333 in, in a minute and a half. Most have an `else` after a branch that leaves. Django's own 12,761 tests, run with SQLite on Python 3.11, end the same before and after, one by one: 15 fail or stop in both.
+
+The 31 old packages above, run again on the same day's code, give the same 9,883 proofs. Of the files written, only two of theirs differ, as an edit that would lose a comment is no longer made. In Ansible, 296 files that are links are now left alone.
+
+## This repository
+
+*29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
+
+## What writing does to the files
+
+*29 Dec 2026.* A proof is about what a function does, not about the file that it is in. So `docs/debt/check_write.py` looks at the files: it runs `tq debt --write` on a copy, twice. In 10,373 files (3.7 million lines, some packages in there more than once) it changed 1,180, with 3,753 functions. Nothing was different outside these functions, every file still compiled if it did before, and a second run found nothing more to do.
+
+But 5 files had lost a comment. `pass  # pragma: no cover` was taken away as a line that does nothing, and the comment with it, though a coverage tool reads that one. The same could happen to a `return` or `continue` at the end. Such a line stays now. Run again: 1,178 files changed, no comment lost.
+
 ## Changes that pyupgrade and flynt made
 
 *29 Dec 2026.* Two more tools that rewrite code, on the same packages: pyupgrade 3.22.0 (`--py39-plus`), and flynt 1.0.6 (`-tc -tj`), which makes f-strings of `%` and of texts that are added up.

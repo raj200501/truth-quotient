@@ -313,7 +313,9 @@ def test_long_lines_multiline_strings_and_tabs_are_left_alone():
 def test_the_recorded_attack_on_control_flow_let_nothing_through():
     with open(os.path.join(ROOT, "docs", "debt", "check_flow.log"), encoding="utf-8") as handle:
         lines = handle.read().splitlines()
-    assert "0 told apart yet passed" in lines and lines[-1] == "0 not as expected" and "and not 0" in lines[-2]
+    assert "0 told apart yet passed" in lines and lines[-1] == "0 not as expected"
+    # Two changes that make no difference, in conditions of ten parts, are too long for Rattle: refused, which is safe.
+    assert int(lines[-2].rsplit("and not ", 1)[1]) <= 2
 
 
 def test_an_else_after_a_return_goes_and_its_comments_stay():
@@ -399,7 +401,9 @@ def test_forms_are_proved_together_once_each_and_a_refusal_stays_with_its_own(no
     prover = OneBad()
     checker = cli.Checker("jar", prover)
     checker.prepare([(p, "f") for p in PIECES])
-    assert [checker.piece(p, "f") for p in PIECES] == [(True, ""), (True, ""), (False, "open goals")]
+    *good, (proved, why) = [checker.piece(p, "f") for p in PIECES]
+    assert good == [(True, ""), (True, "")] and not proved
+    assert why.startswith("Rattle did not finish the proof, though TLC finds no difference (open goals)")
     assert prover.asked == [["tq_debt_flows_0"], ["tq_debt_flow_0", "tq_debt_flow_1"]]
 
 
@@ -576,6 +580,8 @@ def method(line, top="", head="def f(self, a, b):"):
     ("g('%d of %5.1f' % (a, b))", "g(f'{a} of {b:5.1f}')", 3),   # a is an int, b a number
     ("g('%d of %i' % (a, len(b)))", "g(f'{a:d} of {len(b)}')", 2),
     ("g('%02x' % a)", "g(f'{a:02x}')", 1),
+    ("g('%d' % (a // 2))", "g(f'{a // 2}')", 1),
+    ("g('%.1f' % (a / 2))", "g(f'{a / 2:.1f}')", 1),
     ("g(f'{repr(a)}')", "g(f'{a!r}')", 0),
     ("g(f'{str(a)}')", "g(f'{a!s}')", 1),
     ("g('a' + 'b')", "g('ab')", 0),
@@ -603,6 +609,8 @@ def test_modern_spellings_are_the_same(old, new, assumed):
     ("g('%s %s' % a)", "g(f'{a} {a}')"),
     ("g('f(%r)' % 'a b')", "g('f(a b)')"),   # as flynt 1.0.6 does to Jinja2
     ("g('%5d' % a)", "g(f'{a}')"),
+    ("g('%d' % (a / 2))", "g(f'{a / 2}')"),   # 1, and 1.5
+    ("g('%02x' % min(255, 50 + a / 10))", "g(f'{min(255, 50 + a / 10):02x}')"),   # from nltk: both fail, each in its own way
     ("g('%d' % True)", "g(f'{True}')"),
     ("g(f'{True:d}')", "g(f'{True}')"),
     ("g('%-5d' % a)", "g(f'{a:5}')"),
@@ -758,7 +766,7 @@ def test_what_only_looks_like_it_is_not(old, new):
     ("return a + b + [1]", "return [*a + b, 1]", ["a + b is a plain list"]),
     ("return list(a) + [g(b)]", "return [*list(a), g(b)]", []),
     ("return [x for x in a] + [1]", "return [*[x for x in a], 1]", []),
-    ("return a + [a.pop()]", "return [*a, a.pop()]", ["a is a plain list", "working out [a.pop()] doesn't change a"]),
+    ("return a + [a.next()]", "return [*a, a.next()]", ["a is a plain list", "working out [a.next()] doesn't change a"]),
     ("return a + (b.pop(),)", "return (*a, b.pop())", ["a is a plain tuple"]),
 ])
 def test_a_sum_of_lists_written_as_one(old, new, assumed):
@@ -1011,3 +1019,277 @@ def test_what_2to3_writes(old, new, assumed):
 ])
 def test_what_2to3_gets_wrong_or_may(old, new):
     assert not modernized(method(old), method(new))[0]
+
+
+@pytest.mark.parametrize("old, new", [
+    ("x = 1\n        def h(): return x\n        return g(h, dict(a=a))", "x = 2\n        def h(): return x\n        return g(h, {'a': a})"),
+    ("x = 1\n        def h(): return x\n        return g(h)", "def h(): return x\n        return g(h)"),
+    ("x = g(a)\n        async def h():\n            def k(): x.y()\n        return h", "g(a)\n        async def h():\n            def k(): x.y()\n        return h"),
+    ("try: g(a)\n        except E as x:\n            def h(): return x\n            h()", "try: g(a)\n        except E:\n            def h(): return x\n            h()"),
+    ("x = 1\n        def h():\n            nonlocal x\n            x += 1\n        return h", "x = 5\n        def h():\n            nonlocal x\n            x += 1\n        return h"),
+    ("def h(): return x\n        k(h)\n        for x in a:\n            if g(x): return True\n        return False", "def h(): return x\n        k(h)\n        return any(g(x) for x in a)"),
+])
+def test_a_function_inside_reads_the_variables_too(old, new):
+    """The comparison is without the bodies of functions inside.  It must not take a variable that they read for one that nothing reads."""
+    assert not modernized(method(old), method(new))[0]
+    assert flow.mentioned_inside(flow.own(flow.own(tidy.functions(ast.parse(method(old)))["C.f"]))) >= {"x"}
+
+
+@pytest.mark.parametrize("old, new", [
+    ("g('%d' % (a > 2))", "g(f'{a > 2}')"),   # 1, and True
+    ("g('%d' % (not a))", "g(f'{not a}')"),
+    ("g('%d' % isinstance(a, int))", "g(f'{isinstance(a, int)}')"),
+    ("g('%d' % float(a))", "g(f'{float(a)}')"),
+    ("g('%d' % (a * 0.5))", "g(f'{a * 0.5}')"),
+    ("x = (a,); g('%s' % x)", "x = (a,); g(f'{x}')"),
+    ("a = tuple(a); x = a; g('%s' % x)", "a = tuple(a); x = a; g(f'{x}')"),
+    ("return a + [a.pop()]", "return [*a, a.pop()]"),
+    ("c = a; return a + [c.pop()]", "c = a; return [*a, c.pop()]"),
+    ("x = 1; return sys._getframe().f_locals", "return sys._getframe().f_locals"),
+])
+def test_a_condition_that_is_seen_to_be_false_is_no_condition(old, new):
+    assert not modernized(method(old), method(new))[0]
+
+
+def test_a_class_with_its_own_assert_equals():
+    top = "class T:\n    def assertEquals(self, a, b): return 2\n\n\n"
+    assert not modernized(method("self.assertEquals(a, b)", top), method("self.assertEqual(a, b)", top))[0]
+
+
+BIG = """
+def f(a: int) -> int:
+    if a > 9223372036854775806:
+        return True
+    else:
+        return False
+
+
+def ok(a: bool, b: bool) -> bool:
+    if a:
+        return True
+    else:
+        return False
+"""
+
+
+def test_what_tlc_cant_do_is_not_covered(tmp_path):
+    """One such function must not stop the run for all the others."""
+    jar = os.environ.get("TQ_TLA_JAR")
+    if not jar:
+        pytest.skip("no TLC")
+    path = tmp_path / "a.py"
+    path.write_text(BIG)
+    cli.main([str(path), "--json", str(tmp_path / "out.json")])
+    found = {x["function"]: x["verdict"] for x in json.loads((tmp_path / "out.json").read_text())}
+    assert set(found) == {"f", "ok"}
+    f = read(Module(BIG), "f")
+    with pytest.raises(Unsupported, match="32 bits"):
+        tla.check(jar, f, f)
+
+
+def test_too_many_inputs_are_not_covered():
+    names = "abcdeg"
+    text = f"def f({', '.join(n + ': int' for n in names)}) -> bool:\n    return " + " and ".join(f"{n} > {9 ** i + 5}" for i, n in enumerate(names))
+    f = read(Module(text), "f")
+    with pytest.raises(Unsupported, match="too many inputs"):
+        tla.domain(f, f)
+
+
+@pytest.fixture
+def tools(monkeypatch, tmp_path_factory):
+    monkeypatch.setattr(cli, "Checker", lambda *a: Trusting("proved"))
+    monkeypatch.setattr(cli.shutil, "which", lambda name: name)
+    jar = tmp_path_factory.mktemp("jar") / "tla.jar"
+    jar.write_bytes(b"")
+    return ["--tla", str(jar), "--rattle", ""]
+
+
+@pytest.mark.parametrize("encoding, first, letter", [("latin-1", b"# -*- coding: latin-1 -*-\n", "é"), ("koi8-r", b"#!/usr/bin/python\n# coding: koi8-r\n", "Ж"),
+                                                     ("cp1252", b"# coding: cp1252\r\n", "€"), ("utf-8", b"\xef\xbb\xbf", "é")])
+def test_a_file_keeps_its_encoding(tmp_path, tools, encoding, first, letter):
+    end = "\r\n" if b"\r" in first else "\n"
+    lines = ["def f(a):", "    if a:", f'        return g("{letter}")', "    else:", f'        return h("{letter}")  # {letter}', ""]
+    path = tmp_path / "a.py"
+    path.write_bytes(first + end.join(lines).encode(encoding))
+    assert cli.main([str(path), "--write", *tools]) == 0
+    lines[3:5] = [lines[4][4:]]
+    assert path.read_bytes() == first + end.join(lines).encode(encoding)
+
+
+def test_what_python_refuses_is_not_read(tmp_path):
+    for i, raw in enumerate((b"# coding: nonesuch\nx = 1\n", 'x = "é"\n'.encode("latin-1"))):
+        path = tmp_path / f"{i}.py"
+        path.write_bytes(raw)
+        with pytest.raises((SyntaxError, UnicodeDecodeError)):
+            cli.source(path)
+
+
+def test_one_function_that_is_too_deep_does_not_stop_the_run(tmp_path, tools, capsys):
+    (tmp_path / "a.py").write_text("def f(a):\n    if a:\n        return " + " + ".join("a" * 3000) + "\n    else:\n        return 2\n")
+    (tmp_path / "b.py").write_text("def f(a):\n    if a:\n        return g(1)\n    else:\n        return h(2)\n")
+    assert cli.main([str(tmp_path), "--json", str(tmp_path / "out.json"), *tools]) == 2
+    assert "a.py" in capsys.readouterr().err
+    assert {os.path.basename(x["file"]) for x in json.loads((tmp_path / "out.json").read_text())} == {"b.py"}
+
+
+@pytest.mark.parametrize("body", [
+    '    """doc"""\n    pass  # pragma: no cover\n',
+    "    a()\n    return  # done\n",
+    "    for x in a:\n        b(x)\n        continue  # the next one\n",
+    "    return a()\n    # or else, if that breaks:\n    return b()\n",
+])
+def test_a_line_with_a_comment_is_not_taken_away(body):
+    assert tidy.tidy(HEAD + body, "f", set(), 100) == (HEAD + body, [])
+    bare = HEAD + re.sub(" +# .*\n", "\n", body)
+    assert tidy.tidy(bare, "f", set(), 100)[1] != []
+
+
+def test_no_edit_may_lose_a_comment(monkeypatch):
+    """Not even one of a rule that doesn't look for them."""
+    text = HEAD + "    a()  # why\n    b()\n"
+    monkeypatch.setattr(tidy, "edits", lambda source, *_: iter([("a rule", 2, 2, [])] if "a()" in "".join(source.lines) else []))
+    assert tidy.tidy(text, "f", set(), 100) == (text, [])
+    assert tidy.tidy(text.replace("  # why", ""), "f", set(), 100) == (HEAD + "    b()\n", ["a rule"])
+
+
+@pytest.mark.parametrize("odd", "\v\x1c\x1d\x1e\x85\u2028\u2029")
+def test_only_a_line_end_ends_a_line(tmp_path, tools, odd):
+    """str.splitlines() stops at these too, Python doesn't.  One of them in a string stopped the whole run."""
+    text = f"X = 'a{odd}b'\n\n\ndef f(a):\n    s = 'x{odd}y'\n    if a:\n        return g(s)\n    else:\n        return h(s)\n\n\ndef k(xs: list[int]) -> bool:\n    for x in xs:\n        if x == 3:\n            return True\n    return False\n"
+    path = tmp_path / "a.py"
+    path.write_bytes(text.encode())
+    assert cli.main([str(path), "--write", *tools]) == 0
+    new = path.read_bytes().decode()
+    assert new.startswith(text[:text.index("    else:")] + "    return h(s)\n") and "return any(x == 3 for x in xs)" in new
+
+
+def test_an_edit_in_a_part_of_a_file_is_the_edit_in_the_file():
+    """Only the top-level statement with the function is read again for each edit; two of the same name keep their number."""
+    one = "    if a:\n        return 1\n    else:\n        return 2\n"
+    two = "    if a:\n        return 1\n    return 2\n"
+    f = "def f(a):\n"
+    text = "# first\n" + f + one + "# between\n@d(\n  1)\n" + f + one + "\nif x:\n" + "".join("    " + line + "\n" for line in (f + one).splitlines()) + "# last\n"
+    assert list(tidy.functions(ast.parse(text))) == ["f", "f#2", "f#3"]
+    new, did = tidy.tidy(text, "f#2", set(), 100)
+    assert new == "# first\n" + f + one + "# between\n@d(\n  1)\n" + f + two + text[text.index("\nif x:"):] and len(did) == 1
+    assert tidy.tidy(text, "f", set(), 100)[0] == "# first\n" + f + two + text[text.index("# between"):]
+    assert tidy.tidy(text, "f#3", set(), 100)[0] == text[:text.index("\nif x:")] + "\nif x:\n" + "".join("    " + line + "\n" for line in (f + two).splitlines()) + "# last\n"
+
+
+def test_a_link_in_a_folder_is_not_written_through(tmp_path, tools, capsys):
+    """It has another name too, or is not in the folder at all.  And one that leads nowhere must not stop the run."""
+    old = "def f(a):\n    if a:\n        return g(1)\n    else:\n        return h(2)\n"
+    new = "def f(a):\n    if a:\n        return g(1)\n    return h(2)\n"
+    folder = tmp_path / "in"
+    folder.mkdir()
+    for path in (tmp_path / "outside.py", folder / "b.py"):
+        path.write_text(old)
+    for name, to in (("a.py", "nowhere.py"), ("c.py", "b.py"), ("d.py", "../outside.py")):
+        (folder / name).symlink_to(to)
+    out = tmp_path / "out.json"
+    assert cli.main([str(folder), "--write", "--json", str(out), *tools]) == 0
+    assert [os.path.basename(r["file"]) for r in json.loads(out.read_text())] == ["b.py"]
+    assert (folder / "b.py").read_text() == new and (tmp_path / "outside.py").read_text() == old and (folder / "c.py").is_symlink()
+    assert "links to other files" in capsys.readouterr().out
+    assert cli.main([str(folder / "d.py"), "--write", *tools]) == 0   # named itself, it is what was asked for
+    assert (tmp_path / "outside.py").read_text() == new
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "a.py").write_text(old)
+    (other / "b.py").write_text(old)
+    assert cli.main([str(folder), "--against", str(other), "--json", str(out), *tools]) == 2   # a.py can't be read
+    assert ("b.py", "proved") in [(r["file"], r["verdict"]) for r in json.loads(out.read_text())]
+
+
+@pytest.mark.parametrize("breaks", ["fsync", "replace", "utime"])
+def test_a_write_that_is_cut_short_leaves_the_file_as_it_was(tmp_path, tools, monkeypatch, capsys, breaks):
+    old = "def f(a):\n    if a:\n        return g(1)\n    else:\n        return h(2)\n"
+    for name in "ab":
+        (tmp_path / f"{name}.py").write_text(old)
+    real, times = getattr(os, breaks), []
+
+    def once(*args, **more):
+        times.append(1)
+        if len(times) == 1:
+            raise OSError("No space left on device")
+        return real(*args, **more)
+    monkeypatch.setattr(cli.os, breaks, once)
+    assert cli.main([str(tmp_path), "--write", *tools]) == 2
+    assert "a.py: not written: No space left" in capsys.readouterr().err
+    assert (tmp_path / "a.py").read_text() == old and "else" not in (tmp_path / "b.py").read_text()   # and the next one is done
+    assert sorted(os.listdir(tmp_path)) == ["a.py", "b.py"]
+
+
+def test_a_file_that_is_written_keeps_its_mode_and_its_other_names(tmp_path):
+    one, two, script = tmp_path / "one.py", tmp_path / "two.py", tmp_path / "script.py"
+    one.write_bytes(b"x = 1  # long\n")
+    os.link(one, two)
+    script.write_bytes(b"x = 1\n")
+    script.chmod(0o755)
+    (tmp_path / "link.py").symlink_to("script.py")
+    cli.replace(str(one), b"x = 2\n")
+    cli.replace(str(tmp_path / "link.py"), b"x = 2\n")
+    assert one.read_bytes() == two.read_bytes() == script.read_bytes() == b"x = 2\n"
+    assert script.stat().st_mode & 0o777 == 0o755 and (tmp_path / "link.py").is_symlink() and len(os.listdir(tmp_path)) == 4
+
+
+def test_a_second_name_for_a_list_is_refused():
+    """What happens to a list happens under both of its names, and the caller's own list is not a copy of it."""
+    for body in ("a = []\n    b = a\n    for x in xs:\n        a.append(x)\n    return b", "out = xs\n    return out"):
+        with pytest.raises(Unsupported, match="second name for the list"):
+            read(Module(f"def f(xs: list[int]):\n    {body}\n"), "f")
+    read(Module("def f(xs: list[int]):\n    a = []\n    a = a\n    for x in xs:\n        a.append(x)\n    return a\n"), "f")
+
+
+@pytest.mark.parametrize("body, why", [
+    ("return k in (0, xs[0])", "in a tuple"),             # Python reads xs[0] even if k is 0
+    ("return xs or k == 1", "a test on list"),            # the list itself, not whether it has items
+    ("return (xs and k == 1) == True", "a test on list"),
+])
+def test_what_the_model_would_get_wrong_is_refused(body, why):
+    with pytest.raises(Unsupported, match=why):
+        read(Module(f"def f(xs: list[int], k: int):\n    {body}\n"), "f")
+
+
+def test_code_after_a_return_is_no_part_of_the_model():
+    body = "    if k:\n        return []\n        k2 = list(xs)\n    return [x for x in xs]\n"
+    dead = read(Module("def f(xs: list[int], k: bool):\n" + body + "    return list(xs)\n"), "f")
+    assert str(dead.body).count("return") == 2 and "k2" not in str(dead.body)
+    read(Module("def f(xs: list[int], k: int):\n    if xs or k == 1:\n        return 1\n    return 0\n"), "f")
+
+
+def test_a_mistake_of_the_tool_itself_does_not_stop_the_run(monkeypatch):
+    checker = cli.Checker("no jar", None)
+    monkeypatch.setattr(checker, "checked", lambda *a: (_ for _ in ()).throw(cli.Mistranslated("on [1] CPython gives 2")))
+    got = checker.check(None, None, "f")
+    assert got["verdict"] == "not covered" and got["why"] == "a mistake in tq debt itself, please report it: on [1] CPython gives 2"
+
+
+HAS = "def %s(xs: list[int], k: int):\n    found = False\n    for i in range(len(xs)):\n        if xs[i] == k:\n            found = True\n    return found\n\n\n"
+FLAG = "OLD = False\n\n\ndef f(xs: list[int], k: int):\n    if OLD:\n        return False\n    return k in (1, 2)\n\n\n"
+
+
+@pytest.mark.parametrize("more, other, edited", [
+    ("", "import m\nm.has([1], 1) == 2\n", True),
+    ("def on(name):\n    globals()[name] = 1\n", "", False),
+    ("import sys\nsetattr(sys.modules[__name__], 'O' 'LD', True)\n", "", False),
+    ("exec('x = 1')\n", "", False),
+    ("", "mock.patch('m.has')\nOLD\n", False),
+    ("", "import m\nm.has = len\nm.OLD = 1\n", False),
+])
+def test_flags_and_copies_stay_if_something_may_replace_them(tmp_path, more, other, edited):
+    text = FLAG + HAS % "has" + HAS % "owns" + more
+    (tmp_path / "m.py").write_text(text)
+    (tmp_path / "other.py").write_text(other)
+    checker = cli.Checker("no jar", None)
+    checker.checked = lambda old, new, name: {"function": name, "assumes": [], "verdict": "proved", "why": ""}
+    now, _ = cli.clean(str(tmp_path / "m.py"), text, None, checker, lambda record: None)
+    assert ("return has(xs, k)" in now) == edited and ("if OLD" not in now) == edited
+
+
+def test_a_call_in_place_of_a_copy_has_a_condition(monkeypatch):
+    def stop(*a):
+        raise Unsupported("no TLC here")
+    monkeypatch.setattr(cli.tla, "check", stop)
+    old, new = Module(HAS % "has" + HAS % "owns"), Module(HAS % "has" + "def owns(xs: list[int], k: int):\n    return has(xs, k)\n")
+    assert "nothing replaces has while the program runs" in cli.Checker("no jar", None).check(old, new, "owns")["assumes"]

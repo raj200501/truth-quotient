@@ -17,15 +17,18 @@ import collections
 import concurrent.futures
 import difflib
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import tokenize
 
 from . import flow, modern, rattle, rules, tidy, tla
-from .model import Module, Unsupported, constants_read, read, signature
+from .model import Module, Mistranslated, Unsupported, constants_read, read, signature, source_lines, without_docstring
 
 RUNNER = """
 import json, sys
@@ -102,6 +105,12 @@ class Checker:
 
     def check(self, old, new, name):
         """{"verdict": "proved" | "different" | "not proved" | "not covered", "why", ..} for one function in two modules"""
+        try:
+            return self.checked(old, new, name)
+        except Mistranslated as error:   # the other functions can still be judged
+            return {"function": name, "assumes": [], "verdict": "not covered", "why": f"a mistake in tq debt itself, please report it: {error}"}
+
+    def checked(self, old, new, name):
         out = {"function": name, "assumes": []}
         try:
             if signature(old.function(name)) != signature(new.function(name)):
@@ -118,13 +127,15 @@ class Checker:
                 raise Unsupported(f"one version returns {before.result}, the other {after.result}")
             out["assumes"] = (before if before.only_equal == after.only_equal else after if before.only_equal else before).assumed + [f"nothing changes {c} from {m.constants[c]} while the program runs"
                                                for m, used in ((old, mine), (new, theirs)) for c in sorted(used - set(free))]
+            if called(old, name) != called(new, name):
+                out["assumes"] += [f"nothing replaces {n} while the program runs" for n in (called(old, name), called(new, name)) if n]
             found = tla.check(self.jar, before, after, [old.constants[c] for c in free])
         except Unsupported as error:
             return {**out, "verdict": "not covered", "why": str(error)}
         self.keep(name, {("Debt.tla",): found["module"], ("Debt.cfg",): found["config"]})
         difference = run_python(old, new, name, before, free, found["results"], codes)
         if difference:
-            raise RuntimeError(f"{name}: the translation to TLA+ is wrong: {difference}")
+            raise Mistranslated(f"the translation to TLA+ is wrong: {difference}")
         if not found["holds"]:
             call = f"{name}({', '.join(repr(v) for v in spelled(before, found['input'], codes)[:len(before.params) - len(free)])})"
             for side in ("old", "new") if "" in before.strings else ():
@@ -146,7 +157,7 @@ class Checker:
         if difference:
             if any(r[1][0] == "IndexError" for r in found["results"]):
                 return {**out, "verdict": "not proved", "why": "it raises IndexError on some inputs"}
-            raise RuntimeError(f"{name}: the translation to Rattle is wrong: {difference}")
+            raise Mistranslated(f"the translation to Rattle is wrong: {difference}")
         if self.prover is None:
             return {**out, "verdict": "not proved", "why": "no Rattle given (--rattle)"}
         proved, why = self.prover.prove(files, crate)
@@ -238,6 +249,8 @@ class Checker:
         if isinstance(a, bool):
             if c != mine:
                 raise RuntimeError(f"{name}: the translation to TLA+ is wrong: CPython gives other events")
+            if not a and b.startswith("open goals"):
+                b = f"Rattle did not finish the proof, though TLC finds no difference ({b}). This happens from about 9 tests in one piece"
             return a, b
         if mine[0][tuple(a)] != b or mine[1][tuple(a)] != c:
             raise RuntimeError(f"{name}: the translation to TLA+ is wrong: CPython gives other events")
@@ -255,8 +268,24 @@ class Checker:
                 handle.write(text)
 
 
-def mentioned_elsewhere(path, names):
-    """The names that another file of the project has in it."""
+def by_name(module):
+    """Whether the file reads or changes names of its own in ways that don't show which, such as setattr(module, name, ..)."""
+    return any((isinstance(n, ast.Name) and n.id in ("globals", "locals", "vars", "setattr", "delattr", "exec", "eval", "__dict__"))
+               or (isinstance(n, ast.Attribute) and n.attr in ("__dict__", "modules", "import_module")) for n in ast.walk(module.tree))
+
+
+def called(module, name):
+    """The function of the file whose result this one returns, if that is all that it does."""
+    body = without_docstring(module.functions[name].body)
+    call = body[0].value if len(body) == 1 and isinstance(body[0], ast.Return) else None
+    return call.func.id if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in module.functions else None
+
+
+PATCHED = rb"""['"](?:[\w.]+\.)?%s['"]|\.%s\s*=[^=]"""     # "orders.has_sku", "has_sku", orders.has_sku = ..
+
+
+def mentioned_elsewhere(path, names, form=rb"\b%s\b"):
+    """The names that another file of the project has in it, in this form."""
     start = os.path.dirname(os.path.abspath(path))
     top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start, capture_output=True, text=True)
     root, found = top.stdout.strip() if top.returncode == 0 else start, set()
@@ -270,7 +299,7 @@ def mentioned_elsewhere(path, names):
                 continue
             with open(full, "rb") as handle:
                 text = handle.read()
-            found |= {n for n in names if re.search(rb"\b" + n.encode() + rb"\b", text)}
+            found |= {n for n in names if re.search(form.replace(b"%s", n.encode()), text)}
     return found
 
 
@@ -392,12 +421,15 @@ def same_outside(trees, texts, functions):
                 a.annotation = hint
 
 
-def python_files(paths):
+def python_files(paths, links=False):
+    """Those named, and those in the folders named: without links, only links (True), or both (None).  Writing through a link would
+    change a file that has another name too, or that is not in the folder at all."""
     for path in paths:
         if os.path.isdir(path):
             for folder, folders, files in os.walk(path):
                 folders[:] = sorted(f for f in folders if f not in (".git", "node_modules", "__pycache__", ".venv", "venv"))
-                yield from (os.path.join(folder, f) for f in sorted(files) if f.endswith(".py"))
+                found = [os.path.join(folder, f) for f in sorted(files) if f.endswith(".py")]
+                yield from (f for f in found if links in (None, os.path.islink(f)))
         else:
             yield path
 
@@ -405,7 +437,8 @@ def python_files(paths):
 def clean(path, text, only, checker, say, width=100, skip=()):
     """(the new text, a record for each function)"""
     old = Module(text)
-    flags = {n: v for n, v in old.constants.items() if type(v) is bool and n.isupper()}
+    dynamic = by_name(old)
+    flags = {n: v for n, v in old.constants.items() if type(v) is bool and n.isupper() and not dynamic}
     flags = {n: v for n, v in flags.items() if n not in mentioned_elsewhere(path, flags)} if flags else {}
     records, first, now = [], {}, text
     for name, node in old.functions.items():
@@ -422,7 +455,8 @@ def clean(path, text, only, checker, say, width=100, skip=()):
         did, body = cleaner.run(), cleaner.body
         key = rules.alike(node, body) + str(read(old, name).params and [t for _, t in read(old, name).params])
         loops = any(isinstance(n, (ast.For, ast.While)) for n in ast.walk(node))
-        if key in first and loops and not node.args.defaults and not old.functions[first[key]].args.defaults:
+        if key in first and loops and not node.args.defaults and not old.functions[first[key]].args.defaults \
+                and not dynamic and not mentioned_elsewhere(path, [first[key]], PATCHED):
             did = [*did, f"a copy of {first[key]}"]
             body = [ast.Return(ast.Call(rules.load(first[key]), [rules.load(a.arg) for a in node.args.args], []))]
         elif loops:
@@ -449,7 +483,7 @@ def clean(path, text, only, checker, say, width=100, skip=()):
     for flag in flags:
         module = Module(now)
         at = next(s for s in module.tree.body if isinstance(s, ast.Assign) and rules.sets(s, flag))
-        lines = now.splitlines(keepends=True)
+        lines = source_lines(now)
         rest = "".join(lines[:at.lineno - 1] + lines[at.end_lineno:])
         if at.lineno == at.end_lineno and lines[at.lineno - 1].split("#")[0].count(";") == 0 and re.search(rf"\b{flag}\b", text.replace("".join(lines[at.lineno - 1:at.end_lineno]), "", 1)) \
                 and not re.search(rf"\b{flag}\b", rest):
@@ -474,11 +508,56 @@ def rebound_in(old, new):
     return set(old.bound) | set(new.bound) | (flow.ALWAYS_BOOL if "*" in old.top | new.top else set())
 
 
+def source(path):
+    """(the text of a Python file, its encoding), with the encoding that its first lines or its byte-order mark give"""
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    encoding = tokenize.detect_encoding(io.BytesIO(raw).readline)[0]
+    text = raw.decode(encoding)
+    if text.encode(encoding) != raw:
+        raise ValueError(f"it would not be the same again after reading it as {encoding}")
+    return text, encoding
+
+
+def replace(path, data):
+    """Give a file new bytes, all at once: whatever happens in between, it has the old ones or the new ones.  A file with more
+    names (hard links), or whose folder or owner doesn't allow that, is written in place, never emptied first."""
+    path = os.path.realpath(path)
+    was, folder = os.stat(path), os.path.dirname(path)
+    if not os.access(path, os.W_OK):
+        raise PermissionError(f"{path} can't be written")
+    temp = None
+    try:
+        if was.st_nlink == 1 and os.access(folder, os.W_OK):
+            number, temp = tempfile.mkstemp(".tmp", ".tq-", folder)
+            with os.fdopen(number, "wb") as handle:
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+            shutil.copystat(path, temp)
+            os.utime(temp)
+            now = os.stat(temp)
+            if hasattr(os, "chown") and (now.st_uid, now.st_gid) != (was.st_uid, was.st_gid):
+                try:
+                    os.chown(temp, was.st_uid, was.st_gid)
+                    os.chmod(temp, was.st_mode & 0o7777)
+                except PermissionError:
+                    os.unlink(temp)
+                    temp = None
+            if temp:
+                os.replace(temp, path)
+                temp = None
+                return
+        with open(path, "r+b") as handle:
+            handle.write(data)
+            handle.truncate()
+    finally:
+        if temp:
+            os.unlink(temp)
+
+
 def both_read(old_path, new_path):
-    texts = []
-    for path in (old_path, new_path):
-        with open(path, encoding="utf-8", newline="") as handle:
-            texts.append(handle.read())
+    texts = [source(path)[0] for path in (old_path, new_path)]
     return texts, [Module(t) for t in texts]
 
 
@@ -578,7 +657,7 @@ def lined_up(a, b):
 
 def folders_against(old, new, only, checker, say):
     """(a record for each function that differs between two folders, how many files could not be read)"""
-    a, b = ({os.path.relpath(p, top): p for p in python_files([top])} for top in (old, new))
+    a, b = ({os.path.relpath(p, top): p for p in python_files([top], None)} for top in (old, new))
     if not a or not b:
         raise RuntimeError(f"no Python files in {old if not a else new}")
     if not set(a) & set(b):
@@ -591,15 +670,15 @@ def folders_against(old, new, only, checker, say):
             if not only:
                 records.append({"file": path, "function": "(the file)", "verdict": "not covered", "why": f"only in the {'old' if path in a else 'new'} folder"})
             continue
-        with open(a[path], "rb") as one, open(b[path], "rb") as two:
-            if one.read() == two.read():
-                continue
         try:
+            with open(a[path], "rb") as one, open(b[path], "rb") as two:
+                if one.read() == two.read():
+                    continue
             names = [n for n in only or () if all(n in tidy.functions(m.tree) for m in both_read(a[path], b[path])[1])]
             if names or not only:
                 ahead += foreseen_against(a[path], b[path], names)
                 ready.append((path, names))
-        except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError) as error:
+        except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError, OSError) as error:
             print(f"{path}: not read: {error}", file=sys.stderr)
             failed += 1
     if only and not ready:
@@ -609,7 +688,11 @@ def folders_against(old, new, only, checker, say):
         print(f"-- {r['file']}: {r['why']}")
     for path, names in ready:
         print(f"-- {path}", flush=True)
-        records += [{"file": path, **r} for r in against(a[path], b[path], names, checker, say)]
+        try:
+            records += [{"file": path, **r} for r in against(a[path], b[path], names, checker, say)]
+        except RecursionError:
+            print(f"{path}: left alone: something in it is nested too deeply", file=sys.stderr)
+            failed += 1
     return records, failed
 
 
@@ -665,24 +748,27 @@ def main(argv=None):
             ahead = []
             for path in python_files(args.file):
                 try:
-                    with open(path, encoding="utf-8", newline="") as handle:
-                        ahead += foreseen(unix(handle.read())[0], args.function, args.width, args.skip or ())
-                except (SyntaxError, UnicodeDecodeError, ValueError):
+                    ahead += foreseen(unix(source(path)[0])[0], args.function, args.width, args.skip or ())
+                except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError, OSError):
                     pass   # said below
             checker.prepare(ahead)
         for path in () if args.against else python_files(args.file):
-            with open(path, encoding="utf-8", newline="") as handle:
-                try:
-                    raw = handle.read()
-                    text, end = unix(raw)
-                    Module(text)
-                except (SyntaxError, UnicodeDecodeError, ValueError) as error:
-                    print(f"{path}: not read: {error}", file=sys.stderr)
-                    failed += 1
-                    continue
+            try:
+                raw, encoding = source(path)
+                text, end = unix(raw)
+                Module(text)
+            except (SyntaxError, UnicodeDecodeError, ValueError, RecursionError, OSError) as error:
+                print(f"{path}: not read: {error}", file=sys.stderr)
+                failed += 1
+                continue
             if many:
                 print(f"-- {path}", flush=True)
-            now, found = clean(path, text, args.function, checker, quiet, args.width, args.skip or ())
+            try:
+                now, found = clean(path, text, args.function, checker, quiet, args.width, args.skip or ())
+            except RecursionError:
+                print(f"{path}: left alone: something in it is nested too deeply", file=sys.stderr)
+                failed += 1
+                continue
             records += [{"file": path, **r} for r in found]
             odd += [path] if tidy.odd_layout(text) else []
             long += [f"{path}: {name}" if many else name for name in too_long(now, args.function, args.width, args.skip or ())]
@@ -690,12 +776,14 @@ def main(argv=None):
                 if not (many and args.write):
                     print("\n" + "".join(difflib.unified_diff(text.splitlines(True), now.splitlines(True), path, path)), end="")
                 if args.write:
-                    with open(path, encoding="utf-8", newline="") as handle:
-                        if handle.read() != raw:
-                            raise RuntimeError(f"{path} changed in the meantime; nothing is written")
-                    with open(path, "w", encoding="utf-8", newline="") as handle:
-                        handle.write(now.replace("\n", end))
-                    print(f"\nwritten to {path}")
+                    try:
+                        if source(path) != (raw, encoding):
+                            raise OSError("it changed in the meantime")
+                        replace(path, now.replace("\n", end).encode(encoding))
+                        print(f"\nwritten to {path}")
+                    except (OSError, SyntaxError, ValueError) as error:
+                        print(f"{path}: not written: {error}", file=sys.stderr)
+                        failed += 1
     except (RuntimeError, OSError, SyntaxError, UnicodeDecodeError, ValueError, subprocess.SubprocessError) as error:
         print(f"tq debt: {error}", file=sys.stderr)
         return 2
@@ -706,6 +794,9 @@ def main(argv=None):
     verdicts = {r["verdict"] for r in records}
     counts = ", ".join(f"{sum(r['verdict'] == v for r in records)} {v}" for v in ("proved", "different", "not proved", "not covered", "clean") if v in verdicts)
     print(f"\n{counts or 'no function changed'}")
+    linked = [] if args.against else list(python_files([p for p in args.file if os.path.isdir(p)], True))
+    if linked:
+        print("left alone, as they are links to other files: " + ", ".join(linked))
     if odd:
         print("control flow left alone, as the file has tabs, form feeds or mixed line ends: " + ", ".join(odd))
     if long:

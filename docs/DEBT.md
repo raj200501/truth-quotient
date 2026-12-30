@@ -116,7 +116,7 @@ The exit status is 0 if every change is proved, 1 if one differs, 3 if one is no
 
 ## What it covers
 
-**Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. Files with tabs, form feeds or mixed
+**Control flow:** any function or method, `async` ones too, with up to 10 tests in the part that changes. From 9 on, Rattle may not finish the proof of a right change, and then the tool refuses it. Files with tabs, form feeds or mixed
 line ends are skipped, and the tool names them; Windows line ends are fine, and kept. Skipped too are edits that need a line longer than `--width` (100), and the tool names those functions at the end.
 Of Python 3.13's standard library, it finds something to tidy in 807 functions.
 
@@ -136,8 +136,12 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
 - It holds for the types in the `assumes` lines. Without annotations those are guessed from the code, so read them: add `list[str]` and
   so on where a guess is wrong. Another type, such as a NumPy array, may behave differently.
 - It holds for ints that fit in 64 bits and lists that fit in memory.
-- A flag is folded only if no other code file in the repository mentions it. Setting it by a computed name would go unseen.
+- A flag is folded only if no other code file in the repository mentions it. A copy becomes a call only if no other code file patches the original, as in `mock.patch("orders.has_sku")`.
+  Both stay if the file itself uses `globals()`, `setattr`, `exec` or the like. Setting one by a computed name from another file would go unseen; `assumes` says so.
 - For control flow, it is about what the function does and in which order. Code that looks at its own source, line numbers or bytecode can tell.
+- `--write` puts the new text in a temporary file next to yours and then swaps the two, so a full disk or a killed run leaves the old file or the new one, never half of one. A killed run can leave a `.tq-*.tmp` behind. A file that can't be written is named, and the others are still done. A file with a second name (a hard link) is written in place, without that protection.
+- A link to a file, found in a folder, is left alone and said so, as it may lead out of the folder. Name it to have it done.
+- A file is read in the encoding that it declares, and written back in it. One that Python can't read, or with code that is nested too deeply, is left alone and said so.
 - It is about results. Speed, tracebacks, and what a debugger or a monkeypatch sees may change. A deduplicated function now
   depends on the one it calls.
 - Trusted are the translation from Python, which the cross-check tests on small inputs but nothing proves, and Rattle itself.
@@ -149,15 +153,27 @@ plain Python on longer lists as the judge ([log](debt/check.log)). All 29 pairs 
 differ only on inputs too long for TLC. Of 162 one-step changes, plain Python tells 57 apart from the old code: TLC found 47,
 Rattle refused the other 10, and none was proved. Another 103 fell outside the subset, so they say nothing about the provers.
 
+[`debt/check_values.py`](debt/check_values.py) does it on random functions of numbers and lists. The tool rewrote 17,227 of them, and plain Python finds every rewrite right, before any proof.
+Of 200 pairs, many made to differ on long lists alone, it proved 35, all the same to Python; 107 differ, and none of those was proved, 21 of them only thanks to the step after TLC.
+Trying to mislead it by hand showed that two names for one list stopped the whole run. Such a function is now "not covered".
+
+[`debt/check_wild.py`](debt/check_wild.py) makes functions that nobody would write, to find where the model reads Python wrongly. It found four such places, among them `return xs or b`, which gives the list and not
+True. CPython or rustc had noticed three of them, and the fourth was a crash, but each stopped the whole run. They are fixed, and 880 more functions show no other. Should one turn up, only that function is "not covered", and the tool says that the mistake is its own.
+With `--pairs`, Rattle judges such functions beside a changed copy. Of 247 pairs, plain Python tells 65 apart, 26 of them where TLC sees nothing, and none of the 65 is proved. Of the other 182 it proves 149.
+
 [`debt/check_flow.py`](debt/check_flow.py) does the same for control flow, on the standard library ([log](debt/check_flow.log)). Its judge is an interpreter of
-its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 13,787 one-step
-changes it tells 8,983 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Rattle proves every piece
-that does pass: 5,728, of 941 forms. The whole run takes about 15 minutes on 4 cores. An earlier run
+its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 28,633 one-step
+changes it tells 20,260 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Of the 9,203 pieces that
+do pass, Rattle proves 9,201, and the tool refuses the other two: they make no difference, but have ten conditions each, and from about nine the proof may not finish. The whole run takes about 25 minutes on 4 cores. With two or
+three changes at a time (`--steps`), which could hide each other, 37,136 of 56,738 are told apart, and none of those passes either; Rattle wasn't run there. An earlier run
 of it found a bug in our editor, `return f(x)` for `if not f(x): return False; return True`. The proof had refused that edit already.
 
 [`debt/check_against.py`](debt/check_against.py) attacks `--against` as a whole, with the comparison of spellings, which no proof covers. It plants one mistake, mostly in an
-expression, in the old or the new version of functions that Ruff's fixes or a newer release changed. Of 897,678, none passes, apart from 161 that take back just what had been refused, and those that Python itself
-defines to be the same. `--self-test` breaks the comparison in 17 ways, one at a time, and the attack notices each.
+expression, in the old or the new version of functions that Ruff's fixes or a newer release changed. Of 1,458,325, none passes, apart from 488 that take back just what had been refused, and those that Python itself
+defines to be the same. `--self-test` breaks the comparison in 22 ways, one at a time, and the attack notices each.
+
+[`debt/check_lookalikes.py`](debt/check_lookalikes.py) does it by hand: 264 pairs of functions that look alike, alone and beside harmless changes.
+[`debt/check_write.py`](debt/check_write.py) looks at what `--write` does to the files of a folder, on a copy: comments, everything outside the proved functions, and a second run.
 
 ## Setting it up
 

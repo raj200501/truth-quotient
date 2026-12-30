@@ -9,6 +9,8 @@ import copy
 import re
 import string
 
+from .flow import mentioned_inside
+
 SAME_ERRORS = ("IOError", "EnvironmentError")   # in Python 3, other names of OSError
 UNITTEST = {"assertEquals": "assertEqual", "assertNotEquals": "assertNotEqual", "assertAlmostEquals": "assertAlmostEqual", "assertNotAlmostEquals": "assertNotAlmostEqual",
             "assertRegexpMatches": "assertRegex", "assertNotRegexpMatches": "assertNotRegex", "assertRaisesRegexp": "assertRaisesRegex", "assert_": "assertTrue"}
@@ -77,8 +79,25 @@ def surely_int(x, rebound):
     return isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id in ("len", "id", "ord", "int") and not rebound & {x.func.id, "*"}
 
 
+NO_INT = ("bool", "float", "isinstance", "issubclass", "callable", "hasattr", "any", "all", "str", "repr", "list", "tuple", "set", "dict", "sorted")
+CHANGES = ("append", "clear", "extend", "insert", "pop", "remove", "reverse", "sort", "__delitem__", "__setitem__")
+
+
+def surely_no_int(x):
+    """Whether it is seen that a value is no plain int: x > 2 is a bool, and x / 2 and x * 0.5 are floats"""
+    if isinstance(x, (ast.Compare, ast.List, ast.Tuple, ast.Dict, ast.Set, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp, ast.Lambda)):
+        return True
+    if isinstance(x, ast.UnaryOp) and isinstance(x.op, ast.Not) or isinstance(x, ast.Constant) and type(x.value) is not int:
+        return True
+    if isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id in NO_INT:
+        return True
+    inner = [x.left, x.right] if isinstance(x, ast.BinOp) else [x.operand] if isinstance(x, ast.UnaryOp) else [x.body, x.orelse] if isinstance(x, ast.IfExp) else \
+        x.args if isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id in ("min", "max", "abs", "sum") else []
+    return isinstance(x, ast.BinOp) and isinstance(x.op, ast.Div) or any(map(surely_no_int, inner))
+
+
 def surely_no_number(x, word):
-    return surely_text(x) or (isinstance(x, ast.Constant) and type(x.value) not in ((int,) if word == "int" else (int, float)))
+    return surely_text(x) or (word == "int" and surely_no_int(x)) or (isinstance(x, ast.Constant) and type(x.value) not in ((int,) if word == "int" else (int, float)))
 
 
 def number(flags, width, digits, kind, x, rebound):
@@ -213,6 +232,8 @@ def from_sum(e, rebound):
             continue   # surely a new one
         assumed.append(f"{ast.unparse(x)} is a plain {word}")
         later = [p for p in parts[i + 1:] if not does_nothing(p)]
+        if kind is ast.List and any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in CHANGES for p in later for n in ast.walk(p)):
+            return None   # it surely changes a list, which may be this one by another name
         if later and kind is ast.List:   # stack + [stack.pop()]: here pop comes before the copy, in [*stack, stack.pop()] after it
             assumed.append(f"working out {', '.join(map(ast.unparse, later))} doesn't change {ast.unparse(x)}")
     return kind(values, ast.Load()), assumed
@@ -238,7 +259,7 @@ class Modern(ast.NodeTransformer):
             return plainer(e, self.rebound)
         if isinstance(e, ast.Name) and e.id in SAME_ERRORS and isinstance(e.ctx, ast.Load) and not self.rebound & {e.id, "OSError", "*"}:
             return ast.Name("OSError", ast.Load()), []
-        if isinstance(e, ast.Attribute) and e.attr in UNITTEST and isinstance(e.ctx, ast.Load):
+        if isinstance(e, ast.Attribute) and e.attr in UNITTEST and not self.rebound & {e.attr, UNITTEST[e.attr]} and isinstance(e.ctx, ast.Load):
             return ast.Attribute(e.value, UNITTEST[e.attr], e.ctx), [f"{ast.unparse(e.value)}.{e.attr} is that of unittest up to Python 3.11, another name of {UNITTEST[e.attr]}"]
         if not isinstance(e, ast.Call):
             return None
@@ -272,7 +293,7 @@ class Modern(ast.NodeTransformer):
             return ast.SetComp(one.elt, one.generators), [ORDER, *gone]
         if e.func.id == "list" and isinstance(one, ast.GeneratorExp) and not waits:
             return ast.ListComp(one.elt, one.generators), gone
-        if e.func.id in ("sorted", "list", "tuple") and e.args and isinstance(e.args[0], ast.Call) and isinstance(e.args[0].func, ast.Name) \
+        if e.func.id in ("sorted", "list") and e.args and isinstance(e.args[0], ast.Call) and isinstance(e.args[0].func, ast.Name) \
                 and e.args[0].func.id == "list" and len(e.args[0].args) == 1 and not e.args[0].keywords and not isinstance(e.args[0].args[0], ast.Starred) \
                 and "list" not in self.rebound:
             return ast.Call(e.func, [e.args[0].args[0], *e.args[1:]], e.keywords), []   # they make a list of it anyway
@@ -374,8 +395,9 @@ def unread(f, others):
     names = [n for n in ast.walk(f) if isinstance(n, ast.Name)]
     kept = {n.id for n in names if not isinstance(n.ctx, ast.Store)} | {a.arg for a in ast.walk(f) if isinstance(a, ast.arg)}
     kept |= {n for x in ast.walk(f) if isinstance(x, (ast.Global, ast.Nonlocal)) for n in x.names}
+    kept |= mentioned_inside(f)
     kept |= {x.target.id for x in ast.walk(f) if isinstance(x, ast.AugAssign) and isinstance(x.target, ast.Name)}
-    if kept & {"locals", "vars", "eval", "exec", "dir"} or any(isinstance(x, ast.ClassDef) for x in ast.walk(f)):
+    if kept & {"locals", "vars", "eval", "exec", "dir"} or any(isinstance(x, ast.ClassDef) or getattr(x, "attr", "") in ("_getframe", "currentframe") for x in ast.walk(f)):
         return []
     assumed = []
     for part in ast.walk(f):
@@ -402,7 +424,7 @@ def written_out(f, rebound, leave):
     """`return any(..)`, `return all(..)` and `return bool(..)` as the loops and ifs that they stand for, `for x in y: yield x` as
     `yield from y`, and what that assumes.  `leave`: dumps of statements that the other version has too."""
     assumed = []
-    outside = {n for x in ast.walk(f) if isinstance(x, (ast.Global, ast.Nonlocal)) for n in x.names}
+    outside = {n for x in ast.walk(f) if isinstance(x, (ast.Global, ast.Nonlocal)) for n in x.names} | mentioned_inside(f)
     everything = [n.id for n in ast.walk(f) if isinstance(n, ast.Name)] + [a.arg for a in ast.walk(f) if isinstance(a, ast.arg)]
     said = lambda value: ast.Return(ast.Constant(value))   # noqa: E731
 
@@ -477,6 +499,19 @@ def method_of(tree, node):
     return (home, first[0].arg) if home and kept else None
 
 
+def tuples_in(f):
+    """The names that are tuples at some point, as seen in a function: *x, and those that are set to a tuple or to another of them"""
+    out, more = None, {a.vararg.arg for a in ast.walk(f) if isinstance(a, ast.arguments) and a.vararg}
+    while more != out:
+        out = set(more)
+        for s in ast.walk(f):
+            value = getattr(s, "value", None) if isinstance(s, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) else None
+            if value and any(isinstance(v, ast.Tuple) or (isinstance(v, ast.Name) and v.id in out) or (isinstance(v, ast.Call) and ast.unparse(v.func) == "tuple")
+                             for v in ([value.body, value.orelse] if isinstance(value, ast.IfExp) else added_up(value))):
+                more |= {t.id for t in (s.targets if isinstance(s, ast.Assign) else [s.target]) if isinstance(t, ast.Name)}
+    return out
+
+
 def alike(old, new, rebound, methods):
     """The two versions with what both spell differently in one spelling, and what that assumes."""
     old, new = copy.deepcopy(old), copy.deepcopy(new)
@@ -497,8 +532,7 @@ def alike(old, new, rebound, methods):
     for more in (False, True):   # what adds up texts has more to assume, so it is only for what differs without
         out, assumed = [], list(first)
         for f, other, method in zip((old, new), reversed(has), methods):
-            stars = {a.vararg.arg for a in ast.walk(f) if isinstance(a, ast.arguments) and a.vararg}
-            modern = Modern(other, set(rebound), method, more, stars)
+            modern = Modern(other, set(rebound), method, more, tuples_in(f))
             out.append(ast.fix_missing_locations(modern.run(copy.deepcopy(f))))
             assumed += [a for a in modern.assumed if a not in assumed]
         if texts[0] == texts[1] or ast.dump(out[0]) == ast.dump(out[1]):
