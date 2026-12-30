@@ -1239,3 +1239,27 @@ def test_a_second_name_for_a_list_is_refused():
         with pytest.raises(Unsupported, match="second name for the list"):
             read(Module(f"def f(xs: list[int]):\n    {body}\n"), "f")
     read(Module("def f(xs: list[int]):\n    a = []\n    a = a\n    for x in xs:\n        a.append(x)\n    return a\n"), "f")
+
+
+@pytest.mark.parametrize("body, why", [
+    ("return k in (0, xs[0])", "in a tuple"),             # Python reads xs[0] even if k is 0
+    ("return xs or k == 1", "a test on list"),            # the list itself, not whether it has items
+    ("return (xs and k == 1) == True", "a test on list"),
+])
+def test_what_the_model_would_get_wrong_is_refused(body, why):
+    with pytest.raises(Unsupported, match=why):
+        read(Module(f"def f(xs: list[int], k: int):\n    {body}\n"), "f")
+
+
+def test_code_after_a_return_is_no_part_of_the_model():
+    body = "    if k:\n        return []\n        k2 = list(xs)\n    return [x for x in xs]\n"
+    dead = read(Module("def f(xs: list[int], k: bool):\n" + body + "    return list(xs)\n"), "f")
+    assert str(dead.body).count("return") == 2 and "k2" not in str(dead.body)
+    read(Module("def f(xs: list[int], k: int):\n    if xs or k == 1:\n        return 1\n    return 0\n"), "f")
+
+
+def test_a_mistake_of_the_tool_itself_does_not_stop_the_run(monkeypatch):
+    checker = cli.Checker("no jar", None)
+    monkeypatch.setattr(checker, "checked", lambda *a: (_ for _ in ()).throw(cli.Mistranslated("on [1] CPython gives 2")))
+    got = checker.check(None, None, "f")
+    assert got["verdict"] == "not covered" and got["why"] == "a mistake in tq debt itself, please report it: on [1] CPython gives 2"

@@ -24,6 +24,10 @@ class Unsupported(ValueError):
     pass
 
 
+class Mistranslated(RuntimeError):
+    """A mistake of tq's own, which CPython or rustc found: it says nothing about the function."""
+
+
 def no(node, why):
     raise Unsupported(f"line {getattr(node, 'lineno', '?')}: {why}")
 
@@ -284,7 +288,7 @@ class Reader:
 
     # ---- expressions
 
-    def expr(self, e):
+    def expr(self, e, tested=False):
         if isinstance(e, ast.Constant):
             if e.value is None:
                 return ("none",)
@@ -312,8 +316,8 @@ class Reader:
             return ("add" if isinstance(e.op, ast.Add) else "sub", self.expr(e.left), self.expr(e.right))
         if isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.Not):
             return ("not", self.test(e.operand))
-        if isinstance(e, ast.BoolOp):
-            parts = [self.test(v) for v in e.values]
+        if isinstance(e, ast.BoolOp):   # as a value, `xs or b` is the list, so only a test takes the truth of its parts
+            parts = [(self.test if tested else self.expr)(v) for v in e.values]
             out = parts[-1]
             for part in reversed(parts[:-1]):
                 out = ("and" if isinstance(e.op, ast.And) else "or", part, out)
@@ -326,6 +330,8 @@ class Reader:
         left, out = e.left, []
         for op, right in zip(e.ops, e.comparators):
             if isinstance(op, (ast.In, ast.NotIn)) and isinstance(right, (ast.Tuple, ast.List, ast.Set)) and right.elts:
+                if any(isinstance(n, ast.Subscript) for item in right.elts[1:] for n in ast.walk(item)):
+                    no(e, "xs[..] in a tuple, as Python reads it even if an earlier item is the one")
                 one = None
                 for item in reversed(right.elts):
                     same = ("cmp", "==", self.expr(left), self.expr(item))
@@ -343,7 +349,7 @@ class Reader:
 
     def test(self, e):
         """An expression whose truth is tested; types() makes sure that it is a bool or a list."""
-        return ("truth", self.expr(e))
+        return ("truth", self.expr(e, tested=True))
 
 
 def walk(body):
@@ -552,6 +558,20 @@ def always_leaves(body):
     return any(s[0] in ("return", "break", "continue") or (s[0] == "if" and always_leaves(s[2]) and always_leaves(s[3])) for s in body)
 
 
+def reachable(body):
+    """The body without what comes after a statement that always leaves."""
+    out = []
+    for s in body:
+        if s[0] == "if":
+            s = ("if", s[1], reachable(s[2]), reachable(s[3]))
+        elif s[0] in ("while", "each", "range"):
+            s = (*s[:-1], reachable(s[-1]))
+        out.append(s)
+        if always_leaves([s]):
+            break
+    return out
+
+
 def check_defined(body, known):
     """Refuse a read of a variable that may not be set.  Returns what is set after the body, or None if it never gets there."""
     known = set(known)
@@ -581,6 +601,7 @@ def check_defined(body, known):
 def read(module, name, free=(), codes=None):
     """The function as a tree.  `codes` numbers the strings; two versions have to share it.  `free` are module constants to treat as unknown, as the proof then holds for any value."""
     reader = Reader(module, name, tuple(free))
+    reader.body = reachable(reader.body)
     if not always_leaves(reader.body):
         reader.body = reader.body + [("return", ("none",))]
     types = Types(reader, module.constants, {} if codes is None else codes)

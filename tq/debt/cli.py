@@ -28,7 +28,7 @@ import tempfile
 import tokenize
 
 from . import flow, modern, rattle, rules, tidy, tla
-from .model import Module, Unsupported, constants_read, read, signature, source_lines
+from .model import Module, Mistranslated, Unsupported, constants_read, read, signature, source_lines
 
 RUNNER = """
 import json, sys
@@ -105,6 +105,12 @@ class Checker:
 
     def check(self, old, new, name):
         """{"verdict": "proved" | "different" | "not proved" | "not covered", "why", ..} for one function in two modules"""
+        try:
+            return self.checked(old, new, name)
+        except Mistranslated as error:   # the other functions can still be judged
+            return {"function": name, "assumes": [], "verdict": "not covered", "why": f"a mistake in tq debt itself, please report it: {error}"}
+
+    def checked(self, old, new, name):
         out = {"function": name, "assumes": []}
         try:
             if signature(old.function(name)) != signature(new.function(name)):
@@ -127,7 +133,7 @@ class Checker:
         self.keep(name, {("Debt.tla",): found["module"], ("Debt.cfg",): found["config"]})
         difference = run_python(old, new, name, before, free, found["results"], codes)
         if difference:
-            raise RuntimeError(f"{name}: the translation to TLA+ is wrong: {difference}")
+            raise Mistranslated(f"the translation to TLA+ is wrong: {difference}")
         if not found["holds"]:
             call = f"{name}({', '.join(repr(v) for v in spelled(before, found['input'], codes)[:len(before.params) - len(free)])})"
             for side in ("old", "new") if "" in before.strings else ():
@@ -149,7 +155,7 @@ class Checker:
         if difference:
             if any(r[1][0] == "IndexError" for r in found["results"]):
                 return {**out, "verdict": "not proved", "why": "it raises IndexError on some inputs"}
-            raise RuntimeError(f"{name}: the translation to Rattle is wrong: {difference}")
+            raise Mistranslated(f"the translation to Rattle is wrong: {difference}")
         if self.prover is None:
             return {**out, "verdict": "not proved", "why": "no Rattle given (--rattle)"}
         proved, why = self.prover.prove(files, crate)
