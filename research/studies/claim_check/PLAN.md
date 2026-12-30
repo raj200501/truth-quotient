@@ -551,6 +551,11 @@ for grading changed):*
   `b8a6252`: 242 of 318 planted changes caught (48 at tier A), no counterexample on the 289 controls or the 160 identity probes, and every one of
   the 925 cases and 160 probes with the same status, tier, caveats and reason as in the run at `2f5df1a`
   ([`results/stdlib_validation.json`](results/stdlib_validation.json)).*
+- *A reading note, no rule changed: in revision 24's account of the draw, "the development set" is the 8 pull
+  requests of `dev_ids.txt`, as `draw_pilot2.py` applies it (their repositories and the first pilot's were left out);
+  elsewhere revision 24 also calls the first pilot's 60 the development set, as the engine was changed while looking
+  at them. The script's docstring gives the main sample as `main_order.txt` without the 60 drawn; revision 24's rule
+  also leaves out those two sets of repositories, and the rule is what counts.*
 - *Both pilots' 120 pull requests have now been seen. Measuring again would need a revised plan, the validations run
   again and a fresh draw from `main_order.txt` without them and without their repositories.*
 
