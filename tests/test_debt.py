@@ -1293,3 +1293,15 @@ def test_a_call_in_place_of_a_copy_has_a_condition(monkeypatch):
     monkeypatch.setattr(cli.tla, "check", stop)
     old, new = Module(HAS % "has" + HAS % "owns"), Module(HAS % "has" + "def owns(xs: list[int], k: int):\n    return has(xs, k)\n")
     assert "nothing replaces has while the program runs" in cli.Checker("no jar", None).check(old, new, "owns")["assumes"]
+
+
+@pytest.mark.parametrize("old, new", [
+    ("def f(a):\n    a()\n\n    return\n\n\ndef g():\n    pass\n", "def f(a):\n    a()\n\n\ndef g():\n    pass\n"),
+    ("def f(a):\n    a()\n\n    return\n", "def f(a):\n    a()\n"),
+    ("def f(a):\n    a()\n\n    return\ndef g():\n    pass\n", "def f(a):\n    a()\n\ndef g():\n    pass\n"),
+    ("def f(a):\n    a()\n\n    pass\n\n    b()\n", "def f(a):\n    a()\n\n    b()\n"),
+    ("def f(a):\n    a()\n\n    pass\n    b()\n", "def f(a):\n    a()\n\n    b()\n"),
+    ('def f(a):\n    """Text.\n\n    """\n\n    pass\n\n\nx = 1\n', 'def f(a):\n    """Text.\n\n    """\n\n\nx = 1\n'),
+])
+def test_what_goes_takes_the_empty_lines_before_it_along(old, new):
+    assert tidy.tidy(old, "f", frozenset(), 100)[0] == new

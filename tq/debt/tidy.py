@@ -267,14 +267,17 @@ def tidy(text, name, rebound, width, skip=()):
         return text, did   # lines or columns that don't count as they look
     start, end, name = piece(text, name)
     lines = whole(text)[0].lines
-    before, text, after = "".join(lines[:start]), "".join(lines[start:end]), "".join(lines[end:])
+    before, text, after, after_it = "".join(lines[:start]), "".join(lines[start:end]), "".join(lines[end:]), lines[end:end + 1]
     for _ in range(200):
         source, found, _ = parsed(text)
         node = found[name]
         for what, first, last, new in edits(source, node, rebound, width):
             if skipped(what, skip):
                 continue
-            lines = source.lines[:first - 1] + new + source.lines[last:]
+            kept, following = source.lines[:first - 1], (source.lines[last:] or after_it)[:1]
+            while not new and kept and not kept[-1].strip() and (not following or not following[0].strip()):
+                kept.pop()   # the empty lines before what goes, if more come after it
+            lines = kept + new + source.lines[last:]
             changed = "".join(lines)
             try:
                 other, found, _ = parsed(changed)

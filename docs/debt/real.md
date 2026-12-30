@@ -263,6 +263,11 @@ It showed that a link in a folder was followed: ansible has 300 such links, and 
 
 The 31 old packages above, run again on the same day's code, give the same 9,883 proofs. Of the files written, only two of theirs differ, as an edit that would lose a comment is no longer made. In Ansible, 296 files that are links are now left alone.
 
+## Formatters and linters
+
+*30 Dec 2026.* Many projects refuse code that `black` would lay out differently. We formatted ten of the old packages with it, 3,079 files, and then ran `tq debt --write`. Of 1,634 functions that it tidied, `black` wants another layout in 10 places, each a statement that now fits on fewer lines, so run the formatter after it. At first there were some more, where an empty line stayed behind after a `pass` or `return`; the tool now takes those along.
+Ruff's findings, without those on long lines, go from 28,757 to 26,950. A few rules get up to 8 more, such as SIM201: the tool writes `not a == b`, as `a != b` can be something else.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
