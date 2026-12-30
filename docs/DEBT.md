@@ -136,7 +136,8 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
 - It holds for the types in the `assumes` lines. Without annotations those are guessed from the code, so read them: add `list[str]` and
   so on where a guess is wrong. Another type, such as a NumPy array, may behave differently.
 - It holds for ints that fit in 64 bits and lists that fit in memory.
-- A flag is folded only if no other code file in the repository mentions it. Setting it by a computed name would go unseen.
+- A flag is folded only if no other code file in the repository mentions it. A copy becomes a call only if no other code file patches the original, as in `mock.patch("orders.has_sku")`.
+  Both stay if the file itself uses `globals()`, `setattr`, `exec` or the like. Setting one by a computed name from another file would go unseen; `assumes` says so.
 - For control flow, it is about what the function does and in which order. Code that looks at its own source, line numbers or bytecode can tell.
 - `--write` puts the new text in a temporary file next to yours and then swaps the two, so a full disk or a killed run leaves the old file or the new one, never half of one. A killed run can leave a `.tq-*.tmp` behind. A file that can't be written is named, and the others are still done. A file with a second name (a hard link) is written in place, without that protection.
 - A link to a file, found in a folder, is left alone and said so, as it may lead out of the folder. Name it to have it done.

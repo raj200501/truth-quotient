@@ -28,7 +28,7 @@ import tempfile
 import tokenize
 
 from . import flow, modern, rattle, rules, tidy, tla
-from .model import Module, Mistranslated, Unsupported, constants_read, read, signature, source_lines
+from .model import Module, Mistranslated, Unsupported, constants_read, read, signature, source_lines, without_docstring
 
 RUNNER = """
 import json, sys
@@ -127,6 +127,8 @@ class Checker:
                 raise Unsupported(f"one version returns {before.result}, the other {after.result}")
             out["assumes"] = (before if before.only_equal == after.only_equal else after if before.only_equal else before).assumed + [f"nothing changes {c} from {m.constants[c]} while the program runs"
                                                for m, used in ((old, mine), (new, theirs)) for c in sorted(used - set(free))]
+            if called(old, name) != called(new, name):
+                out["assumes"] += [f"nothing replaces {n} while the program runs" for n in (called(old, name), called(new, name)) if n]
             found = tla.check(self.jar, before, after, [old.constants[c] for c in free])
         except Unsupported as error:
             return {**out, "verdict": "not covered", "why": str(error)}
@@ -266,8 +268,24 @@ class Checker:
                 handle.write(text)
 
 
-def mentioned_elsewhere(path, names):
-    """The names that another file of the project has in it."""
+def by_name(module):
+    """Whether the file reads or changes names of its own in ways that don't show which, such as setattr(module, name, ..)."""
+    return any((isinstance(n, ast.Name) and n.id in ("globals", "locals", "vars", "setattr", "delattr", "exec", "eval", "__dict__"))
+               or (isinstance(n, ast.Attribute) and n.attr in ("__dict__", "modules", "import_module")) for n in ast.walk(module.tree))
+
+
+def called(module, name):
+    """The function of the file whose result this one returns, if that is all that it does."""
+    body = without_docstring(module.functions[name].body)
+    call = body[0].value if len(body) == 1 and isinstance(body[0], ast.Return) else None
+    return call.func.id if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in module.functions else None
+
+
+PATCHED = rb"""['"](?:[\w.]+\.)?%s['"]|\.%s\s*=[^=]"""     # "orders.has_sku", "has_sku", orders.has_sku = ..
+
+
+def mentioned_elsewhere(path, names, form=rb"\b%s\b"):
+    """The names that another file of the project has in it, in this form."""
     start = os.path.dirname(os.path.abspath(path))
     top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start, capture_output=True, text=True)
     root, found = top.stdout.strip() if top.returncode == 0 else start, set()
@@ -281,7 +299,7 @@ def mentioned_elsewhere(path, names):
                 continue
             with open(full, "rb") as handle:
                 text = handle.read()
-            found |= {n for n in names if re.search(rb"\b" + n.encode() + rb"\b", text)}
+            found |= {n for n in names if re.search(form.replace(b"%s", n.encode()), text)}
     return found
 
 
@@ -419,7 +437,8 @@ def python_files(paths, links=False):
 def clean(path, text, only, checker, say, width=100, skip=()):
     """(the new text, a record for each function)"""
     old = Module(text)
-    flags = {n: v for n, v in old.constants.items() if type(v) is bool and n.isupper()}
+    dynamic = by_name(old)
+    flags = {n: v for n, v in old.constants.items() if type(v) is bool and n.isupper() and not dynamic}
     flags = {n: v for n, v in flags.items() if n not in mentioned_elsewhere(path, flags)} if flags else {}
     records, first, now = [], {}, text
     for name, node in old.functions.items():
@@ -436,7 +455,8 @@ def clean(path, text, only, checker, say, width=100, skip=()):
         did, body = cleaner.run(), cleaner.body
         key = rules.alike(node, body) + str(read(old, name).params and [t for _, t in read(old, name).params])
         loops = any(isinstance(n, (ast.For, ast.While)) for n in ast.walk(node))
-        if key in first and loops and not node.args.defaults and not old.functions[first[key]].args.defaults:
+        if key in first and loops and not node.args.defaults and not old.functions[first[key]].args.defaults \
+                and not dynamic and not mentioned_elsewhere(path, [first[key]], PATCHED):
             did = [*did, f"a copy of {first[key]}"]
             body = [ast.Return(ast.Call(rules.load(first[key]), [rules.load(a.arg) for a in node.args.args], []))]
         elif loops:

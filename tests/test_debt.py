@@ -1263,3 +1263,33 @@ def test_a_mistake_of_the_tool_itself_does_not_stop_the_run(monkeypatch):
     monkeypatch.setattr(checker, "checked", lambda *a: (_ for _ in ()).throw(cli.Mistranslated("on [1] CPython gives 2")))
     got = checker.check(None, None, "f")
     assert got["verdict"] == "not covered" and got["why"] == "a mistake in tq debt itself, please report it: on [1] CPython gives 2"
+
+
+HAS = "def %s(xs: list[int], k: int):\n    found = False\n    for i in range(len(xs)):\n        if xs[i] == k:\n            found = True\n    return found\n\n\n"
+FLAG = "OLD = False\n\n\ndef f(xs: list[int], k: int):\n    if OLD:\n        return False\n    return k in (1, 2)\n\n\n"
+
+
+@pytest.mark.parametrize("more, other, edited", [
+    ("", "import m\nm.has([1], 1) == 2\n", True),
+    ("def on(name):\n    globals()[name] = 1\n", "", False),
+    ("import sys\nsetattr(sys.modules[__name__], 'O' 'LD', True)\n", "", False),
+    ("exec('x = 1')\n", "", False),
+    ("", "mock.patch('m.has')\nOLD\n", False),
+    ("", "import m\nm.has = len\nm.OLD = 1\n", False),
+])
+def test_flags_and_copies_stay_if_something_may_replace_them(tmp_path, more, other, edited):
+    text = FLAG + HAS % "has" + HAS % "owns" + more
+    (tmp_path / "m.py").write_text(text)
+    (tmp_path / "other.py").write_text(other)
+    checker = cli.Checker("no jar", None)
+    checker.checked = lambda old, new, name: {"function": name, "assumes": [], "verdict": "proved", "why": ""}
+    now, _ = cli.clean(str(tmp_path / "m.py"), text, None, checker, lambda record: None)
+    assert ("return has(xs, k)" in now) == edited and ("if OLD" not in now) == edited
+
+
+def test_a_call_in_place_of_a_copy_has_a_condition(monkeypatch):
+    def stop(*a):
+        raise Unsupported("no TLC here")
+    monkeypatch.setattr(cli.tla, "check", stop)
+    old, new = Module(HAS % "has" + HAS % "owns"), Module(HAS % "has" + "def owns(xs: list[int], k: int):\n    return has(xs, k)\n")
+    assert "nothing replaces has while the program runs" in cli.Checker("no jar", None).check(old, new, "owns")["assumes"]
