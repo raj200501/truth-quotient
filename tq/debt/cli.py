@@ -21,6 +21,7 @@ import functools
 import hashlib
 import io
 import json
+import mmap
 import os
 import re
 import shutil
@@ -306,8 +307,9 @@ def project(folder):
     above = [folder]
     while os.path.dirname(above[-1]) != above[-1]:
         above.append(os.path.dirname(above[-1]))
-    for each in above:
-        if any(os.path.exists(os.path.join(each, sign)) for sign in SIGNS):
+    signs = [each for each in above if any(os.path.exists(os.path.join(each, sign)) for sign in SIGNS)]
+    for each in signs:
+        if each is signs[-1] or not os.path.isfile(os.path.join(each, ".git")):   # a file is a repository in another, as a submodule is
             return each
     named, best, home = {os.path.realpath(n) for n in NAMED}, folder, os.path.realpath(os.path.expanduser("~"))
     for i, each in enumerate(above[:-1]):
@@ -329,25 +331,49 @@ def who_reads(root, what):
     return out
 
 
+MOST_FILES = 300_000     # in a project, with what links in it lead to
 ELSEWHERE = [0]     # how often it was asked what is in other files
 
 
 def mentioned_elsewhere(path, names, form=rb"\b%s\b"):
     """The names that another file of the project has in it, in this form."""
     ELSEWHERE[0] += 1
-    root, found = project(os.path.dirname(os.path.abspath(path))), set()
-    for folder, folders, files in os.walk(root):
-        folders[:] = [f for f in folders if f not in (".git", "node_modules", "__pycache__", ".venv", "venv")]
-        for file in files:
-            if file.endswith((".md", ".rst", ".log")):   # words about a flag don't change it
-                continue
-            full = os.path.join(folder, file)
-            if os.path.islink(full) or os.path.samefile(full, path) or os.path.getsize(full) > 5_000_000:
-                continue
-            with open(full, "rb") as handle:
-                text = handle.read()
-            found |= {n for n in names if re.search(form.replace(b"%s", n.encode()), text)}
+    folder = os.path.dirname(os.path.abspath(path))
+    mine, found, seen, todo, count = os.path.realpath(path), set(), set(), [project(folder)], 0
+    while todo and len(found) < len(names):
+        here = os.path.realpath(todo.pop())
+        if here in seen:
+            continue   # by a link, or a second one
+        seen.add(here)
+        try:
+            entries = list(os.scandir(here))
+            for entry in entries:
+                if entry.is_dir():
+                    if entry.name not in (".git", "node_modules", "__pycache__") and not os.path.exists(os.path.join(entry.path, "pyvenv.cfg")):
+                        todo.append(entry.path)
+                elif entry.is_file() and os.path.realpath(entry.path) != mine:   # no pipe, which would never end, and no link to nowhere
+                    found |= in_file(entry.path, set(names) - found, form)
+                    count += 1
+        except OSError:
+            return set(names)   # it can't be known, so it may be
+        if count > MOST_FILES:
+            return set(names)
     return found
+
+
+def in_file(path, names, form):
+    """Those of the names that a file has in it, in this form."""
+    forms = {n: form.replace(b"%s", n.encode()) for n in names}
+    with open(path, "rb") as handle:
+        if os.fstat(handle.fileno()).st_size > 5_000_000:
+            with mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as text:
+                return {n for n in names if text.find(n.encode()) >= 0 and re.search(forms[n], text) or text.find(n.encode("utf-16-le")) >= 0}
+        text = handle.read()
+    if b"\0" in text[:1000]:
+        text = text.replace(b"\0", b"")   # UTF-16, as PowerShell writes it
+    if path.endswith((".md", ".rst", ".log")):   # words about a flag don't change it, but doctest runs these lines
+        text = b"\n".join(re.findall(rb"(?m)^\s*(?:>>>|\.\.\.) .*$", text))
+    return {n for n in names if n.encode() in text and re.search(forms[n], text)}
 
 
 def tidied(text, only, done, checker, say, width, skip=()):

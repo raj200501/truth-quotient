@@ -414,6 +414,10 @@ The 6 are tests that compare type hints as text, `Optional[X]` with `X | None`. 
 
 On the way we found that the tool asked Git where the project starts, and that Git doesn't say if the folder belongs to another user, as is common in a container. Then, and without Git, it looked for a flag only in the folder of the file itself. So `a.x.NEW = True` in `b/y.py` went unseen, and the code behind `NEW` in `a/x.py` was removed. It now finds the project by itself.
 
+## Where the tool didn't look
+
+*30 Dec 2026.* Before it folds a flag the tool looks for its name in the rest of the project. We put a file that sets the flag where such a search may miss it. In seven places it did, and removed code that is in use: in a file of more than 5 MB, behind a link to a file or to a folder, in UTF-16 (as PowerShell writes it), in the repository around a submodule, in a doctest in a `.rst` file, and in a folder that is only called `venv`. With a named pipe in the project the tool never ended. All of these are fixed, and `check_flags.py` has 12 cases for them.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

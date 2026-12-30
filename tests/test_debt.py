@@ -1690,3 +1690,18 @@ def test_a_file_of_settings_at_home_makes_no_project_of_all_there(tmp_path, monk
     assert cli.project(str(tmp_path / "a")) == os.path.realpath(tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path))
     assert cli.project(str(tmp_path / "a")) == os.path.realpath(tmp_path / "a")
+
+
+def test_what_cannot_be_looked_through_may_mention_a_flag(tmp_path, monkeypatch):
+    (tmp_path / ".git").mkdir()
+    for name in "abcd":
+        (tmp_path / f"{name}.py").write_text("OLD = 1\n")
+    path = str(tmp_path / "a.py")
+    assert cli.mentioned_elsewhere(path, ["NEW", "OLD"]) == {"OLD"}
+    with monkeypatch.context() as patch:
+        patch.setattr(cli, "MOST_FILES", 2)
+        assert cli.mentioned_elsewhere(path, ["NEW"]) == {"NEW"}
+    (tmp_path / "x").mkdir()
+    real = os.scandir
+    monkeypatch.setattr(os, "scandir", lambda p: (_ for _ in ()).throw(PermissionError()) if str(p).endswith("x") else real(p))
+    assert cli.mentioned_elsewhere(path, ["NEW"]) == {"NEW"}

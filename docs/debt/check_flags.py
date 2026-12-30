@@ -4,6 +4,7 @@ And ways to change a function, as a copy of it becomes a call of it.
     python docs/debt/check_flags.py
 
 Needs TLC and Rattle as `tq debt` does ($TQ_TLA_JAR, ..)."""
+import os
 import pathlib
 import subprocess
 import sys
@@ -119,20 +120,66 @@ COPIES = {
 }
 
 
+def beside(top, name, text):
+    (top / name).parent.mkdir(parents=True, exist_ok=True)
+    (top / name).write_bytes(text)
+
+
+SET = b"import a\na.NEW = True\n"
+
+
+def pipe(d):
+    os.mkfifo(d / "pipe")
+
+
+def link(d):
+    beside(d.parent / "out", "y.py", SET)
+    (d / "b.py").symlink_to(d.parent / "out" / "y.py")
+
+
+def link_to_folder(d):
+    beside(d.parent / "out2", "y.py", SET)
+    (d / "b").symlink_to(d.parent / "out2")
+
+
+def link_to_itself(d):
+    (d / "b").symlink_to(d)
+
+
+def submodule(d):
+    beside(d, ".git", b"gitdir: ../.git/modules/x\n")
+    beside(d.parent, "sets_it.py", SET)
+    beside(d.parent, ".git/HEAD", b"")
+
+
+# what: (what makes the files, whether NEW may be taken for a flag that is always False)
+ODD = {
+    "a folder that is only called venv": (lambda d: beside(d, "venv/b.py", SET), False), "a virtual environment": (lambda d: (beside(d, "env/b.py", SET), beside(d, "env/pyvenv.cfg", b"")), True),
+    "a pipe": (pipe, True), "a link to nowhere": (lambda d: (d / "b.py").symlink_to("/nowhere"), True), "a link to its own folder": (link_to_itself, True),
+    "a file of 6 MB": (lambda d: beside(d, "b.py", SET + b"#" * 6_000_000), False), "a link to a file": (link, False), "a link to a folder": (link_to_folder, False),
+    "UTF-16": (lambda d: beside(d, "b.ps1", "NEW = True".encode("utf-16")), False), "a doctest in a text": (lambda d: beside(d, "b.rst", b">>> import a\n>>> a.NEW = True\n"), False),
+    "words in a text": (lambda d: beside(d, "b.rst", b"NEW is False.\n"), True), "the repository around a submodule": (submodule, False),
+}
+
+
 def main():
     wrong = 0
     with tempfile.TemporaryDirectory() as top:
-        for i, (what, (texts, may)) in enumerate([*CASES.items(), *COPIES.items()]):
-            folder = pathlib.Path(top, str(i))
+        for i, (what, (texts, may)) in enumerate([*CASES.items(), *COPIES.items(), *ODD.items()]):
+            folder = pathlib.Path(top, str(i), "x")
+            folder.mkdir(parents=True)
+            if callable(texts):
+                texts(folder)
+                texts = files()
             for name, text in texts.items():
                 (folder / name).parent.mkdir(exist_ok=True, parents=True)
                 (folder / name).write_text(text)
-            if i % 2:   # with git and without, as the tool has to find the project by itself then
+            if i % 2 and not (folder / ".git").exists():   # with git and without, as the tool has to find the project by itself then
                 subprocess.run(["git", "init", "-q", folder], check=True)
             for given in (folder / "a.py", folder):   # the second finds nothing more if the first took the flag away
                 subprocess.run([sys.executable, "-W", "ignore", "-m", "tq", "debt", given, "--write"], cwd=ROOT, stdout=subprocess.DEVNULL)
             now = (folder / "a.py").read_text()
-            gone = "if NEW" not in now if i < len(CASES) else "return a1(" in now.split("def b1")[-1] or "return b1(" in now
+            gone = "if NEW" not in now if what in CASES and i < len(CASES) or what in ODD else "return a1(" in now.split("def b1")[-1] or "return b1(" in now
             wrong += gone and not may
             print("BAD " if gone and not may else "ok  ", "gone" if gone else "kept", what, flush=True)
     print(f"{wrong} wrong")
