@@ -640,8 +640,10 @@ for one they import.
 ## Validation
 
 Three measurements on trusted code only (the Python standard library, code written for the tests, and
-refactors that agents wrote for the trial); the study on real agent pull requests stopped at its
-pilot, where 19 of 60 reached a verdict and the plan needed 24 ([result](../research/studies/claim_check/README.md#pilot-result)).
+refactors that agents wrote for the trial). The study on real agent pull requests stopped at its second
+pilot, a fresh draw after the engine changed, where 20 of 60 reached a verdict (the first pilot: 19) and the plan
+needed 24; blind review confirmed 3 of that pilot's 15 tier-A counterexamples as contradicted claims
+([result](../research/studies/claim_check/README.md#second-pilot)).
 
 - **Planted changes in the standard library**
   ([`validate_stdlib.py`](../research/studies/claim_check/validate_stdlib.py),
@@ -986,7 +988,11 @@ On a pull request whose title or description claims unchanged behavior, the acti
 request's merge base with its head, writes the report to the job summary, keeps one comment on the pull
 request up to date, uploads the repro scripts as an artifact and fails the check on a tier-A counterexample
 (an input the old version accepted, every argument of a kind the code declares, nothing else qualifying the
-difference: see [Grade](#grading)); `fail-on: B` also fails on those with a caveat; `fail-on: none` only reports. Before the check it
+difference: see [Grade](#grading)); `fail-on: B` also fails on those with a caveat; `fail-on: none` only reports. On
+real agent pull requests that grade is not yet precise: in the second pilot, blind review confirmed 3 of 15 tier-A
+counterexamples as contradicted claims and found the others to be changes the pull request states or inputs that do
+not fit the function's purpose ([study](../research/studies/claim_check/README.md#second-pilot)), so read one as a
+difference to look at, and a team trying the action may start with `fail-on: none`. Before the check it
 installs the dependencies the base branch declares at its tip (`install: auto`: `requirements.txt` or
 `requirements/base.txt`, `main.txt` or `prod.txt`, else the dependencies in `pyproject.toml`, else
 `pip install .` for a project that declares them through `setup.py`, `setup.cfg` or a build backend), so
