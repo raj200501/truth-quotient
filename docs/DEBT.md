@@ -152,6 +152,10 @@ plain Python on longer lists as the judge ([log](debt/check.log)). All 29 pairs 
 differ only on inputs too long for TLC. Of 162 one-step changes, plain Python tells 57 apart from the old code: TLC found 47,
 Rattle refused the other 10, and none was proved. Another 103 fell outside the subset, so they say nothing about the provers.
 
+[`debt/check_values.py`](debt/check_values.py) does it on random functions of numbers and lists. The tool rewrote 17,227 of them, and plain Python finds every rewrite right, before any proof.
+Of 200 pairs, many made to differ on long lists alone, it proved 35, all the same to Python; 107 differ, and none of those was proved, 21 of them only thanks to the step after TLC.
+Trying to mislead it by hand showed that two names for one list stopped the whole run. Such a function is now "not covered".
+
 [`debt/check_flow.py`](debt/check_flow.py) does the same for control flow, on the standard library ([log](debt/check_flow.log)). Its judge is an interpreter of
 its own that runs whole functions, with loops, exceptions and `finally`, where everything unknown happens at random. Of 28,633 one-step
 changes it tells 20,260 apart from the original, and none of those passes. It also finds all 807 tidied functions the same. Of the 9,203 pieces that

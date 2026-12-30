@@ -445,6 +445,8 @@ class Types:
                 t, e = self.of(s[2], strict)
                 if t in ("none", None) and strict:
                     raise Unsupported(f"{s[1]} is set to None or to something of no known type")
+                if strict and t in LISTS and s[2][0] == "var" and s[2][1] != s[1]:   # what happens to one happens to both
+                    raise Unsupported(f"{s[1]} is a second name for the list {s[2][1]}")
                 if t:
                     self.local(s[1], t)
                 out.append(("set", s[1], e))

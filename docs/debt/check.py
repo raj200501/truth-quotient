@@ -64,14 +64,17 @@ PAIRS = [
 
 def changes(node):
     """Copies of a function with one thing changed."""
-    swaps = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt, ast.Eq: ast.NotEq, ast.NotEq: ast.Eq, ast.And: ast.Or, ast.Or: ast.And}
+    swaps = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt, ast.Eq: ast.NotEq, ast.NotEq: ast.Eq, ast.In: ast.NotIn, ast.NotIn: ast.In, ast.And: ast.Or, ast.Or: ast.And}
     names = sorted({n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)} - {"any", "all", "sum", "list", "len", "range"})
     for at in range(len(list(ast.walk(node)))):
         def fresh():
             new = copy.deepcopy(node)
             return new, list(ast.walk(new))[at]
         new, n = fresh()
-        if isinstance(n, ast.Compare):
+        if isinstance(n, ast.Compare) and isinstance(n.ops[0], (ast.In, ast.NotIn)):
+            n.ops[0] = swaps[type(n.ops[0])]()
+            yield new
+        elif isinstance(n, ast.Compare):
             n.ops[0] = swaps[type(n.ops[0])]()
             yield new
             new, n = fresh()

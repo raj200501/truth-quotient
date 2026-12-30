@@ -1231,3 +1231,11 @@ def test_a_file_that_is_written_keeps_its_mode_and_its_other_names(tmp_path):
     cli.replace(str(tmp_path / "link.py"), b"x = 2\n")
     assert one.read_bytes() == two.read_bytes() == script.read_bytes() == b"x = 2\n"
     assert script.stat().st_mode & 0o777 == 0o755 and (tmp_path / "link.py").is_symlink() and len(os.listdir(tmp_path)) == 4
+
+
+def test_a_second_name_for_a_list_is_refused():
+    """What happens to a list happens under both of its names, and the caller's own list is not a copy of it."""
+    for body in ("a = []\n    b = a\n    for x in xs:\n        a.append(x)\n    return b", "out = xs\n    return out"):
+        with pytest.raises(Unsupported, match="second name for the list"):
+            read(Module(f"def f(xs: list[int]):\n    {body}\n"), "f")
+    read(Module("def f(xs: list[int]):\n    a = []\n    a = a\n    for x in xs:\n        a.append(x)\n    return a\n"), "f")

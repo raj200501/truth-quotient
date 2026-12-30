@@ -1,0 +1,203 @@
+"""Random small functions of numbers, lists and texts, for the part of `tq debt` that proves what a function returns.
+
+    python docs/debt/check_values.py [--many 20000] [--pairs 150] [--seed 1]
+
+1. The rewrites: the tool rewrites each function, and plain Python compares both on short lists and long ones.  TLC and Rattle
+   stand behind these rules, so a wrong one would be refused, but it is a bug all the same.
+2. The verdicts: the real tools judge pairs of a function and a changed one, half of them made to differ on long lists alone.
+   None that plain Python tells apart may be proved.  Needs what `tq debt` needs."""
+import argparse
+import ast
+import collections
+import os
+import pathlib
+import random
+import re
+import signal
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[2]), str(pathlib.Path(__file__).resolve().parent)]
+from check import changes, tell_apart   # noqa: E402
+from tq.debt import cli, rattle, rules   # noqa: E402
+from tq.debt.model import Module, Unsupported, read   # noqa: E402
+
+HEAD = "def f(xs: list[int], k: int, b: bool):\n"
+
+
+def indented(lines):
+    return ["    " + line for line in lines]
+
+
+class Maker:
+    """One random function: a loop in one of its spellings, with what people do around it."""
+
+    def __init__(self, pick):
+        self.pick = pick
+
+    def test(self, x, depth=2):
+        one = self.pick.choice
+        if depth and self.pick.random() < .35:
+            a, b = self.test(x, depth - 1), self.test(x, depth - 1)
+            return one([f"({a} and {b})", f"({a} or {b})", f"(not {a})", f"(({a}) == True)", f"(({a}) == False)", f"(({a}) != True)"])
+        n = one(["k", "0", "1", "2", "-1", "K"])
+        return one([f"{x} {one(['<', '<=', '>', '>=', '==', '!='])} {n}", f"{x} == {n}", f"{x} in ({n}, 1)", f"{x} not in (0, {n})", "b", f"{n} < {x} <= 2", "len(xs) > 2"])
+
+    def around(self, lines, test):
+        """`lines` if the test holds, in one of the ways to say that"""
+        way = self.pick.randrange(6)
+        if way == 0:
+            return [f"if not {test}:", "    continue", *lines]
+        if way == 1:
+            return [f"if {test}:", "    pass", "else:", "    continue", *lines]
+        if way == 2:
+            return [f"if not {test}:", "    pass", "else:", *indented(lines)]
+        if way == 3:
+            return [f"if {test}:", *indented(self.around(lines, self.test("x", 0)))]
+        return [f"if {test}:", *indented(lines)]
+
+    def function(self):
+        one = self.pick.choice
+        kind = one(["list", "count", "bool", "bool", "last", "first"])
+        start = {"list": "[]", "count": one(["0", "1"]), "bool": one(["False", "True"]), "last": one(["k", "0"]), "first": "0"}[kind]
+        does = {"list": [f"r.append({one(['x', 'x', 'x + 1', 'k'])})"], "count": [one(["r += 1", "r = r + 1", "r += 2"])],
+                "bool": [f"r = {one(['True', 'False', self.test('x', 0)])}"], "last": [f"r = {one(['x', 'x + 1', 'k'])}"],
+                "first": [f"return {one(['x', 'k', '1'])}"]}[kind]
+        if kind == "bool" and self.pick.random() < .5:
+            does = [f"return {one(['True', 'False'])}"]
+        elif kind != "list" and self.pick.random() < .25:
+            does.append("break")
+        inner = self.around(does, self.test("x")) if self.pick.random() < .95 else does
+        if self.pick.random() < .2:
+            inner = [*inner, one(["seen = x", "seen = seen + 1", "r = r"])]
+        loop = one(["for", "for", "range", "range", "n", "while"])
+        before = [f"r = {start}", "seen = 0"]
+        if loop != "for":
+            if self.pick.random() < .5:
+                inner = [re.sub(r"\bx\b", "xs[i]", line) if "seen" not in line else line for line in inner]
+            if any(re.search(r"\bx\b", line) for line in inner) or self.pick.random() < .3:
+                inner = ["x = xs[i]", *inner]
+        if loop == "while":
+            step, at = one(["i += 1", "i = i + 1"]), one([0, 1, 1, 1])
+            if at:
+                inner = [line if line.strip() != "continue" else line.replace("continue", "i += 1; continue") for line in inner]
+            before += ["i = 0"]
+            text = [f"while {one(['i < len(xs)', 'len(xs) > i', 'i != len(xs)'])}:", *indented([*inner, step] if at else [line for line in ("x = xs[i]", "i += 1", *inner[inner[0] == "x = xs[i]":])])]
+        else:
+            over = {"for": "x in xs", "range": f"i in range({one(['', '0, '])}len(xs))", "n": "i in range(n)"}[loop]
+            before += ["n = len(xs)"] * (loop == "n")
+            text = [f"for {over}:", *indented(inner)]
+        self.pick.shuffle(before)
+        ends = {"bool": ["return r", "return not r", "return r == True"], "list": ["return r", "return r", "return len(r)"]}.get(kind, ["return r"])
+        after = [one(ends)]
+        if kind == "bool" and self.pick.random() < .3:
+            after = one([["if r:", "    return True", "else:", "    return False"], ["if r == False:", "    return False", "return True"]])
+        guard = one([[]] * 5 + [["if FLAG:", "    k = k"], ["if len(xs) == 0:", "    " + {"list": "return []"}.get(kind, "return r").replace("return r", {"bool": "return False"}.get(kind, "return 0"))]])
+        guard = [] if "k = k" in "".join(guard) else guard
+        if self.pick.random() < .15:
+            guard = [*guard, f"if FLAG {one(['', '== True'])}:".replace(" :", ":"), "    " + {"list": "r = []", "bool": "r = False"}.get(kind, "r = 0")]
+        return "K = 2\nFLAG = False\n\n\n" + HEAD + "\n".join(indented([*guard, *before, *text, *after])) + "\n"
+
+
+def outcome(text, args):
+    space = {}
+    exec(text, space)
+    signal.setitimer(signal.ITIMER_REAL, 1)
+    try:
+        return space["f"](*args)
+    except (IndexError, TimeoutError) as error:
+        return type(error)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+
+
+def late(*_):
+    raise TimeoutError
+
+
+def rewrite(module):
+    cleaner = rules.Cleaner(module, module.functions["f"], {"FLAG": False})
+    did = cleaner.run()
+    return did, rules.rewritten(module.text, module.functions["f"], cleaner.body) if did else None
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--many", type=int, default=20000)
+    parser.add_argument("--pairs", type=int, default=150)
+    parser.add_argument("--seed", type=int, default=1)
+    args = parser.parse_args()
+    signal.signal(signal.SIGALRM, late)
+    pick, count, bad, taken, seen = random.Random(args.seed), collections.Counter(), [], [], set()
+    for _ in range(args.many):
+        text = Maker(pick).function()
+        if text in seen:
+            continue
+        seen.add(text)
+        module = Module(text)
+        try:
+            read(module, "f")
+        except Unsupported as error:
+            count["functions that the reader does not take"] += 1
+            count["  " + str(error).split(": ", 1)[-1][:60]] += 1
+            continue
+        count["functions"] += 1
+        taken.append(text)
+        did, new = rewrite(module)
+        if not did:
+            continue
+        count["functions rewritten"] += 1
+        if new is None:
+            count["functions whose layout is not taken"] += 1
+            continue
+        for _ in range(60):
+            xs = [pick.choice([-1, 0, 1, 2, 3]) for _ in range(pick.choice([0, 1, 1, 2, 3, 5, 9]))]
+            given = (xs, pick.choice([-1, 0, 1, 2, 3]), pick.random() < .5)
+            a, b = (outcome(t, (list(xs), *given[1:])) for t in (text, new))
+            if a != b or type(a) is not type(b):
+                bad.append(f"rewritten wrongly, {given}: {a} and {b}\n{text}\n{new}")
+                break
+    for what, n in sorted(count.items(), key=lambda x: (x[0][0] == " ", -x[1])):
+        print(f"{n:,} {what}", flush=True)
+    if args.pairs:
+        env, verdicts = os.environ, collections.Counter()
+        prover = rattle.Prover(env["TQ_RATTLE"], env.get("TQ_BAZEL", "bazelisk"), env.get("TQ_RATTLE_WORKSPACE", os.path.expanduser("~/.cache/tq/rattle")), env.get("TQ_BAZEL_ROOT"))
+        checker, jobs = cli.Checker(env["TQ_TLA_JAR"], prover), []
+        while len(jobs) < args.pairs:
+            old = Module(pick.choice(taken))
+            base = Module(rewrite(old)[1] or old.text) if pick.random() < .6 else old
+            ways = list(changes(base.functions["f"]))
+            node = pick.choice(ways[-5:] if pick.random() < .5 else ways) if pick.random() < .85 else base.functions["f"]
+            new = Module("K = 2\nFLAG = False\n\n\n" + ast.unparse(ast.fix_missing_locations(node)) + "\n")
+            try:
+                read(new, "f")
+            except (Unsupported, RecursionError):
+                continue
+            jobs.append((old, new))
+
+        def judge(old, new):
+            free = tuple(sorted(cli.constants_read(old, "f") & cli.constants_read(new, "f")))
+            signal.setitimer(signal.ITIMER_REAL, 30)
+            try:
+                return tell_apart(old, new, "f", read(old, "f", free), free)
+            except TimeoutError:
+                return "one that takes forever"
+            finally:
+                signal.setitimer(signal.ITIMER_REAL, 0)
+        judged = [judge(*job) for job in jobs]   # here, as only the main thread gets the signal
+        with ThreadPoolExecutor(3) as pool:
+            for (old, new), got, given in zip(jobs, pool.map(lambda job: checker.check(*job, "f"), jobs), judged):
+                verdicts[got["verdict"], "told apart by Python" if given is not None else "the same to Python"] += 1
+                if (got["verdict"] == "proved" and given is not None) or (got["verdict"] == "different" and given is None and "still running" not in got["why"]
+                        and ", with K = " not in got["why"]):   # it says so: only once somebody changes the constant
+                    bad.append(f"{got['verdict']}, {got['why']}, but Python: {given}\n{old.text}\n{new.text}")
+        for (verdict, judged), n in sorted(verdicts.items()):
+            print(f"{n:,} pairs {verdict}, {judged}")
+    for text in bad[:20]:
+        print("BAD", text)
+    print(f"{len(bad)} not as expected")
+    sys.exit(bool(bad))
+
+
+if __name__ == "__main__":
+    main()
