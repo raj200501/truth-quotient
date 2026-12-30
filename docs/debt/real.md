@@ -429,9 +429,21 @@ On the way we found that the tool asked Git where the project starts, and that G
 | Pyramid | 24 | 12 | 2,755, the same outcome of each |
 | Scrapy | 0 | 0 | nothing to do |
 
-The one is `test_tasks_parallel`, which has to end within 4 seconds: by itself it failed 3 of 6 times before and 3 of 6 after. Luigi's `test/contrib` was left out, as most of it needs other services. In Dulwich 42 tests fail and in Luigi 59 fail or can't start here, before as well as after.
+The one is `test_tasks_parallel`, which has to end within 4 seconds: by itself it failed 3 of 6 times before and 3 of 6 after. Luigi's `test/contrib` came in the next round: 233 more tests, the same outcome of each. In Dulwich 42 tests fail and in Luigi 59 fail or can't start here, before as well as after.
 
 We also ran the tool three times at once on the same 784 files of Ansible, and the files are what one run makes of them. With the output going to a full disk, a closed pipe or an encoding that can't show it, no file is ever half written. With the output closed it used to crash before it did anything, and now works.
+
+## Salt, Trac and jsonschema, and a run that never ended
+
+*30 Dec 2026.* As above, with the projects' own tests before and after.
+
+| Project | Functions proved | Files changed | Tests, all with the same outcome |
+|---|---|---|---|
+| Salt | 1,215 | 449 | 9,591 (its unit tests of modules, states and utils) |
+| Trac | 216 | 67 | 2,611 |
+| jsonschema | 9 | 6 | 8,467 |
+
+A run that was stopped at a bad moment, 2 of 82 times with Ctrl-C, went on for ever. If a process is killed while it sends a result, Python's `concurrent.futures` waits for the rest of it, and that could also happen when memory runs out. So what we said above of killed workers was not true every time. The tool now shares out the work by itself. We stopped it at 144 moments, and all of them ended, with no process and no file left; and we killed 30 workers at random in 5 runs, and each run printed the same to the byte. A run that is told to end (`SIGTERM`, as from `timeout`) now clears away its temporary files too.
 
 ## This repository
 

@@ -23,6 +23,8 @@ def main(argv=None):
         return security_main(argv[1:])
     if argv and argv[0] == "debt":
         from .debt.cli import main as debt_main
+        import signal
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # so that it clears away its files, as after Ctrl-C
         return debt_main(argv[1:])
     if argv and argv[0] in ("claim-check", "self-check"):
         if sys.version_info < (3, 12):

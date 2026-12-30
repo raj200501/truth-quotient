@@ -7,6 +7,8 @@ import os
 import re
 import time
 import subprocess
+import multiprocessing.connection
+import struct
 import sys
 
 import pytest
@@ -1611,7 +1613,7 @@ def test_work_in_several_processes_comes_back_in_order_and_survives_a_killed_wor
     fine = list(together.each(lambda n: (n, os.getpid()), range(30)))
     assert [n for n, _ in fine] == list(range(30))
     monkeypatch.setenv("TQ_ONE_PROCESS", "1")
-    assert {p for _, p in together.each(task, range(30))} == {mine} and not together.TASK
+    assert {p for _, p in together.each(task, range(30))} == {mine}
 
 
 def test_files_done_in_several_processes_are_the_same_as_one_after_the_other(tmp_path, monkeypatch, capsys):
@@ -1715,3 +1717,25 @@ def test_output_may_be_closed(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "stdout", None)
     monkeypatch.setattr(sys, "stderr", None)
     assert cli.main([str(tmp_path / "m.py"), "--write", "--tla", str(tmp_path / "tla2tools.jar")]) == 0
+
+
+def test_a_worker_killed_halfway_through_its_result_is_noticed(monkeypatch):
+    mine, real = os.getpid(), multiprocessing.connection.Connection._send_bytes
+
+    def half(self, buf):
+        if os.getpid() != mine and len(buf) > 90_000:
+            os.write(self.fileno(), struct.pack("!i", len(buf)) + bytes(buf[:1000]))
+            os.kill(os.getpid(), 9)
+        real(self, buf)
+    monkeypatch.setattr(multiprocessing.connection.Connection, "_send_bytes", half)
+    assert [len(x) for x in together.each(lambda n: b"x" * (100_000 if n in (3, 4, 20) else n), range(30))] == [100_000 if n in (3, 4, 20) else n for n in range(30)]
+
+
+def test_what_fails_or_cannot_be_sent_is_done_again_here():
+    found = list(together.each(lambda n: (lambda: n) if n % 2 else n, range(20)))
+    assert [f() if callable(f) else f for f in found] == list(range(20))
+    got = []
+    with pytest.raises(ZeroDivisionError):
+        for x in together.each(lambda n: 1 // (n - 12), range(20)):
+            got.append(x)
+    assert len(got) == 12 and not multiprocessing.active_children()
