@@ -1,12 +1,12 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft begun 13 Dec 2026; revision 24 of 30 Dec 2026. The first pilot fired KC1 (revision 22), and the study
-stopped. Revision 24 measures KC1 again on a second pilot of 60 pull requests no run has seen, with the engine changed
-in between; the rule, the engine and the draw are each committed before the next step uses them. As drafted: if KC1
-passes, this plan becomes `PREREG.md`, unchanged except where the pilot forces a change (each change listed), in a
-commit made before any main-sample pull request is run. Every revision up to 21 was written before any pull request
-from the pilot or main sample was run; revisions 23 and 24 were written after the study stopped, and 24 before the
-second pilot's draw.*
+*Draft begun 13 Dec 2026; revision 25 of 30 Dec 2026. The first pilot fired KC1 (revision 22), and the study
+stopped. Revision 24 measured KC1 again on a second pilot of 60 pull requests no run had seen, with the engine changed
+in between; the rule, the engine and the draw were each committed before the next step used them. The second pilot
+fired KC1 again (revision 25), and the study stops there. As drafted: if KC1 passes, this plan becomes `PREREG.md`,
+unchanged except where the pilot forces a change (each change listed), in a commit made before any main-sample pull
+request is run. Every revision up to 21 was written before any pull request from the pilot or main sample was run;
+revisions 23 to 25 were written after the study stopped, 24 before the second pilot's draw and 25 after its run.*
 
 *Revision 2: frame rules version 2, evidence tiers, kill criteria. Revision 3, after the engine was
 run once on the 8 dev pull requests (engine debugging only, in no reported number; what it showed
@@ -533,6 +533,26 @@ for grading changed):*
   without every pull request from a repository of the development set or of the first pilot, whose code the
   engine was changed while looking at. Everything after (adjudication, KC2, KC3, reports to maintainers) is as
   written.*
+
+*Revision 25, 30 Dec 2026, after the second pilot (no rule changed):*
+- *The second pilot ran once, as revision 24 set it: the 60 pull requests of `pilot2_ids.txt`, engine `b8a6252`
+  (engine code `c5782d7`'s) from a clean checkout, Python 3.13.18, Hypothesis 6.173.2, two at a time. The engine did
+  not change during the run, no runner defect stopped it, and nothing was run again; every pull request has a record.
+  20 of 60 reached a verdict (33.3%), below the 24 KC1 needs. KC1 fires: the funnel is published
+  ([`README.md`](README.md#second-pilot), [`results/pilot2_summary.json`](results/pilot2_summary.json)), no rate of
+  contradicted claims is, and the study stops again. KC2 and KC3 are not reached.*
+- *The adjudication revision 24 added was done as written: the 24 distinct counterexamples (15 at tier A, 9 at tier
+  B) went to two automated reviewers each, and the one packet where their confirmations differed to a third. 3 of the
+  15 at tier A were confirmed (20.0%; 95% Clopper-Pearson interval 4.3%–48.1%), reported as the pilot's estimate of
+  KC2's quantity, not as KC2 ([`results/pilot2_adjudication.json`](results/pilot2_adjudication.json), from
+  `adjudicate.py tally --counts`, which also counts why the others were not confirmed). The person check of the fixed
+  20% subset is not done; no counterexample has been reported to a maintainer.*
+- *The standard-library sample ran again on `b8a6252` after the pilot, as revision 24 said: 242 of 318 planted
+  changes caught (48 at tier A), no counterexample on the 289 controls or the 160 identity probes, and every one of
+  the 925 cases and 160 probes with the same status, tier, caveats and reason as in the run at `2f5df1a`
+  ([`results/stdlib_validation.json`](results/stdlib_validation.json)).*
+- *Both pilots' 120 pull requests have now been seen. Measuring again would need a revised plan, the validations run
+  again and a fresh draw from `main_order.txt` without them and without their repositories.*
 
 ## Question
 
