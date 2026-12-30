@@ -370,6 +370,12 @@ Not seen is another file that sets names that it computes, as in `for k in x: se
 *30 Dec 2026.* If `b1` is a copy of `a1`, the tool writes `return a1(xs, k)` in it, so `b1` changes with `a1`. We tried 44 files where something may replace `a1`, or not. Seven went unseen: in another file `a.a1, z = x`, `with x as a.a1`, `del a.a1`, `patch.multiple("a", a1=x)` and `a.a1.__code__ = x`; in the same one `a1.__code__ = ..` and `load_into(__name__)`. In these the copy now stays.
 For another file it is now enough that it has `a.a1` without a call, so a copy may also stay without need, as with `map(a.a1, y)`.
 
+## The 31 packages, once more
+
+*30 Dec 2026.* We let today's tool rewrite the 31 old packages again, as much has changed in it. Nothing that it did before is missing. New are clean-ups in 122 functions in 110 files, parts that it left alone before: nearly all have a message of several strings in them, as in `raise ValueError("a " "b")`.
+For 14 of the 17 packages with new ones we ran the tests of the old code and of the new: 26,500 tests, with the same outcomes. That took some care. Whoosh and ansible need one process at a time, as their tests share files and state; three single tests (in rdflib, sympy and tornado) vary by themselves; and astroid and pylint need their own test samples back, as 26 of their tests read those as text.
+Not tested: CherryPy's tests don't start on Python 3.11, peewee's aren't in its package, and we have none for SCons.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

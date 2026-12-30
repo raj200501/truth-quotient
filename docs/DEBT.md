@@ -143,6 +143,7 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
 - `--write` puts the new text in a temporary file next to yours and then swaps the two, so a full disk or a killed run leaves the old file or the new one, never half of one. A killed run can leave a `.tq-*.tmp` behind. A file that can't be written is named, and the others are still done. A file with a second name (a hard link) is written in place, without that protection.
 - A link to a file, found in a folder, is left alone and said so, as it may lead out of the folder. Name it to have it done.
 - A file is read in the encoding that it declares, and written back in it. One that Python can't read, or with code that is nested too deeply, is left alone and said so.
+- Python files that are data, such as the samples that a linter's tests read, have other line numbers and other findings after `--write`. Leave such folders out: the tool can't tell them from code.
 - It is about results. Speed, tracebacks, and what a debugger or a monkeypatch sees may change. A deduplicated function now
   depends on the one it calls.
 - Trusted are the translation from Python, which the cross-check tests on small inputs but nothing proves, and Rattle itself.
