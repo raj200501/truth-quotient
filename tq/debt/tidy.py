@@ -14,10 +14,18 @@ class Source:
     def __init__(self, text):
         self.lines = source_lines(text)
         self.comments, self.notes = set(), []   # the lines that have one, and what they say
+        self.inside, opened = set(), []   # the lines that start inside a string: what they start with is part of it
         for t in tokenize.generate_tokens(io.StringIO(text).readline):
+            kind = tokenize.tok_name[t.type]
             if t.type == tokenize.COMMENT:
                 self.comments.add(t.start[0])
                 self.notes.append(t.string)
+            elif kind == "STRING":
+                self.inside.update(range(t.start[0] + 1, t.end[0] + 1))
+            elif kind in ("FSTRING_START", "TSTRING_START"):   # from Python 3.12 on; one may be in another
+                opened.append(t.start[0])
+            elif kind in ("FSTRING_END", "TSTRING_END"):
+                self.inside.update(range(opened.pop() + 1, t.end[0] + 1))
 
     def segment(self, node):
         """The source of an expression, on the lines that it is on.  Columns count bytes."""
@@ -135,7 +143,7 @@ def edits(source, function, rebound, width):
                 tests = joined(source, [s.test, inner.test], "and")
                 shift = inner.col_offset - s.col_offset
                 body = source.lines[inner.lineno:s.end_lineno]
-                text = any(isinstance(n, (ast.Constant, ast.JoinedStr)) and n.lineno != n.end_lineno for t in inner.body for n in ast.walk(t))
+                text = any(n in source.inside for n in range(s.lineno, s.end_lineno + 1))
                 notes = [line[shift:] for n, line in enumerate(source.lines[s.lineno:inner.lineno - 1], s.lineno + 1) if line.strip()]
                 if (tests and not text and s.lineno not in source.comments and inner.lineno not in source.comments
                         and wide(pad) + len(tests) + 4 <= width and movable(body + notes, shift, pad, source.lines[inner.lineno - 1])):
@@ -183,7 +191,7 @@ def after_leaving(source, s):
     if len(at) != 1 or not all(source.alone(t) for t in s.orelse):
         return
     body = source.lines[at[0]:last]
-    if (any(isinstance(n, (ast.Constant, ast.JoinedStr)) and n.lineno != n.end_lineno for t in s.orelse for n in ast.walk(t))
+    if (any(n in source.inside for n in range(at[0], last + 1))
             or not movable(body, shift, source.lines[s.lineno - 1][:s.col_offset], source.lines[other.lineno - 1])):
         return
     yield what, at[0], last, [line[shift:] if line.strip() else line for line in body]

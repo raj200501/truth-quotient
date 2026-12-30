@@ -1429,3 +1429,15 @@ def test_tabs_in_strings_and_in_lines_that_go_on_are_no_odd_layout():
 
 def test_a_long_list_of_names_is_cut():
     assert cli.some(["a"] * 8) == ", ".join("a" * 8) and cli.some(["a"] * 1010).endswith("a and 1,002 more")
+
+
+@pytest.mark.parametrize("text, moves", [
+    ('"a "\n              "b"', True), ('f"a {b}"\n              "c"', True), ('("a "\n               \'b\')', True),
+    ('"""a\n    b"""', False), ('"a \\\n              b"', False), ('f"""a\n    {b}"""', False), ('"a" """b\n    c"""', False),
+])
+def test_only_a_line_that_starts_in_a_string_can_not_move(text, moves):
+    for before, after in ((f"    if a:\n        if b:\n            c({text})\n", "    if a and b:\n"), (f"    if a:\n        return 1\n    else:\n        c({text})\n", "    c(")):
+        now, did = tidy.tidy(HEAD + before, "f", set(), 100)
+        assert bool(did) is moves and ("\n" + after in now) is moves
+        if moves:
+            assert [n.value for n in ast.walk(ast.parse(now)) if isinstance(n, ast.Constant)] == [n.value for n in ast.walk(ast.parse(HEAD + before)) if isinstance(n, ast.Constant)]

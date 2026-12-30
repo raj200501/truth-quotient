@@ -318,6 +318,13 @@ A limit that is left: if another file replaces a builtin such as `list` in this 
 *30 Dec 2026.* ERPNext 12.29, Frappe 12.23 and Odoo 13: 7,686 files of accounting, stock, payroll and the like. The first run tidied 470 functions in Odoo and 1 in the other two, whose blocks are indented with tabs: the tool left every such file alone. Now it works on files where all blocks are indented with tabs. A line moves only if it is indented as the block is, so 16 files that have both are still left alone.
 It tidies 1,127 functions in 604 files: 470 in Odoo, 347 in Frappe and 310 in ERPNext. All files compile, a second run finds nothing more to do, and `--against` proves all 1,127 again. Of 66,195 planted mistakes none passes. We did not run the applications' own tests, which need a database.
 
+## What it leaves
+
+*30 Dec 2026.* On Airflow 1.10.15, Superset 0.38.1, Zulip 3.4, Buildbot 2.10.5 and mitmproxy 6.0.2 (4,283 files) we let ruff 0.17 list the same kinds of debt before and after (RET505 to RET508, SIM102, SIM103, SIM114, PIE790, PLR1711, E713, E714). It finds 955 before and 180 after `--write`, which tidied 771 functions.
+It was 201 at first: a message in two strings on two lines, `"a "` and `"b"`, was taken for a text whose lines can't move. Only a line that starts inside a string is one now.
+Of the 180 that are left, 44 need a line over 100 characters. 46 are an `if` that returns True or False; those that we looked at have a test that need not give a bool, so `return x` would give something else. 21 are a `return None` that is written out. Others have a comment at the `else` or the `if`, are branches of an `elif`, or have a test over several lines.
+`--against` proves all 771 again, all files compile, and of 43,902 planted mistakes none passes.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
