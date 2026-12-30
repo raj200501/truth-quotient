@@ -594,6 +594,40 @@ def test_tally_json_and_the_line(tmp_path, capsys):
     assert result["agreement"]["fits"]["kappa"] == pytest.approx(1.0)
 
 
+@pytest.mark.parametrize("count,total,expected", [
+    (7, 18, [0.173, 0.6425]), (0, 10, [0.0, 0.3085]), (10, 10, [0.6915, 1.0]), (1, 1, [0.025, 1.0]),
+    (3, 50, [0.0125, 0.1655]), (25, 60, [0.2907, 0.5512]), (119, 200, [0.5235, 0.6637]), (0, 0, None),
+])
+def test_clopper_pearson_interval(count, total, expected):
+    # the expected ends are scipy's beta quantiles, rounded the same way
+    assert adj.clopper_pearson(count, total) == expected
+
+
+def test_counts_name_no_packet_and_carry_intervals(tmp_path, capsys):
+    paths = files(tmp_path)
+    about = "two automated reviewers per packet, a third where their confirmations differ"
+    assert adj.main(["tally", paths["key.json"], paths["answers.jsonl"], "--third", paths["third.jsonl"], "--counts",
+                     "--about", about]) == 0
+    text = capsys.readouterr().out
+    result = json.loads(text)
+    assert result["about"] == about and result["packets"] == 6 and result["kc2"]["tier_A_not_decided"] == 1
+    assert result["confirmed"]["A"] == {"count": 2, "of": 4, "share": 0.5, "interval_95": [0.0676, 0.9324]}
+    assert result["by_merged"]["merged"]["A"]["interval_95"] == [0.1581, 1.0]
+    assert result["not_decided"] == {"count": 3, "needs_third": 1, "fewer_than_two_answers": 2}
+    assert result["third_answers_ignored"] == 1 and result["person_check"]["packets"] == 2
+    for pid in KEY["packets"]:
+        assert f'"{pid}"' not in text
+
+
+def test_about_needs_counts(tmp_path, capsys):
+    paths = files(tmp_path)
+    with pytest.raises(SystemExit):
+        adj.main(["tally", paths["key.json"], paths["answers.jsonl"], "--about", "x"])
+    assert "--about goes with --counts" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        adj.main(["tally", paths["key.json"], paths["answers.jsonl"], "--json", "--counts"])
+
+
 @pytest.mark.parametrize("first,third,message", [
     ([answer("a1", "r1", "yes", "no"), answer("a1", "r1", "no", "no")], [], "answered packet a1 twice"),
     ([answer("a1", "r1", "yes", "no"), answer("a1", "r2", "no", "no"), answer("a1", "r3", "no", "no")], [], "more than two"),

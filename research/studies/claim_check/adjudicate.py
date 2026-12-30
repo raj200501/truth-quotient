@@ -42,12 +42,15 @@ confirmations differ, a third reviewer's answer (--third) decides.  Packets with
 not confirmed.  It prints the confirmed share per evidence tier (KC2 compares the tier-A share with 70%), the same by
 claim type and by merged, the packets still needing a third answer, the agreement of the first two answers (raw and
 Cohen's kappa, for fits and for stated), and the person-check subset: the ceil(20%) packets whose sha256(seed + id)
-sorts first, with a fixed seed, written to person_check.txt next to the answers.
+sorts first, with a fixed seed, written to person_check.txt next to the answers.  With --counts it prints instead what
+can be committed: the same counts as JSON with a 95% Clopper-Pearson interval for each share, and no packet ids (with
+the public draw and the fixed seed, an id could be traced to its pull request and function); --about TEXT records how
+the answers were made.
 
 The packets and the key embed the projects' code and pull-request text: they stay outside the repository.
 
 Usage: python adjudicate.py packets RECORDS.jsonl OUT_DIR [--frame PARQUET] [--work DIR] [--seed N]
-       python adjudicate.py tally KEY.json ANSWERS.jsonl [--third THIRD.jsonl] [--json]
+       python adjudicate.py tally KEY.json ANSWERS.jsonl [--third THIRD.jsonl] [--json | --counts [--about TEXT]]
 """
 import argparse
 import ast
@@ -55,6 +58,7 @@ import collections
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -896,6 +900,31 @@ def share(count, total):
     return {"count": count, "of": total, "share": round(count / total, 4) if total else None}
 
 
+def clopper_pearson(count, total, level=0.95):
+    """The exact (Clopper-Pearson) interval for count successes in total trials, as [low, high] rounded to 4 places:
+    each end is where the binomial tail beyond the count holds (1 - level) / 2, found by bisection, so only the
+    standard library is needed.  None when there are no trials."""
+    if not total:
+        return None
+    alpha = (1 - level) / 2
+
+    def pmf(k, p):
+        return math.exp(math.lgamma(total + 1) - math.lgamma(k + 1) - math.lgamma(total - k + 1)
+                        + k * math.log(p) + (total - k) * math.log1p(-p))
+
+    def solve(too_low):
+        low, high = 0.0, 1.0
+        for _ in range(80):
+            middle = (low + high) / 2
+            low, high = (middle, high) if too_low(middle) else (low, middle)
+        return (low + high) / 2
+
+    # low end: P(X >= count) = alpha (the tail grows with p); high end: P(X <= count) = alpha (it shrinks with p)
+    low = 0.0 if count == 0 else solve(lambda p: sum(pmf(k, p) for k in range(count, total + 1)) < alpha)
+    high = 1.0 if count == total else solve(lambda p: sum(pmf(k, p) for k in range(count + 1)) > alpha)
+    return [round(low, 4), round(high, 4)]
+
+
 def tally(key, first, third=()):
     packets = key["packets"]
     answers = {pid: [] for pid in packets}
@@ -1015,7 +1044,29 @@ def tally_text(result, person_file):
     return "\n".join(out)
 
 
-def run_tally(key_path, answers_path, third_path=None, as_json=False, out=None):
+def counts(result, about=None):
+    """The tally as it can be committed: counts, shares and their 95% Clopper-Pearson intervals; packets are counted,
+    never named."""
+    def with_interval(group):
+        return {tier: dict(item, interval_95=clopper_pearson(item["count"], item["of"])) for tier, item in group.items()}
+
+    waiting = result["not_decided"]
+    return {
+        "about": about, "packets": result["packets"], "answers": result["answers"],
+        "third_answers": result["third_answers"], "reviewers": result["reviewers"],
+        "confirmed": with_interval(result["confirmed"]), "kc2": result["kc2"],
+        "by_claim_type": {claim: with_interval(group) for claim, group in result["by_claim_type"].items()},
+        "by_merged": {label: with_interval(group) for label, group in result["by_merged"].items()},
+        "not_decided": {"count": waiting["count"], "needs_third": len(waiting["needs_third"]),
+                        "fewer_than_two_answers": len(waiting["fewer_than_two_answers"])},
+        "third_answers_ignored": len(result["third_answers_ignored"]),
+        "agreement": result["agreement"],
+        "person_check": {"seed": result["person_check"]["seed"], "percent": result["person_check"]["percent"],
+                         "packets": len(result["person_check"]["packets"])},
+    }
+
+
+def run_tally(key_path, answers_path, third_path=None, as_json=False, out=None, as_counts=False, about=None):
     try:
         with open(key_path, encoding="utf-8") as handle:
             key = json.load(handle)
@@ -1028,6 +1079,9 @@ def run_tally(key_path, answers_path, third_path=None, as_json=False, out=None):
     person_file = os.path.join(os.path.dirname(os.path.abspath(answers_path)), "person_check.txt")
     with open(person_file, "w", encoding="utf-8") as handle:
         handle.write("".join(f"{pid}\n" for pid in result["person_check"]["packets"]))
+    if as_counts:
+        print(json.dumps(counts(result, about), indent=1), file=out or sys.stdout)
+        return result
     result["person_check"]["file"] = person_file
     print(json.dumps(result, indent=1) if as_json else tally_text(result, person_file), file=out or sys.stdout)
     return result
@@ -1047,13 +1101,18 @@ def main(argv=None):
     count.add_argument("key")
     count.add_argument("answers")
     count.add_argument("--third")
-    count.add_argument("--json", action="store_true")
+    shown = count.add_mutually_exclusive_group()
+    shown.add_argument("--json", action="store_true", help="everything as JSON, packet ids included")
+    shown.add_argument("--counts", action="store_true", help="what can be committed: counts with 95%% intervals, no packet ids")
+    count.add_argument("--about", help="with --counts: how the answers were made, recorded in the output")
     args = parser.parse_args(argv)
+    if args.command == "tally" and args.about is not None and not args.counts:
+        parser.error("--about goes with --counts")
     try:
         if args.command == "packets":
             make_packets(args.records, args.out_dir, frame=args.frame, work=args.work, seed=args.seed, remote=args.remote)
         else:
-            run_tally(args.key, args.answers, args.third, args.json)
+            run_tally(args.key, args.answers, args.third, args.json, as_counts=args.counts, about=args.about)
     except InputError as error:
         print(f"adjudicate.py: {error}", file=sys.stderr)
         return 2
