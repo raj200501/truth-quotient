@@ -4,9 +4,10 @@ Do not post this until all of the following hold:
 - **Post 11 has the second pilot's numbers** (30 Dec 2026). Check them against the study README before posting.
 - **Readers can run it.** The repository, or at least the Action, is public. Put its address in `{REPO_URL}`, and
   check that the install line works from a machine that is not ours.
-- **The numbers belong to the engine you describe.** Posts 7–9 quote the validations published at commit `7eb0439`.
-  The engine changes before the second pilot, and its validations are run again. Replace each number with the re-run
-  value, update CLAIMS.md, and check that post 11's sentence "the validations were run again" is true.
+- **The numbers belong to the engine you describe.** Posts 7 and 8 quote the validations run again on the changed
+  engine (the standard library at `2f5df1a` and again at `b8a6252`, the second pilot's engine, with every verdict the
+  same; the hunt at `f58be1f`), so post 11's "the validations were run again" holds. Post 9's trial was not run again:
+  it ran on the engine before those changes.
 - **Posts 6 and 12 still describe the released version.** Post 6 describes the sandbox at `7eb0439`, which unmerged
   work changes. Post 12 says the Action has not yet run on GitHub's own runners; change that line if it has.
 - **Every counterexample in someone else's code has gone to its maintainer privately first.** Report it as "the
