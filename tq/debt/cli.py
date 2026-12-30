@@ -500,6 +500,9 @@ def changed(old, new, only=()):
         if name in a and name in b and (only or ast.dump(flow.own(a[name])) != ast.dump(flow.own(b[name]))):
             aside = [what for what, x, y in zip(("docstring", "type hints"), flow.notes(a[name]), flow.notes(b[name])) if x != y]
             versions = [flow.own(flow.without_notes(f) if aside else f) for f in (a[name], b[name])]
+            if aside and ast.dump(versions[0]) == ast.dump(versions[1]):   # nothing else changed, as after a tool that adds hints
+                yield name, [f"nothing reads its {' or '.join(aside)}, which changed"], versions
+                continue
             versions, assumed = modern.alike(*versions, taken, [modern.method_of(m.tree, f) for m, f in ((old, a[name]), (new, b[name]))])
             yield name, [f"nothing reads its {' or '.join(aside)}, which changed"] * bool(aside) + assumed, versions
 
