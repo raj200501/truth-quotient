@@ -1,0 +1,59 @@
+name: A Claim Check verdict looks wrong
+description: A counterexample that is not one, a "no difference" that missed a change, or a "not checked" that should have run.
+labels: ["verdict report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Paste only code you may share in public. A repro script runs the pull request's code with no
+        sandbox: run one from code you do not trust only in a throwaway container or virtual machine. To report a
+        vulnerability, follow SECURITY.md instead of opening an issue.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The ref in your workflow's `uses:` line, or the commit of your checkout.
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How it ran
+      options:
+        - The GitHub Action
+        - "`tq claim-check` as root or through sudo (the full sandbox)"
+        - "`tq claim-check` without root (resource limits only)"
+    validations:
+      required: true
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: The verdict
+      options:
+        - Counterexample, tier A
+        - Counterexample, tier B
+        - No difference found
+        - Not checked
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: What the report showed
+      description: For a counterexample, the call and both outcomes as the comment shows them, and what the repro script printed. For the others, the line the comment gives the function, with its reason or input count.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it looks wrong
+      description: For a counterexample, does the input fit what the function is for, and was the change stated in the pull request or plainly required by what it set out to do? For a missed change, an input on which the two versions differ.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: The function before and after (optional)
+      description: Or a smaller pair of functions that shows the same thing.
+      render: python
