@@ -97,11 +97,11 @@ def opposite(source, t):
 
 
 def expressions(function):
-    """Every expression of a function, not those of functions and classes in it."""
+    """Every expression of a function, not those of functions and classes in it, or in f"..": f"{x=}" and t"{x}" give the text of x too."""
     todo = [s for s in function.body]
     while todo:
         n = todo.pop()
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.JoinedStr)):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.JoinedStr, getattr(ast, "TemplateStr", ast.JoinedStr))):   # t".." is new in Python 3.14
             continue
         if isinstance(n, ast.expr):
             yield n

@@ -1944,3 +1944,11 @@ def test_the_report_names_what_a_guess_leaves_out(header, old, new, said):
     a, b = (Module(f"def f({header}):\n    {body}\n") for body in (old, new))
     found = rules.dangers(a.functions["f"], b.functions["f"], ["xs"] if header == "xs" else [], (a, b))
     assert len(found) == (said is not None) and all(said in line for line in found)
+
+
+@pytest.mark.parametrize("letter", ["f", pytest.param("t", marks=pytest.mark.skipif(sys.version_info < (3, 14), reason="t-strings are new in Python 3.14"))])
+def test_the_text_in_a_format_string_stays(tmp_path, letter):
+    """f"{x=}" and t"{x}" give the text of x, so `not a in b` isn't `a not in b` there; the rest is tidied."""
+    text = f'def f(a, b, log):\n    log.go()\n    if not a in b:\n        return {letter}"{{not a in b=}}"\n    else:\n        return 1\n'
+    now, _, _ = clean(text, tmp_path)
+    assert now == text.replace("if not a in b", "if a not in b").replace("    else:\n        return 1", "    return 1")

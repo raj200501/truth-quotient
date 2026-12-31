@@ -549,6 +549,12 @@ In 11,367 changed functions and 328,316 calls nothing else differed. One limit: 
 
 `--against` gives the same warnings about somebody else's rewrite: pylint, for one, suggests `a >= b` for `not a < b`. It says so if the new version has a `<` or a `<=` where the old one had only the other.
 
+## Python 3.14
+
+*31 Dec 2026.* Under Python 3.14.6 we ran the tool on CPython's own tests at tag v3.14.0, which use the newest syntax, such as `t".."` and `except A, B:`. In 1,112 files it changed 163, with nothing wrong by `check_write.py` and nothing more to do in a second run. In 98 of the changed test files, without those for networks, processes and signals, 19,077 tests ran before and after. All but 30 had the same outcome. Those 30, in `test_sys_settrace`, `test_inspect` and `test_compile`, compare line numbers or the source itself, which any edit changes. 66 failed before too, as the release and the tests aren't of the same version.
+
+One thing came up. `t"{not a in b}"` keeps the text of its expression, so `a not in b` isn't the same there. The proof refused that, but with it went the rest of the tidying in the function. Now the tool leaves the inside of such a string alone, as it did for `f".."`.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
