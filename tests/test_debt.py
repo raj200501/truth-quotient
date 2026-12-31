@@ -2152,3 +2152,14 @@ def test_how_often_they_differ_is_counted():
 def test_an_object_that_is_another_each_time_is_no_difference(body):
     found = tried.tried(of_class(body, "def f(self):"), of_class(body, "def f(self):"), "A.f")
     assert found is None or "input" not in found
+
+
+@pytest.mark.parametrize("head, old, new, why", [
+    ("def f(line):", "return line.endswith(b'\\r\\n')", "return line.endswith(b'\\n')", "f(b'\\n'): before False, after True"),
+    ("def f(line: bytes):", "return line[:1] == b'#'", "return line[:1] != b'#'", "f(b''): before False, after True"),
+    ("def f(tokens, i):", "return tokens[i][2][0]", "return tokens[i][2][1]", None),
+    ("def f(s: str):", "return s.encode('ascii')", "return s.encode('ascii') + b'x'", "f(''): before b'', after b'x'"),
+])
+def test_bytes_and_nested_lists_are_tried(head, old, new, why):
+    found = tried_on(old, new, head)
+    assert found["why"] == why if why else ": before " in found["why"]

@@ -8,9 +8,11 @@ import argparse
 import ast
 import collections
 import copy
+import os
 import pathlib
 import random
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[2]), str(pathlib.Path(__file__).resolve().parent)]
 from check import changes   # noqa: E402
@@ -72,6 +74,9 @@ def planted(module, name, pick):
             ways.append(new)
     except KeyError:   # `is`, which changes() doesn't know
         pass
+    def of_self(f):   # `self` for another name, or a decorator, is no mistake that people make
+        return sum(isinstance(n, ast.Name) and n.id == "self" for n in ast.walk(f)), [ast.dump(d) for d in f.decorator_list]
+    ways = [new for new in ways if of_self(new) == of_self(node)]
     for new in pick.sample(ways, min(3, len(ways))):
         yield Module(ast.unparse(ast.fix_missing_locations(Swap(node, new).visit(copy.copy(module.tree)))))
 
@@ -79,6 +84,7 @@ def planted(module, name, pick):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("folders", nargs="+")
+    pool = ThreadPoolExecutor(os.cpu_count() or 1)
     count, pick, seen, bad = collections.Counter(), random.Random(1), set(), 0
     for path in sorted(p for folder in parser.parse_args().folders for p in pathlib.Path(folder).rglob("*.py")):
         try:
@@ -97,8 +103,7 @@ def main():
         if names:
             jobs += [(f"cleaned {how}", now, n) for how, now, some in cleaned(text, module, names) for n in some if ast.dump(tidy.functions(now.tree)[n]) != ast.dump(functions[n])]
         jobs += [("with a mistake", now, n) for n in names for now in planted(module, n, pick)]
-        for what, now, name in jobs:
-            found = tried.tried(module, now, name)
+        for (what, now, name), found in zip(jobs, pool.map(lambda job: tried.tried(module, *job[1:]), jobs)):   # noqa: B023
             says = "not known" if not found or not found.get("same", 1) else "different" if "input" in found else "the same"
             count[f"{'methods' if '.' in name else 'functions'}, {what}: {says}"] += 1
             count["inputs of cleaned ones"] += found.get("same", 0) if found and what.startswith("cleaned") else 0

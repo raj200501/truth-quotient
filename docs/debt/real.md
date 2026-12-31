@@ -635,8 +635,11 @@ So it says on how many inputs they differ: all 2,762 for the quotes, 1 of 7 for 
 
 `check_tried.py` compares each method with itself too. That found six false alarms: methods that keep or print something like `<map object at 0x7f9b72e92c20>`, which is another each time. Such results are now passed over, and it has none.
 
-In the 13,664 files above it takes 9,426 of 102,291 methods with parameters. Of 17,201 copies of those with a mistake it gives an input for 6,050, much less than for functions: 9,334 can't be tried, or
-not to any end, and for 1,817 it finds no difference. Of the 707 functions and methods that `tq debt` cleans there, 679 could be compared with the old ones, on 190,391 inputs, and none differed.
+In the 13,664 files above it takes 9,462 of 102,291 methods with parameters. Of 10,390 copies of those with a mistake it gives an input for 7,226, and of 5,658 copies of functions for 4,283. Our first count
+for methods, 35%, was wrong: most of what we had planted there put another name for `self`, which can't be tried and which nobody writes. But it also led to two things that were missing, bytes such as
+`b"\r\n"` and lists in lists for `tokens[i][2][0]`, which are tried now.
+
+Of the 708 functions and methods that `tq debt` cleans in those files, 687 could be compared with the old ones, on 202,357 inputs, and none differed.
 
 ## This repository
 

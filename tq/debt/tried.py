@@ -16,18 +16,18 @@ from . import flow
 from .model import Unsupported
 
 FUNCTIONS = {"len", "range", "any", "all", "sum", "min", "max", "abs", "sorted", "reversed", "enumerate", "zip", "int", "str", "bool", "float",
-             "list", "dict", "tuple", "next", "iter", "isinstance", "round", "divmod", "map", "filter",
+             "list", "dict", "tuple", "bytes", "next", "iter", "isinstance", "round", "divmod", "map", "filter",
              "ValueError", "TypeError", "KeyError", "IndexError", "ZeroDivisionError", "StopIteration", "Exception"}
 METHODS = {"startswith", "endswith", "strip", "lstrip", "rstrip", "lower", "upper", "title", "capitalize", "split", "rsplit", "splitlines", "partition",
            "rpartition", "join", "replace", "find", "rfind", "index", "rindex", "count", "isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower",
            "isnumeric", "isdecimal", "swapcase", "removeprefix", "removesuffix", "zfill", "get", "keys", "values", "items", "append", "extend", "insert",
-           "pop", "remove", "reverse", "sort", "copy", "setdefault", "update"}
+           "pop", "remove", "reverse", "sort", "copy", "setdefault", "update", "encode", "decode"}
 CHANGES = {"append", "extend", "insert", "pop", "remove", "reverse", "sort", "setdefault", "update"}
 NODES = (ast.arguments, ast.arg, ast.Return, ast.Assign, ast.AugAssign, ast.AnnAssign, ast.If, ast.For, ast.While, ast.Break, ast.Continue, ast.Pass,
          ast.Expr, ast.Raise, ast.Try, ast.ExceptHandler, ast.BoolOp, ast.UnaryOp, ast.BinOp, ast.IfExp, ast.Compare, ast.Call, ast.keyword, ast.Constant,
          ast.Name, ast.Attribute, ast.Subscript, ast.Slice, ast.Starred, ast.List, ast.Tuple, ast.Dict, ast.ListComp, ast.DictComp, ast.GeneratorExp,
          ast.comprehension, ast.JoinedStr, ast.FormattedValue, ast.NamedExpr, ast.expr_context, ast.boolop, ast.unaryop, ast.operator, ast.cmpop)
-TYPES = {"int", "bool", "str", "float"}
+TYPES = {"int", "bool", "str", "float", "bytes"}
 MOST = 3000
 
 RUNNER = """
@@ -51,7 +51,7 @@ def outcome(code, args):
     except Exception as error:
         return "error", type(error).__name__, args
 def plain(v):
-    return type(v) in (int, bool, str, float, type(None)) or type(v) in (list, tuple) and all(map(plain, v)) or type(v) is dict and all(plain(x) for p in v.items() for x in p)
+    return type(v) in (int, bool, str, float, bytes, type(None)) or type(v) in (list, tuple) and all(map(plain, v)) or type(v) is dict and all(plain(x) for p in v.items() for x in p)
 codes = [compile(c, "code", "exec") for c in given["code"]]
 same, first, differ = 0, None, 0
 for text in given["inputs"]:
@@ -191,9 +191,13 @@ def inputs(kinds, codes, of_self=None):
     ints = [0, 1, -1, 2, *(n + d for n in seen if type(n) is int and abs(n) < 10 ** 6 for d in (0, 1, -1))]
     texts = ["", "a", "b", "A b", *(t + d for t in seen if type(t) is str and len(t) < 40 for d in ("", "a")), *(t[:-1] for t in seen if type(t) is str and len(t) < 40)]
     values = {"int": ints, "bool": [False, True], "str": texts, "float": [0.0, 0.5, -1.0, *(float(n) for n in seen if type(n) in (int, float) and abs(n) < 10 ** 6)]}
+    raw = [t for t in seen if type(t) is bytes and len(t) < 40]
+    values["bytes"] = [b"", b"a", b"b", *raw, *(x + t + y for t in raw for x, y in ((b"", b"a"), (b"a", b""), (b"a", b"b"))), *(t[:-1] for t in raw)]
     values = {k: list(dict.fromkeys(v))[:40] for k, v in values.items()}
     some = [1, "a", [], None, 0, "", [2, 1], True, -1, "b", ["a", "b"], False, {}, {"a": 1}, 0.5, ["b"], [1, 1, 2], ["b", "", "a", "a"], [[1, 2]], [("a", 1)], "Ab c"]
     values["any"] = [*some, *(v for v in ints[4:20] + texts[4:20] if v not in some)]   # what the old version can't take is passed over
+    values["any"] += [[1, "a", [1, 2], [3, 4], "b", 0], [[1, "a", [1, 2], [3, 4], "b", 0], [2, "", [5, 6], [7, 8], "a", 1]]]   # tokens[i][2][0]
+    values["any"] += values["bytes"] if raw else values["bytes"][:2]
     pick = random.Random(0)
     keys = list(dict.fromkeys(t for t in seen if type(t) is str and len(t) < 40))[:40]
     if keys and any(kind == "any" for _, kind, _ in kinds):   # data["state"]: dicts with the keys that the code mentions
