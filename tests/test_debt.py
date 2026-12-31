@@ -2180,3 +2180,26 @@ def test_the_second_wall_stands_on_its_own(tmp_path, act):
     assert with_wall.returncode == 1 and with_wall.stdout == ""
     assert mark.exists() or "socket" in act   # so the way does lead out, and only the wall stopped it
     assert without.returncode == 0
+
+
+class Agrees:
+    """A Rattle that proves everything, for what is said beside a proof."""
+    def prove(self, files, crate):
+        return True, ""
+
+
+def judged(old, new, monkeypatch):
+    monkeypatch.setattr(cli.tla, "check", lambda *a: {"holds": True, "results": [], "ints": [0], "longest": 1, "module": "", "config": ""})
+    monkeypatch.setattr(cli, "run_python", lambda *a: None)
+    monkeypatch.setattr(cli.rattle, "run_rust", lambda *a: None)
+    return cli.Checker("", Agrees()).check(Module(old), Module(new), "f")
+
+
+def test_a_proof_on_a_guessed_type_shows_a_call_that_breaks_it(monkeypatch):
+    old, new = "def f(n):\n    return n != 0\n", "def f(n):\n    return n > 0 or n < 0\n"
+    got = judged(old, new, monkeypatch)
+    assert got["verdict"] == "proved" and got["assumes"][0] == "no call is like this one, where they do differ: f(''): before True, after TypeError"
+    got = judged(old.replace("(n)", "(n: int)"), new.replace("(n)", "(n: int)"), monkeypatch)
+    assert got["verdict"] == "proved" and not any("no call is like" in x for x in got["assumes"])
+    got = judged(old, "def f(n):\n    return not n == 0\n", monkeypatch)
+    assert not any("no call is like" in x for x in got["assumes"])

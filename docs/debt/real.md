@@ -651,6 +651,15 @@ to all of Python on purpose, and see that this wall alone stops six ways to do h
 We also had every function and method that it takes in the 17 old packages and what is installed beside them, 9,147, run into that wall if it could. Only Python itself did, for its text encodings and when a run ended in an error.
 We aren't security experts: for code from someone you don't trust at all, run the tool in a container.
 
+## Proofs that rest on a guess
+
+*31 Dec 2026.* Without type hints a proof says `assumes: count is an int (it has no annotation)`, which is easy to read past. Of ten everyday simplifications without hints it proved six, and two of those
+are wrong for other types: `count != 0` as `count > 0 or count < 0` raises an error for a text or `None`, and `if rate == 0: return 0` before `return rate` gives `False` for `False` once it is dropped.
+The verdict is still `proved`, as it holds under what is assumed, but now such a call comes first in that list. With a type hint there is nothing to guess, and no such line.
+
+That is about rewrites by others. Of what `tq debt` itself rewrites by values we tried 11 functions in the 17 old packages and 250 random ones, without hints, and found no call that breaks one. (Dicts with the
+numbers 0, 1, .. as keys weren't among them. Those can break a loop over indexes, and `assumes` says so.)
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

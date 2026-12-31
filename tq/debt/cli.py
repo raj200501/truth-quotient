@@ -111,7 +111,12 @@ class Checker:
     def check(self, old, new, name):
         """{"verdict": "proved" | "different" | "not proved" | "not covered", "why", ..} for one function in two modules"""
         try:
-            return self.checked(old, new, name)
+            record = self.checked(old, new, name)
+            if record["verdict"] == "proved" and any(x.endswith("(it has no annotation)") for x in record["assumes"]):
+                found = tried.tried(old, new, name)   # what a wrong guess would mean
+                if found and "input" in found:
+                    record["assumes"].insert(0, f"no call is like this one, where they do differ: {found['why']}")
+            return record
         except Mistranslated as error:   # the other functions can still be judged
             return {"function": name, "assumes": [], "verdict": "not covered", "why": f"a mistake in tq debt itself, please report it: {error}"}
 
