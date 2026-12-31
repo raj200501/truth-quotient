@@ -1,6 +1,7 @@
 """Find old habits in a function and rewrite them.  Nothing here has to be right: a rewrite counts only once it is proved."""
 import ast
 import copy
+import difflib
 import io
 import re
 import tokenize
@@ -277,32 +278,125 @@ class Cleaner:
         return ast.Call(load("all" if otherwise else "any"), [ast.GeneratorExp(**walks(opposite(test) if otherwise else test, []))], [])
 
 
+def is_elif(s):
+    """Whether an if has another as its elif, and not in an else of its own."""
+    return isinstance(s, ast.If) and len(s.orelse) == 1 and isinstance(s.orelse[0], ast.If) and s.orelse[0].col_offset <= s.col_offset
+
+
 def body_text(body):
     module = ast.Module([ast.fix_missing_locations(copy.deepcopy(s)) for s in body], [])
-    text = ast.unparse(module)
+    for n in list(ast.walk(module)):
+        if isinstance(n, ast.If) and len(n.orelse) == 1 and isinstance(n.orelse[0], ast.If) and not is_elif(n):
+            n.orelse.append(ast.Expr(ast.Name(NESTED)))   # else ast.unparse makes it an elif
+    text = "\n".join(line for line in ast.unparse(module).split("\n") if line.strip() != NESTED)
     for n in ast.walk(module):
         if isinstance(n, ast.GeneratorExp):   # any((x for ..)) reads better as any(x for ..)
             text = text.replace(f"({ast.unparse(n)})", ast.unparse(n))
     return ["    " + line if line else line for line in text.split("\n")]
 
 
+NESTED = "__nested__"   # stands in for a second statement in an else, for a moment
+
 # Comments that a linter, type checker, formatter or coverage tool reads, for the line that they are on.
 FOR_TOOLS = re.compile(r"#[:!]?\s*(noqa|nopep8|type:|pyright:|mypy:|ty:|pyre-|pytype:|pragma|pylint:|ruff:|flake8[:=]|nosec|nosem|NOSONAR|noinspection|fmt:|yapf:|isort:|autopep8:|lint-|skipcq|codespell:|doctest:|cython:)", re.I)
 
 
 def rewritten(text, node, body):
-    """The file with the function's statements replaced.  Its header, docstring and comments stay.
-    None if that can't be done: the comments end up above the statements, where one for a tool means something else or nothing."""
+    """The file with the function's statements replaced: only the lines that change, and no comment is lost.
+    None if that can't be done, as when a comment for a tool is on a line that goes."""
     lines = source_lines(text)
     first = without_docstring(node.body)[0]
     if first.lineno == node.lineno or (node.body[0] is not first and node.body[0].end_lineno == first.lineno) or first.col_offset != 4:
         return None
     replaced = lines[first.lineno - 1:node.end_lineno]
-    comments = [t.string for t in tokenize.generate_tokens(io.StringIO("if 1:\n" + "".join(replaced)).readline) if t.type == tokenize.COMMENT]
-    if any(FOR_TOOLS.search(c) for c in comments):
+    tokens = list(tokenize.generate_tokens(io.StringIO("if 1:\n" + "".join(replaced)).readline))
+    comments = {}
+    for t in tokens:
+        if t.type == tokenize.COMMENT:
+            comments.setdefault(t.start[0] - 2, []).append(t.string)
+    new = line_by_line(replaced, without_docstring(node.body), body, comments, tokens, first.lineno)
+    if new is None:   # its layout is unusual: all of it anew, with the comments above
+        if any(FOR_TOOLS.search(c) for many in comments.values() for c in many):
+            return None
+        new = ["    " + c for many in comments.values() for c in many] + body_text(body)
+    elif not new:
         return None
-    new = ["    " + c for c in comments] + body_text(body)
     return "".join(lines[:first.lineno - 1]) + "\n".join(new) + "\n" + "".join(lines[node.end_lineno:])
+
+
+def spelled(line, spelling):
+    """A line that ast.unparse wrote, with numbers and texts as the author did: 0xFF and not 255."""
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(line.strip()).readline))
+    except (tokenize.TokenError, SyntaxError):
+        return line
+    indent = len(line) - len(line.lstrip())
+    for t in reversed(tokens):
+        if t.type in (tokenize.NUMBER, tokenize.STRING) and t.string in spelling:
+            line = line[:indent + t.start[1]] + spelling[t.string] + line[indent + t.end[1]:]
+    return line
+
+
+def line_by_line(source, old, new, comments, tokens, top):
+    """The lines for `new`, with those of `source` wherever a statement, or the first line of an if or a loop, stays as it is.
+    None if the source isn't one statement after the other in the usual layout, and [] if a comment for a tool would go."""
+    code = sorted({n - 2 for t in tokens if t.type not in (tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENDMARKER)
+                   for n in range(t.start[0], t.end[0] + 1)})
+    spans = []   # (first line, last line) in the source, for each line that ast.unparse gives for the old version
+
+    def last_before(line):
+        return max((n for n in code if n < line), default=-1)
+
+    def add(statements):
+        for s in statements:
+            start = s.lineno - top
+            if isinstance(s, (ast.If, ast.For, ast.While)):
+                spans.append((start, last_before(s.body[0].lineno - top)))
+                add(s.body)
+                if s.orelse:
+                    if not is_elif(s):
+                        spans.append((last_before(s.orelse[0].lineno - top),) * 2)
+                    add(s.orelse)
+            else:
+                spans.append((start, s.end_lineno - top))
+    add(old)
+    before, after = body_text(old), body_text(new)
+    spelling = {}
+    for t in tokens:
+        if t.type in (tokenize.NUMBER, tokenize.STRING) and t.start[0] == t.end[0]:
+            spelling.setdefault(ast.unparse(ast.parse(t.string, mode="eval")), t.string)
+    if len(before) != len(spans) or any(a > b for a, b in spans) or any(a[1] >= b[0] for a, b in zip(spans, spans[1:])):
+        return None
+    for line, (start, _) in zip(before, spans):   # four spaces for each block, and an elif where unparse has one
+        if re.match(r"\s*(?:elif\b|else\b)?", line)[0] != re.match(r"\s*(?:elif\b|else\b)?", source[start])[0]:
+            return None
+    out, waiting, gap, end = [], [], [], -1
+
+    def put(those):
+        indent = re.match(r"\s*", next(line for line in those if line.strip()))[0]
+        out.extend([""] * bool(gap and out and out[-1].strip() and those[0].strip()) + [indent + c for c in waiting])
+        waiting.clear()
+        gap.clear()
+        out.extend(those)
+    for kind, a, b, c, d in difflib.SequenceMatcher(None, before, after, False).get_opcodes():
+        for k in range(a, b):
+            start, last = spans[k]
+            if kind == "equal":
+                put([line.rstrip("\r\n") for line in source[end + 1:last + 1]])
+            else:
+                gone = [x for n in range(end + 1, last + 1) for x in comments.get(n, ())]
+                if any(FOR_TOOLS.search(x) for x in gone):
+                    return []
+                waiting.extend(gone)
+                gap += [n for n in range(end + 1, start) if not source[n].strip()]
+            end = last
+        if kind != "equal" and c < d:
+            put([spelled(line, spelling) for line in after[c:d]])
+    out.extend("    " + c for c in waiting)
+    while out and not out[0].strip():   # what was above these is gone
+        del out[0]
+    tree = ast.parse("if 1:\n" + "\n".join(out))
+    return out if [ast.dump(s) for s in tree.body[0].body] == [ast.dump(s) for s in ast.parse("\n".join(["if 1:", *after])).body[0].body] else None
 
 
 def alike(node, body):

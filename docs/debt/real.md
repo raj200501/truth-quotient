@@ -500,9 +500,22 @@ Others are harmless, such as `raise ValueError(TEXT)` with a new constant. "Not 
 
 *31 Dec 2026.* The tool changed a good deal in two days, so we ran the check scripts again: `check.py`, `check_flags.py` (93 cases), `check_against.py --self-test`, `check_values.py`, `check_wild.py`, `check_lookalikes.py`, `check_flow.py`, and `check_write.py` on Babel, rdflib and pylint. None found a change that was approved and is wrong. Three things came up:
 
-- When a small function is written anew, its comments end up above its statements. For `# noqa` or `# pragma: no cover` that is the wrong place, and `# pylint: disable` holds for the rest of the function there. Our count of 4,472 such comments, above, was of control flow, where each stays at its line. A function with one in its body is now not written anew.
+- When a small function is written anew, its comments end up above its statements. For `# noqa` or `# pragma: no cover` that is the wrong place, and `# pylint: disable` holds for the rest of the function there. Our count of 4,472 such comments, above, was of control flow, where each stays at its line. See the next section.
 - `check_values.py` called one verdict wrong that was right. The tool had named the input `[-2]`, which the script had not tried. Now it runs the input that the tool names.
 - One of pylint's test functions needed two runs, one for an unused variable and one for an `else`.
+
+## What a rewrite does to the rest of a function
+
+*31 Dec 2026.* The rewrites of small functions were proved, but not nice to read. To take away one unused variable, the tool had Python print the whole function anew: `0xFF` became `255`, `0o755` became `493`, a condition over five lines became one, and a comment above the second `if` ended up above the first. Now it changes only the lines that have to, and those keep the author's numbers and quotes:
+
+```diff
+-    unused = 0
+-    if on == True:
++    if on:
+         return x == 0xFF or x == 1_000_000 or x == 0b1010 or x == 0o755
+```
+
+`docs/debt/check_layout.py` makes functions with comments, blank lines, conditions over several lines and numbers such as `0x1` all over. In 52,785 rewrites the code was the one meant each time, no comment was lost or out of order, and each `# noqa` was at its own line; 10,822 of them were left alone for a `# noqa` on a line that had to change. 2,460 have two statements on one line and were still printed as a whole.
 
 ## This repository
 

@@ -1824,11 +1824,50 @@ def test_a_project_is_searched_once_for_the_same_names(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("comment, stays", [("# noqa: E712", True), ("# type: ignore", True), ("#pragma: no cover", True), ("# pylint: disable=R1705", True), ("# x  # nosec", True), ("# fmt: skip", True),
                                             ("# the type of it", False), ("# just words", False)])
-def test_a_function_with_a_comment_for_a_tool_is_not_written_anew(tmp_path, comment, stays):
-    """The comments go above the statements: # noqa does nothing there, and # pylint: disable holds for all of the function."""
+def test_a_line_with_a_comment_for_a_tool_is_not_changed(tmp_path, comment, stays):
+    """Above the statements # noqa does nothing, and # pylint: disable holds for all of the function."""
     text = f"def f(x: bool, y: int):\n    if x == True:  {comment}\n        return y\n    return 0\n"
     now, records, _ = clean(text, tmp_path)
     assert (now == text) == stays and records["f"]["verdict"] == ("not covered" if stays else "proved")
-    on_header = text.replace(f"  {comment}", "").replace("int):", f"int):  {comment}")
-    now, _, _ = clean(on_header, tmp_path)
-    assert now.startswith(f"def f(x: bool, y: int):  {comment}\n    if x:\n")
+    elsewhere = text.replace(f"  {comment}", "").replace("return 0", f"return 0  {comment}")
+    assert clean(elsewhere, tmp_path)[0] == elsewhere.replace("x == True", "x")
+
+
+KEEPS = """def f(x: int, on: bool, s: str):
+    # about seen
+    seen = 0  # nobody reads it
+
+    if (
+        x == 0xFF   # all bits
+        or x == 1_000_000
+    ):
+        return "it's"
+
+    # the other case
+    elif_ = s == "\\x1b"
+    if on == True and s == "a" "b" and x == 0o755 and s != r"c\\d":
+        return s
+
+    else:
+        # neither
+        if x > 0b11:
+            return "x"  ;
+    return ("long "
+            "text")
+"""
+
+
+def test_only_the_lines_that_change_are_written(tmp_path):
+    text = KEEPS.replace("  ;", "")
+    now, records, _ = clean(text, tmp_path)
+    assert records["f"]["verdict"] == "proved"
+    want = text.replace("    seen = 0  # nobody reads it\n\n", "    # nobody reads it\n\n").replace('    elif_ = s == "\\x1b"\n', "") \
+        .replace('on == True and s == "a" "b" and x == 0o755 and s != r"c\\d"', """on and s == 'ab' and (x == 0o755) and (s != r"c\\d")""")
+    assert now == want
+
+
+def test_an_unusual_layout_is_written_anew(tmp_path):
+    text = "def f(x: bool, y: int):\n  # why\n  if x == True: return 0x10\n  return y\n"
+    four = text.replace("\n  ", "\n    ")
+    assert clean(four, tmp_path)[0] == "def f(x: bool, y: int):\n    # why\n    if x:\n        return 16\n    return y\n"
+    assert clean(four.replace("0x10", "0x10  # noqa"), tmp_path)[0].count("if x == True") == 1

@@ -154,7 +154,7 @@ not covered  highest: line 100: best is computed from itself
 -            continue
 -        out.append(statuses[i])
 -    return out
-+    return [item for item in statuses if item != 'closed' and (not (not include_new and item == 'new'))]
++    return [item for item in statuses if item != "closed" and (not (not include_new and item == "new"))]
  
  
  def highest(values, start):
