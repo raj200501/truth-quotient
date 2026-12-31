@@ -517,6 +517,12 @@ Others are harmless, such as `raise ValueError(TEXT)` with a new constant. "Not 
 
 `docs/debt/check_layout.py` makes functions with comments, blank lines, conditions over several lines and numbers such as `0x1` all over. In 52,785 rewrites the code was the one meant each time, no comment was lost or out of order, and each `# noqa` was at its own line; 10,822 of them were left alone for a `# noqa` on a line that had to change. 2,460 have two statements on one line and were still printed as a whole.
 
+## All steps at once
+
+*31 Dec 2026.* `docs/debt/check_whole.py` cleans made-up functions with messy layouts from start to end, and takes every rewrite by values as right, so that a wrong one isn't stopped by a proof but shows. Python then runs each function before and after on 40 random inputs. Of 40,000 functions 32,152 were changed, 1,486 of them in two steps. None gave another answer, and no comment was lost, out of order or, if for a tool, at other code. 46 had a little more to do in a second run, as one step made room for another.
+
+With mistakes put into the results (`--self-test`, 1,500 functions), all 1,410 with a comment lost or at the wrong line were noticed, and 1,936 of the 2,201 with another comparison, number or answer. We didn't look into the other 265: such a change can leave every answer as it was, or need an input that wasn't tried.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
