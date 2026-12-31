@@ -158,6 +158,22 @@ def rests_on_a_guess(old, new, guessed, modules):
     return None
 
 
+def dangers(old, new, lists, modules):
+    """What else has to hold for the guessed types, said in so many words, as it is easy to miss."""
+    out, by_index, orders = [], [], []
+    for node, module in zip((old, new), modules):
+        body = without_docstring(node.body)
+        nodes, whole = [n for s in body for n in ast.walk(s)], sure_ints(node, body, module)
+        by_index.append({n.value.id for n in nodes if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name)})
+        orders.append({(isinstance(op, (ast.Lt, ast.Gt)), frozenset((ast.dump(a), ast.dump(b)))) for n in nodes if isinstance(n, ast.Compare) for a, op, b in zip([n.left, *n.comparators], n.ops, n.comparators)
+                       if isinstance(op, (ast.Lt, ast.Gt, ast.LtE, ast.GtE)) and not (surely_whole(a, whole) and surely_whole(b, whole))})
+    out += [f"{p} is no dict or pandas Series, where {p}[0] needn't be the first that a loop gives" for p in lists if (p in by_index[0]) != (p in by_index[1])]
+    before, after = orders
+    if {strict for strict, _ in after} - {strict for strict, _ in before} or any((not strict, of) in before and (strict, of) not in before for strict, of in after):
+        out.append("nothing that is compared with < or > is NaN or a set, as not a < b isn't a >= b for those")
+    return out
+
+
 def values(n, truth, root, names, found):
     """Put into `found` each expression that may give the value of one of the names: {its text: (the name, whether it compares it with True or False)}"""
     if isinstance(n, ast.Name):

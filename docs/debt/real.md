@@ -545,7 +545,9 @@ Anything can be tested, so a guess of this kind is no longer enough. A change wh
 - `not x < 0` became `x >= 0`, which differs for NaN and for sets. Now `<` is turned round only for what is an int for sure, by an annotation or by how it is made. Otherwise the change says `not x < 0`.
 - `for i in range(len(xs))` with `xs[i]` became `for x in xs`, which differs for a dict, and for a pandas Series with an index of its own. We kept this one, as nearly all such loops go over lists. `assumes` now says in so many words that `xs` is no dict or Series.
 
-In 11,367 changed functions and 328,316 calls nothing else differed. Two limits: the script calls with one odd value at a time, and `--against` still only states the guess of an int as a condition when somebody else turns a `<` round.
+In 11,367 changed functions and 328,316 calls nothing else differed. One limit: the script calls with one odd value at a time.
+
+`--against` gives the same warnings about somebody else's rewrite: pylint, for one, suggests `a >= b` for `not a < b`. It says so if the new version has a `<` or a `<=` where the old one had only the other.
 
 ## This repository
 

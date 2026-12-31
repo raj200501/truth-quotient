@@ -139,6 +139,8 @@ class Checker:
             leans = guessed and rules.rests_on_a_guess(old.functions[name], new.functions[name], guessed, (old, new))
             if leans:
                 raise Unsupported(f"it is right only if {leans} is a bool, and that is a guess: write {leans}: bool if it is one")
+            lists = [c.split()[0] for c in out["assumes"] if " is a list " in c and c.endswith("(it has no annotation)")]
+            out["assumes"] += rules.dangers(old.functions[name], new.functions[name], lists, (old, new))
             broken = contradicted(old, name, out["assumes"]) or contradicted(new, name, out["assumes"])
             if broken:
                 raise Unsupported(broken)
@@ -602,9 +604,6 @@ def clean(path, text, only, checker, say, width=100, skip=()):
             say(records[-1])
             continue
         record = {**checker.check(old, Module(changed), name), "debt": did}
-        if "a loop over indexes" in did:
-            guessed = [c.split()[0] for c in record.get("assumes", ()) if " is a list " in c and c.endswith("(it has no annotation)")]
-            record["assumes"] = [*record.get("assumes", ()), *(f"{p} is no dict or pandas Series, where {p}[0] needn't be the first that a loop gives" for p in guessed)]
         records.append(record)
         say(record)
         if record["verdict"] == "proved":

@@ -1931,3 +1931,16 @@ def test_the_output_of_the_demo_is_up_to_date(tmp_path):
     now, _, _ = clean(LEGACY, tmp_path)
     added = {line[1:] for line in diff.splitlines()[2:] if line.startswith("+")}
     assert added and added <= set(now.splitlines())
+
+
+@pytest.mark.parametrize("header, old, new, said", [
+    ("x", "return not x < 0", "return x >= 0", "NaN"), ("x", "return x < 0", "return 0 > x", None), ("x: int", "return not x < 0", "return x >= 0", None),
+    ("x, y", "return not (x < y)", "return y <= x", "NaN"), ("x, y", "return x <= y or 1 < 0 or x < 3", "return x <= y or x < 3", None),
+    ("x, y", "if 0:\n        return x < y\n    return x <= y", "return x <= y", None), ("x, y", "return y <= 3 or not x < y", "return y <= 3 or x >= y", "NaN"), ("xs", "return not len(xs) > 0", "return len(xs) <= 0", None),
+    ("xs", "for i in range(len(xs)):\n        if xs[i] == 1:\n            return 1\n    return 2", "for x in xs:\n        if x == 1:\n            return 1\n    return 2", "pandas"),
+    ("xs: list[int]", "for i in range(len(xs)):\n        if xs[i] == 1:\n            return 1\n    return 2", "for x in xs:\n        if x == 1:\n            return 1\n    return 2", None),
+])
+def test_the_report_names_what_a_guess_leaves_out(header, old, new, said):
+    a, b = (Module(f"def f({header}):\n    {body}\n") for body in (old, new))
+    found = rules.dangers(a.functions["f"], b.functions["f"], ["xs"] if header == "xs" else [], (a, b))
+    assert len(found) == (said is not None) and all(said in line for line in found)

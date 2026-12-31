@@ -3,23 +3,23 @@ proved       large_orders
              TLC: the same on all 2,800 inputs with ints from [-1, 0, 1, 2, 6, 7, 8] and lists of up to 3
              assumes: cents is a list of ints (it has no annotation)
              assumes: floor is an int (it has no annotation)
-             assumes: ints fit in 64 bits
              assumes: cents is no dict or pandas Series, where cents[0] needn't be the first that a loop gives
+             assumes: ints fit in 64 bits
 proved       has_sku
              debt: a loop over indexes; a loop that builds what a comprehension says
              TLC: the same on all 363 inputs with ints from [-1, 0, 1] and lists of up to 4
              assumes: skus is a list of ints and strings (it has no annotation)
              assumes: wanted is an int or a string (it has no annotation)
-             assumes: ints fit in 64 bits
              assumes: skus is no dict or pandas Series, where skus[0] needn't be the first that a loop gives
+             assumes: ints fit in 64 bits
 proved       count_billable
              debt: the flag AUDIT_MODE is always False; a branch that never runs; `continue` around the rest of a loop; a loop over indexes; a loop that builds what a comprehension says
              TLC: the same on all 2,800 inputs with ints from [-1, 0, 1, 2, 99, 100, 101] and lists of up to 3
              assumes: cents is a list of ints (it has no annotation)
              assumes: nothing changes AUDIT_MODE from False while the program runs
              assumes: nothing makes MIN_CENTS anything but an int
-             assumes: ints fit in 64 bits
              assumes: cents is no dict or pandas Series, where cents[0] needn't be the first that a loop gives
+             assumes: ints fit in 64 bits
 proved       is_allowed
              debt: the flag USE_NEW_LIMITS is always True; a comparison with True or False; an if that returns True or False; a branch that never runs
              TLC: the same on all 18 inputs with ints from [-1, 0, 1] and lists of up to 4
@@ -33,16 +33,16 @@ proved       first_over
              TLC: the same on all 363 inputs with ints from [-1, 0, 1] and lists of up to 4
              assumes: values is a list of ints (it has no annotation)
              assumes: floor is an int (it has no annotation)
-             assumes: ints fit in 64 bits
              assumes: values is no dict or pandas Series, where values[0] needn't be the first that a loop gives
+             assumes: ints fit in 64 bits
 proved       contains_code
              debt: a loop over indexes; k, which nothing uses; a loop that builds what a comprehension says; a copy of has_sku
              TLC: the same on all 1,364 inputs with ints from [-1, 0, 1, 2] and lists of up to 4
              assumes: codes is a list of ints and strings (it has no annotation)
              assumes: code is an int or a string (it has no annotation)
              assumes: nothing replaces has_sku while the program runs
-             assumes: ints fit in 64 bits
              assumes: codes is no dict or pandas Series, where codes[0] needn't be the first that a loop gives
+             assumes: ints fit in 64 bits
 proved       active_skus
              debt: an empty branch; a loop that builds what a comprehension says
              TLC: the same on all 9,330 inputs with ints from [-1, 0, 1, 12, 13, 14] and lists of up to 4
@@ -54,8 +54,8 @@ proved       open_tickets
              TLC: the same on all 682 inputs with ints from [-1, 0, 1, 2] and lists of up to 4
              assumes: statuses is a list of strings (it has no annotation)
              assumes: include_new is a bool (it has no annotation)
-             assumes: ints fit in 64 bits
              assumes: statuses is no dict or pandas Series, where statuses[0] needn't be the first that a loop gives
+             assumes: ints fit in 64 bits
 not covered  highest: line 100: best is computed from itself
 
 --- legacy_orders.py
