@@ -7,13 +7,14 @@ not differ either, though no prover is asked here; and with up to three copies t
 import argparse
 import ast
 import collections
+import copy
 import pathlib
 import random
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[2]), str(pathlib.Path(__file__).resolve().parent)]
 from check import changes   # noqa: E402
-from tq.debt import cli, rules, tried   # noqa: E402
+from tq.debt import cli, rules, tidy, tried   # noqa: E402
 from tq.debt.model import Module, Unsupported, read   # noqa: E402
 
 
@@ -25,8 +26,8 @@ class Yes:
 
 def takes(module, name):
     try:
-        tried.kinds(module.function(name))
-        return bool(tried.runnable(module, name))
+        node = tried.method(module, name)[0] if "." in name else module.function(name)
+        return bool(tried.runnable(module, node.name, node))
     except Unsupported:
         return False
 
@@ -35,7 +36,7 @@ def cleaned(text, module, names):
     """(how, the file with functions cleaned, which)"""
     now, _ = cli.tidied(text, names, set(), Yes(), lambda record: None, 100)
     yield "by control flow", Module(now), names
-    for name in names:
+    for name in [n for n in names if "." not in n]:
         try:
             read(module, name)
             cleaner = rules.Cleaner(module, module.functions[name], {})
@@ -46,15 +47,33 @@ def cleaned(text, module, names):
             yield "by values", Module(now), [name]
 
 
+class Swap(ast.NodeTransformer):
+    """A tree with one function in another's place, and the first tree as it was."""
+    def __init__(self, old, new):
+        self.old, self.new = old, new
+
+    def visit_Module(self, node):
+        node.body = [self.visit(s) for s in node.body]
+        return node
+
+    def visit_ClassDef(self, node):
+        node = copy.copy(node)
+        node.body = [self.visit(s) for s in node.body]
+        return node
+
+    def visit(self, node):
+        return self.new if node is self.old else super().visit(node) if isinstance(node, (ast.Module, ast.ClassDef)) else node
+
+
 def planted(module, name, pick):
-    ways, node = [], module.functions[name]
+    ways, node = [], tidy.functions(module.tree)[name]
     try:
         for new in changes(node):
             ways.append(new)
     except KeyError:   # `is`, which changes() doesn't know
         pass
     for new in pick.sample(ways, min(3, len(ways))):
-        yield Module(ast.unparse(ast.Module([ast.fix_missing_locations(new) if s is node else s for s in module.tree.body], [])))
+        yield Module(ast.unparse(ast.fix_missing_locations(Swap(node, new).visit(copy.copy(module.tree)))))
 
 
 def main():
@@ -67,24 +86,26 @@ def main():
             module = Module(text)
         except (SyntaxError, ValueError, RecursionError, OSError):
             continue
-        new = [n for n, node in module.functions.items() if node.args.args and ast.unparse(node) not in seen]
-        seen |= {ast.unparse(module.functions[n]) for n in new}
+        functions = tidy.functions(module.tree)
+        new = [n for n, node in functions.items() if (n in module.functions or n.count(".") == 1) and node.args.args and ast.unparse(node) not in seen]
+        seen |= {ast.unparse(functions[n]) for n in new}
         names = [n for n in new if takes(module, n)]
-        count["functions with parameters"] += len(new)
-        count["that can be tried"] += len(names)
+        for kind, some in ("functions with parameters", new), ("of them can be tried", names):
+            count[kind] += sum("." not in n for n in some)
+            count["methods: " + kind] += sum("." in n for n in some)
         jobs = [("itself", module, n) for n in names]
         if names:
-            jobs += [(f"cleaned {how}", now, n) for how, now, some in cleaned(text, module, names) for n in some if ast.dump(now.functions[n]) != ast.dump(module.functions[n])]
+            jobs += [(f"cleaned {how}", now, n) for how, now, some in cleaned(text, module, names) for n in some if ast.dump(tidy.functions(now.tree)[n]) != ast.dump(functions[n])]
         jobs += [("with a mistake", now, n) for n in names for now in planted(module, n, pick)]
         for what, now, name in jobs:
             found = tried.tried(module, now, name)
             says = "not known" if not found or not found.get("same", 1) else "different" if "input" in found else "the same"
-            count[f"{what}: {says}"] += 1
+            count[f"{'methods' if '.' in name else 'functions'}, {what}: {says}"] += 1
             count["inputs of cleaned ones"] += found.get("same", 0) if found and what.startswith("cleaned") else 0
             if says == "different" and what != "with a mistake":
                 bad += 1
                 print(f"BAD {path} {name}, {what}: {found['why']}")
-    for what, n in count.items():
+    for what, n in sorted(count.items()):
         print(f"{n:,} {what}")
     print(f"{bad} not as expected")
     sys.exit(bool(bad))

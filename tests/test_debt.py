@@ -2103,11 +2103,52 @@ def test_a_difference_on_a_guessed_type_is_no_verdict(tmp_path):
     a.write_text("def f(x):\n    return x.upper()\n")
     b.write_text("def f(x):\n    return x.title()\n")
     record, = cli.against(str(a), str(b), ["f"], cli.Checker("", None), lambda r: None)
-    assert record["verdict"] == "not proved" and "They differ on f('aa')" not in record["why"]
-    assert "They differ on f(" in record["why"] and record["why"].endswith("see whether it is ever called so")
+    assert record["verdict"] == "not proved"
+    assert " inputs, such as f(" in record["why"] and record["why"].endswith("see whether it is ever called so")
 
 
 @pytest.mark.parametrize("one, two, guessed", [("x", "x: int", False), ("x: int", "x", False), ("x", "x", True), ("x: Sequence[int]", "x: Sequence[int]", True), ("x: int", "x: Any", False), ("x: 'str'", "x: str", False)])
 def test_a_hint_of_either_version_will_do(one, two, guessed):
     old, new = Module(f"def f({one}):\n    return x == 1\n"), Module(f"def f({two}):\n    return x != 1\n")
     assert tried.tried(old, new, "f")["guessed"] == guessed
+
+
+def of_class(body, head="def f(self, k: int):", mark=""):
+    return Module(f"class A:\n    {mark}{head}\n        {body}\n")
+
+
+@pytest.mark.parametrize("old, new, why", [
+    ("return self.size > k", "return self.size >= k", "A.f(0) with self.size = 0: before False, after True"),
+    ("self.n = k", "self.n = k + 1", None),
+    ("if self.done:\n            return 0\n        self.done = True\n        return k", "if self.done:\n            return 0\n        return k", None),
+    ("return [x for x in self.items if x]", "return [x for x in self.items]", None),
+])
+def test_a_method_of_plain_attributes_is_tried_too(old, new, why):
+    found = tried.tried(of_class(old), of_class(new), "A.f")
+    assert found["guessed"] and (found["why"] == why if why else ": before " in found["why"])
+    assert tried.tried(of_class(old), of_class(old), "A.f")["same"]
+
+
+def test_a_property_and_a_static_method_are_tried():
+    assert "input" in tried.tried(*(of_class(f"return self.a {op} 1", "def f(self):", "@property\n    ") for op in ("<", "<=")), "A.f")
+    assert tried.tried(*(of_class(f"return k {op} 1", "def f(k: int):", "@staticmethod\n    ") for op in ("<", "<=")), "A.f")["guessed"] is False
+
+
+@pytest.mark.parametrize("body, head, mark", [
+    ("return self", "def f(self):", ""), ("return self.other(1)", "def f(self):", ""), ("return g(self)", "def f(self):", ""), ("return self.a.b", "def f(self):", ""), ("self = 1\n        return self", "def f(self):", ""),
+    ("return self.new", "def f(self):", ""), ("return self.a", "def f(this):", ""), ("return self.a", "def f(self):", "@cached\n    "), ("return super().f()", "def f(self):", ""), ("return self.a", "def f(self, *b):", ""),
+    ("return open(self.a)", "def f(self):", ""), ("return self.__class__.__name__", "def f(self):", ""), ("return [self for self in self.a]", "def f(self):", ""),
+])
+def test_a_method_that_needs_its_object_is_not_tried(body, head, mark):
+    assert tried.tried(of_class("return self.a", head, mark), of_class(body, head, mark), "A.f") is None
+
+
+def test_how_often_they_differ_is_counted():
+    found = tried.tried(Module("def f(b: bool, c: bool):\n    return b\n"), Module("def f(b: bool, c: bool):\n    return b or c\n"), "f")
+    assert (found["differ"], found["of"], found["why"]) == (1, 4, "f(False, True): before False, after True")
+
+
+@pytest.mark.parametrize("body", ["self.add = self.items.append", "self.it = iter(self.items)", "return str(iter(self.items))", "return f'<{map(str, self.items)}>'", "return [iter(self.items)]"])
+def test_an_object_that_is_another_each_time_is_no_difference(body):
+    found = tried.tried(of_class(body, "def f(self):"), of_class(body, "def f(self):"), "A.f")
+    assert found is None or "input" not in found

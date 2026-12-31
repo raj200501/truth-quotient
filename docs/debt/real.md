@@ -621,6 +621,23 @@ same parameters and were made of what it runs, 70 of those tables of numbers in 
   had tried headers with that key, and that text elsewhere, but not together. Now it tries each text in the code under each key in the code, and finds it.
 - At first it gave up when the type hints of the two versions differed, though hints are just what a newer version adds. Now it goes by the version that has them.
 
+## Trying methods
+
+*31 Dec 2026.* In those releases twice as many methods and nested functions had changed as functions at the top of a file, and none was tried. Now a method is, if it only reads and sets plain values on `self`: it is run as a
+function of a dict, so there is no object. What the attributes hold is a guess, so this gives hints and no verdicts, seven of them for these packages:
+
+- Real: `Parameter.get_error_hint` in click quotes with `'` and no longer `"`, on all inputs (and in the package itself). `Url.netloc` in urllib3 gives nothing if there is no host. `TemplateNotFound.__str__` in Jinja2
+  makes a text of a message that isn't one.
+- Of no use: `temporary_identifier` in Jinja2 differs only if a counter is 0.5. `ProgressBar.eta` and `format_pos` in click and `UnionAtlas.__len__` in networkx differ for attributes that don't go together,
+  or are of a type that they never have.
+
+So it says on how many inputs they differ: all 2,762 for the quotes, 1 of 7 for the counter. That helps only so far. The change in requests above shows on 1 of 128.
+
+`check_tried.py` compares each method with itself too. That found six false alarms: methods that keep or print something like `<map object at 0x7f9b72e92c20>`, which is another each time. Such results are now passed over, and it has none.
+
+In the 13,664 files above it takes 9,426 of 102,291 methods with parameters. Of 17,201 copies of those with a mistake it gives an input for 6,050, much less than for functions: 9,334 can't be tried, or
+not to any end, and for 1,817 it finds no difference. Of the 707 functions and methods that `tq debt` cleans there, 679 could be compared with the old ones, on 190,391 inputs, and none differed.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

@@ -814,10 +814,10 @@ def against(old_path, new_path, only, checker, say):
         broken = record["verdict"] == "proved" and (contradicted(old, name, record.get("assumes", ())) or contradicted(new, name, record.get("assumes", ())))
         if broken:
             record.update(verdict="not proved", why=broken)
-        if record["verdict"] in ("not proved", "not covered") and name in old.functions and name in new.functions:
+        if record["verdict"] in ("not proved", "not covered"):
             found = tried.tried(old, new, name)
             if found and "input" in found and found["guessed"]:   # perhaps it never gets that, so it is no verdict
-                record["why"] += f". They differ on {found['why']}. The types of its parameters are a guess, so see whether it is ever called so"
+                record["why"] += f". They differ on {found['differ']:,} of {found['of']:,} inputs, such as {found['why']}. The types of its values are a guess, so see whether it is ever called so"
             elif found and "input" in found:
                 record = {**record, "verdict": "different", **found}
             elif found and found["same"]:
