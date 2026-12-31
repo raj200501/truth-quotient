@@ -135,6 +135,10 @@ class Checker:
             out["assumes"] += [f"nothing makes {c} anything but {'a bool' if type(old.constants[c]) is bool else 'an int'}" for c in free]
             if called(old, name) != called(new, name):
                 out["assumes"] += [f"nothing replaces {n} while the program runs" for n in (called(old, name), called(new, name)) if n]
+            guessed = [c.split()[0] for c in out["assumes"] if c.endswith(" is a bool (it has no annotation)")]
+            leans = guessed and rules.rests_on_a_guess(old.functions[name], new.functions[name], guessed, (old, new))
+            if leans:
+                raise Unsupported(f"it is right only if {leans} is a bool, and that is a guess: write {leans}: bool if it is one")
             broken = contradicted(old, name, out["assumes"]) or contradicted(new, name, out["assumes"])
             if broken:
                 raise Unsupported(broken)

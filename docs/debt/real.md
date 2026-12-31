@@ -523,6 +523,23 @@ Others are harmless, such as `raise ValueError(TEXT)` with a new constant. "Not 
 
 With mistakes put into the results (`--self-test`, 1,500 functions), all 1,410 with a comment lost or at the wrong line were noticed, and 1,936 of the 2,201 with another comparison, number or answer. We didn't look into the other 265: such a change can leave every answer as it was, or need an input that wasn't tried.
 
+## A guess that a proof leaned on
+
+*31 Dec 2026.* We read the changes to small functions in 31 old packages, and three of twelve were wrong. In three modules of Ansible 2.9 for OpenStack the tool wrote:
+
+```diff
+-    if state == 'absent' and role:
+-        return True
+-    return False
++    return state == 'absent' and role
+```
+
+`role` has no annotation. As the code tests it, the tool guessed a bool, proved the change for that and said so in `assumes`. But it is an object, or `None`, and the module gives the answer to Ansible as `changed`. `--write` would have written this. For the same reason `if role == False` became `if not role`, which differs for `None`.
+
+Anything can be tested, so a guess of this kind is no longer enough. A change where the new version uses the value of such a parameter where the old one didn't, or drops a comparison with `True` or `False`, needs the annotation `role: bool`. `--against` has the same check. Over all 31 packages these three changes are gone and the other 5,956 are as before. The nine left among small functions are right by our reading. Our scripts missed this as the functions that they make are annotated.
+
+One limit is left: the other guesses, such as an int for `a < b`, are still conditions to read.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

@@ -1879,3 +1879,30 @@ def test_a_function_is_rewritten_and_tidied_in_one_run(tmp_path):
     now, records, _ = clean(text, tmp_path)
     assert now == "def f(x: bool, y: int):\n    if x:\n        return y\n    return 0\n" and list(records) == ["f"]
     assert records["f"]["verdict"] == "proved" and len(records["f"]["debt"]) == 2 and clean(now, tmp_path)[0] == now
+
+
+GUESSED = [("if s == 'x' and role:\n        return True\n    return False", "return s == 'x' and role"), ("if role == True:\n        return 1\n    return 2", "if role:\n        return 1\n    return 2"),
+           ("if role == False:\n        return 1\n    return 2", "if not role:\n        return 1\n    return 2"), ("if not role:\n        return False\n    return True", "return role"),
+           ("y = role\n    if y and s == 'x':\n        return True\n    return False", "y = role\n    return y and s == 'x'")]
+SURE = [("if s == 'x' and not role:\n        return True\n    return False", "return s == 'x' and not role"), ("if role:\n        return s == 'x' and True\n    return False", "if not role:\n        return False\n    return s == 'x' and True"),
+        ("y = s == 'x'\n    if y and not role:\n        return True\n    return False", "y = s == 'x'\n    return y and not role"), ("seen = role\n    if role:\n        return 1\n    return 2", "if role:\n        return 1\n    return 2")]
+
+
+@pytest.mark.parametrize("old, new, sure", [(*x, False) for x in GUESSED] + [(*x, True) for x in SURE])
+def test_what_is_right_only_for_a_bool_needs_an_annotation(old, new, sure):
+    """In Ansible, _system_state_change(state, role) gave True, and `return state == "absent" and role` would give an object."""
+    for header, passes in (("def f(s: str, role):", sure), ("def f(s: str, role: bool):", True)):
+        a, b = (Module(f"{header}\n    {body}\n") for body in (old, new))
+        guessed = [] if "bool" in header else ["role"]
+        assert (rules.rests_on_a_guess(a.functions["f"], b.functions["f"], guessed, (a, b)) is None) == passes
+
+
+def test_a_tested_parameter_is_not_given_back(tmp_path):
+    text = "def f(state, role):\n    if state == 'present' and not role:\n        return True\n    if state == 'absent' and role:\n        return True\n    return False\n"
+    now, records, _ = clean(text, tmp_path)
+    assert now == text
+    now, records, _ = clean(text.replace("role):", "role: bool):"), tmp_path)
+    assert now.endswith("    return state == 'absent' and role\n") and records["f"]["verdict"] == "proved"
+    for test, kept in (("role == False", True), ("not role == True", True), ("(state == 'x') == True", False)):
+        text = f"def f(state, role):\n    if {test}:\n        return 1\n    return 2\n"
+        assert (clean(text, tmp_path)[0] == text) == kept

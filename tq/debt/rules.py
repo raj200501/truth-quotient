@@ -72,6 +72,73 @@ def load(name):
     return ast.Name(name, ast.Load())
 
 
+def surely_bool(e, names):
+    """Whether an expression gives True or False, whatever the parameters are.  `state == "absent" and role` may give the role."""
+    if isinstance(e, ast.BoolOp):
+        return all(surely_bool(v, names) for v in e.values)
+    if isinstance(e, ast.IfExp):
+        return surely_bool(e.body, names) and surely_bool(e.orelse, names)
+    return (isinstance(e, ast.Compare) or (isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.Not)) or is_bool(e) or (isinstance(e, ast.Name) and e.id in names)
+            or (isinstance(e, ast.Call) and isinstance(e.func, ast.Name) and e.func.id in ("any", "all", "bool", "isinstance")))
+
+
+def sure_bools(node, body, module):
+    """The names that are bools by an annotation, or by every value that they get.  That a name is tested says nothing: anything can be."""
+    params = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
+    sure = {a.arg for a in params if isinstance(a.annotation, ast.Name) and a.annotation.id == "bool"}
+    given = {}
+    for n in (n for s in body for n in ast.walk(s)):
+        if isinstance(n, ast.stmt) and sets(n):
+            given.setdefault(sets(n)[0], []).append(sets(n)[1])
+    local = {name for name, values in given.items() if writes(body, name) == len(values)} - {a.arg for a in params}
+    written = {n.id for s in body for n in ast.walk(s) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)} | {a.arg for a in params}
+    sure |= {name for name, value in module.constants.items() if type(value) is bool and name not in written}
+    sure |= local
+    while bad := {name for name in local & sure if not all(surely_bool(v, sure) for v in given[name])}:
+        sure -= bad
+    return {name for name in sure if name in local or all(surely_bool(v, sure) for v in given.get(name, ()))}
+
+
+def rests_on_a_guess(old, new, guessed, modules):
+    """A name whose type is guessed as a bool only because it is tested, if the two versions are the same just for a bool; or None.
+    That is so if the new one uses its value where the old one doesn't, or one of them alone compares it with True or False."""
+    uses = []
+    for node, module in zip((old, new), modules):
+        body = without_docstring(node.body)
+        sure, found = sure_bools(node, body, module), {}
+        names = set(guessed)
+        while True:
+            for s in body:
+                values(s, False, None, names - sure, found)
+            more = {sets(n)[0] for s in body for n in ast.walk(s) if isinstance(n, ast.stmt) and sets(n) and ast.dump(sets(n)[1]) in found} - sure - names
+            if not more:
+                break
+            names |= more
+        uses.append(found)
+    before, after = uses
+    for key, (name, compared) in [*after.items(), *before.items()]:
+        if key not in before or (compared and key not in after):
+            return name
+    return None
+
+
+def values(n, truth, root, names, found):
+    """Put into `found` each expression that may give the value of one of the names: {its text: (the name, whether it compares it with True or False)}"""
+    if isinstance(n, ast.Name):
+        if n.id in names and isinstance(n.ctx, ast.Load) and not truth:
+            found[ast.dump(root if root is not None else n)] = n.id, isinstance(root, ast.Compare) and any(is_bool(e) for e in (root.left, *root.comparators))
+        return
+    if isinstance(n, ast.BoolOp):
+        for v in n.values:
+            values(v, truth, root if root is not None else n, names, found)
+        return
+    for part, value in ast.iter_fields(n):
+        for child in value if isinstance(value, list) else [value]:
+            if isinstance(child, ast.AST):
+                tested = (part == "test" and isinstance(n, (ast.If, ast.While, ast.IfExp))) or part == "ifs" or (isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.Not))
+                values(child, tested, n if isinstance(n, ast.expr) else None, names, found)
+
+
 class Cleaner:
     def __init__(self, module, node, flags):
         self.module, self.flags, self.did = module, flags, []
@@ -79,6 +146,9 @@ class Cleaner:
         self.docstring = self.node.body[:len(self.node.body) - len(without_docstring(self.node.body))]
         self.body = without_docstring(self.node.body)
         self.params = {a.arg for a in node.args.args}
+
+    def bools(self):
+        return sure_bools(self.node, self.body, self.module)
 
     def note(self, what):
         if what not in self.did:
@@ -132,9 +202,10 @@ class Cleaner:
                 after = s.orelse[0] if len(s.orelse) == 1 else body[i + 1] if not s.orelse and i + 1 < len(body) else None
                 if (len(s.body) == 1 and isinstance(s.body[0], ast.Return) and isinstance(after, ast.Return)
                         and is_bool(s.body[0].value) and is_bool(after.value) and s.body[0].value.value != after.value.value
-                        and isinstance(s.test, (ast.Compare, ast.BoolOp, ast.UnaryOp))):
+                        and isinstance(s.test, (ast.Compare, ast.BoolOp, ast.UnaryOp))
+                        and surely_bool(answer := s.test if s.body[0].value.value else opposite(s.test), self.bools())):
                     self.note("an if that returns True or False")
-                    out.append(ast.Return(s.test if s.body[0].value.value else opposite(s.test)))
+                    out.append(ast.Return(answer))
                     return out
             if isinstance(s, ast.Pass):
                 continue
@@ -151,7 +222,8 @@ class Cleaner:
                 setattr(e, child, self.simpler(value))
             elif isinstance(value, list) and value and isinstance(value[0], ast.expr):
                 setattr(e, child, [self.simpler(v) for v in value])
-        if isinstance(e, ast.Compare) and len(e.ops) == 1 and isinstance(e.ops[0], (ast.Eq, ast.NotEq)) and is_bool(e.comparators[0]):
+        if isinstance(e, ast.Compare) and len(e.ops) == 1 and isinstance(e.ops[0], (ast.Eq, ast.NotEq)) and is_bool(e.comparators[0]) \
+                and surely_bool(e.left, self.bools()):
             self.note("a comparison with True or False")
             return e.left if e.comparators[0].value == isinstance(e.ops[0], ast.Eq) else opposite(e.left)
         if isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.Not):
