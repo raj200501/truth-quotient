@@ -5,7 +5,7 @@
 1. The rewrites: the tool rewrites each function, and plain Python compares both on short lists and long ones.  TLC and Rattle
    stand behind these rules, so a wrong one would be refused, but it is a bug all the same.
 2. The verdicts: the real tools judge pairs of a function and a changed one, half of them made to differ on long lists alone.
-   None that plain Python tells apart may be proved.  Needs what `tq debt` needs."""
+   None that plain Python tells apart may be proved, and none that `tq debt` tells apart by trying it.  Needs what `tq debt` needs."""
 import argparse
 import ast
 import collections
@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[2]), str(pathlib.Path(__file__).resolve().parent)]
 from check import changes, tell_apart   # noqa: E402
-from tq.debt import cli, rattle, rules   # noqa: E402
+from tq.debt import cli, rattle, rules, tried   # noqa: E402
 from tq.debt.model import Module, Unsupported, read   # noqa: E402
 
 HEAD = "def f(xs: list[int], k: int, b: bool):\n"
@@ -211,7 +211,7 @@ def main():
     for what, n in sorted(count.items(), key=lambda x: (x[0][0] == " ", -x[1])):
         print(f"{n:,} {what}", flush=True)
     if args.pairs:
-        env, verdicts = os.environ, collections.Counter()
+        env, verdicts, tries = os.environ, collections.Counter(), collections.Counter()
         prover = rattle.Prover(env["TQ_RATTLE"], env.get("TQ_BAZEL", "bazelisk"), env.get("TQ_RATTLE_WORKSPACE", os.path.expanduser("~/.cache/tq/rattle")), env.get("TQ_BAZEL_ROOT"))
         checker, jobs = cli.Checker(env["TQ_TLA_JAR"], prover), []
         while len(jobs) < args.pairs:
@@ -231,12 +231,20 @@ def main():
             for (old, new), got, given in zip(jobs, pool.map(lambda job: checker.check(*job, "f"), jobs), judged):
                 if got["verdict"] == "different" and given is None and named(got["why"], old, new):
                     given = got["why"]
+                found = tried.tried(old, new, "f")
+                if found and "input" in found and got["verdict"] == "proved":
+                    bad.append(f"proved, but {found['why']}\n{old.text}\n{new.text}")
+                if got["verdict"] in ("not proved", "not covered"):
+                    tries["of the pairs without a verdict, " + ("could not be tried" if not found else "tried, and a difference found" if "input" in found else "tried, and none found")
+                          + (", told apart by Python" if given is not None else "")] += 1
                 verdicts[got["verdict"], "told apart by Python" if given is not None else "the same to Python"] += 1
                 if (got["verdict"] == "proved" and given is not None) or (got["verdict"] == "different" and given is None and "still running" not in got["why"]
                         and ", with K = " not in got["why"]):   # it says so: only once somebody changes the constant
                     bad.append(f"{got['verdict']}, {got['why']}, but Python: {given}\n{old.text}\n{new.text}")
         for (verdict, judged), n in sorted(verdicts.items()):
             print(f"{n:,} pairs {verdict}, {judged}")
+        for what, n in sorted(tries.items()):
+            print(f"{n:,} {what}")
     for text in bad[:20]:
         print("BAD", text)
     print(f"{len(bad)} not as expected")

@@ -16,6 +16,9 @@ python -m tq debt old/ --against new/             # the same for two folders, su
 ```
 
 `--against` sets a changed docstring or type hint aside, and then lists it under `assumes`; if the same file reads docstrings or hints of functions, it does not prove such a change. When it can't prove a rewrite, it says where the two versions part.
+Then it also runs both on up to a few thousand small inputs, and shows one on which they differ: `average([]): before 0, after ZeroDivisionError`. If it finds none it says so, and that is no proof.
+It does this only for functions whose parameters all have a plain type hint (`int`, `bool`, `str`, `float`, or a `list` of them) and which are made of plain values, their
+harmless methods and a few builtins, so nothing that could touch a file, the network or another module is run.
 It reads modern spellings as the old ones: `super()`, f-strings for `.format(..)` and `%`, `{..}` for `set([..])` and `dict(..)`, `OSError` for `IOError`, `open(f)` for `open(f, "r")`, `return v` for `x = v; return x`, `f()` for `x = f()` if nothing reads x, `[*a, b]` for `a + [b]`, `contextlib.suppress(E)` for `except E: pass`, `assertEqual` for `assertEquals`, `return any(..)` and `return all(..)` for the loops that they stand for, `yield from`. Where that has a condition,
 `assumes` gives it: read those lines, as the proof doesn't cover them.
 For `"x" + a` as `f"x{a}"` it gives no proof, but says which values must be plain texts: flynt broke web.py so.
@@ -109,7 +112,7 @@ Neither prover would do alone. TLC can't see a bug that needs a list of 7 items;
 |---|---|
 | `proved` | The two versions return the same for every input that meets the `assumes` lines printed with it |
 | `different` | They differ on the input shown |
-| `not proved` | TLC found no difference on its inputs, but there is no proof. The file isn't changed |
+| `not proved` | No difference was found on the inputs that were tried, if any, but there is no proof. The file isn't changed |
 | `not covered` | The function uses something outside the subset, or the old version doesn't finish |
 
 The exit status is 0 if every change is proved, 1 if one differs, 3 if one is not proved or not covered, and 2 if the tool couldn't run.

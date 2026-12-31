@@ -586,6 +586,19 @@ Three of the four that it missed use things that ordinary code is full of: a tex
 
 `check_values.py --conditional` makes random functions with the new forms: of 200 pairs it proved 69, all the same to Python. Of the 82 that Python tells apart it proved none.
 
+## Ten that it mostly can't prove
+
+*31 Dec 2026.* The twenty functions above keep to lists and numbers, which suits the tool. Ten more use what ordinary code uses: a dict of rates, `sum`, `max`, `min`,
+`startswith`, texts put together, `//` and `%`, an object that sends mail. It cleaned six of the ten, by their control flow. But of ten right new versions it proved two, and
+of ten wrong ones it could say what was wrong with one: the other nine were "not proved" or "not covered", just like most of the right ones, which helps nobody who has to choose.
+
+So for a rewrite that it can't prove, `--against` now runs both versions on small inputs. It gives an input for nine of the ten wrong ones, as `is_invoice('INV'): before False, after True`.
+The tenth sends mail, and such code is never run. Of the right ones it still proves two, and says of the other eight that no difference was found, which is not a proof.
+
+At first it tried lists of up to 5 items, and of 213 random pairs that differ it gave an input for 104: the others differ on longer lists only. It now goes up to 12 items, and
+to the lengths around each number in the code up to 200, and gives an input for 212. (Those are functions of a list, a number and a bool, not real code.)
+`check_values.py` tries its random pairs this way too, and fails if one that is proved turns out to differ.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

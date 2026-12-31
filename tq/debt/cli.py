@@ -32,7 +32,7 @@ import tempfile
 import tokenize
 import tomllib
 
-from . import flow, modern, rattle, rules, tidy, tla, together
+from . import flow, modern, rattle, rules, tidy, tla, together, tried
 from .model import Module, Mistranslated, Unsupported, constants_read, contradicted, read, signature, source_lines, without_docstring
 
 RUNNER = """
@@ -814,6 +814,12 @@ def against(old_path, new_path, only, checker, say):
         broken = record["verdict"] == "proved" and (contradicted(old, name, record.get("assumes", ())) or contradicted(new, name, record.get("assumes", ())))
         if broken:
             record.update(verdict="not proved", why=broken)
+        if record["verdict"] in ("not proved", "not covered") and name in old.functions and name in new.functions:
+            found = tried.tried(old, new, name)
+            if found and "input" in found:
+                record = {**record, "verdict": "different", **found}
+            elif found and found["same"]:
+                record["why"] += f". They return the same on {found['same']:,} small inputs that were tried, which proves nothing"
         records.append(record)
         say(record)
     if not only:

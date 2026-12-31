@@ -13,7 +13,7 @@ import sys
 
 import pytest
 
-from tq.debt import together, model, cli, flow, modern, rattle, rules, tidy, tla
+from tq.debt import tried, together, model, cli, flow, modern, rattle, rules, tidy, tla
 from tq.debt.model import Module, Unsupported, read
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -2043,3 +2043,38 @@ def test_a_named_text_is_read_as_the_text():
     assert read(own, "f").body != read(module, "f").body
     with pytest.raises(Unsupported, match="the name ROLE"):
         read(module, "h")
+
+
+def tried_on(old, new, head="def f(xs: list[int], s: str, k: int):", top=""):
+    return tried.tried(*(Module(f"{top}{head}\n    {body}\n") for body in (old, new)), "f")
+
+
+@pytest.mark.parametrize("old, new, why", [
+    ("return sum(xs)", "return sum(xs[1:])", "f([1], '', 0): before 1, after 0"),
+    ("return max([0, *xs])", "return max(xs)", "f([], '', 0): before 0, after ValueError"),
+    ("return s.startswith('ab')", "return s.startswith('a')", "f([], 'a', 0): before False, after True"),
+    ("return k % 400 == 0", "return k % 400 == 0 and k != 400", "f([], '', 400): before True, after False"),
+    ("return len(xs)", "xs.append(1)\n    return len(xs) - 1", "f([], '', 0): before 0, with its arguments left as [[], '', 0], after 0, with its arguments left as [[1], '', 0]"),
+    ("return sum(xs)", "return sum(xs) if len(xs) <= 50 else 0.5", None),
+    ("return any(x == 2 for x in xs)", "return any(x == 2 for x in xs) or len(xs) > 6", None),
+    ("return k == 1", "return int(k == 1)", "f([], '', 0): before False, after 0"),
+])
+def test_what_no_proof_covers_is_tried(old, new, why):
+    found = tried_on(old, new)["why"]
+    assert found == why if why else ": before " in found
+    assert tried_on(old, old)["same"] > 100
+
+
+@pytest.mark.parametrize("body", [
+    "return open(s)", "return [open for open in xs] and open(s)", "return print(s)", "return s.__class__", "return s.format(k)", "import os\n    return os", "return eval(s)", "return getattr(s, 'x')",
+    "return __builtins__", "return (lambda: 1)()", "global g\n    g = 1", "return other(s)", "return CHANGED['a']", "return s is 'a'", "with s:\n        return 1", "return k.real", "while True:\n        pass",
+    "return [k] * 10 ** 12",
+])
+def test_code_that_could_do_harm_or_never_ends_is_not_tried(body):
+    assert tried_on(body, "return 1", top="CHANGED = {'a': 1}\nCHANGED['a'] = 2\n\n") is None
+    assert tried_on("return 1", body, top="CHANGED = {'a': 1}\nCHANGED.update(a=2)\n\n") is None or "10 ** 12" in body
+
+
+@pytest.mark.parametrize("head", ["def f(xs, s: str, k: int):", "def f(xs: dict, s: str, k: int):", "@cache\ndef f(xs: list[int], s: str, k: int):", "def f(xs: list[int], s: str, k: int, *a):"])
+def test_a_function_with_types_that_are_not_known_is_not_tried(head):
+    assert tried_on("return sum(xs)", "return 0", head) is None
