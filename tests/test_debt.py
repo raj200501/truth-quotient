@@ -90,7 +90,9 @@ def test_a_flag_that_other_code_mentions_stays(tmp_path):
     ("def f(xs):\n    xs.append(1)\n    return len(xs)\n", "the caller"),
     ("def f(xs):\n    for x in xs:\n        y = x\n    return y\n", "before it is set"),
     ("def f(a):\n    if a > 0:\n        b = 1\n    return b\n", "before it is set"),
-    ("def f(xs):\n    for x in xs:\n        n = 1\n    return len(xs) if n else 0\n", "IfExp"),
+    ("def f(xs):\n    for x in xs:\n        n = 1\n    return len(xs) if n else 0\n", "truth of a value"),
+    ("def f(a: bool, x: int):\n    if a:\n        n = 1\n    return n if x == 1 else 0\n", "n may be read before it is set"),
+    ("def f(a: int, b: bool):\n    return a if b else (a == 1)\n", "returns bool and int"),
     ("def f(a):\n    if a > 0:\n        return 0\n    return False\n", "bool and a number"),
     ("def f(name):\n    return name < 'a'\n", "between int and str"),
     ("def f(a: float):\n    return a > 0\n", "float"),
@@ -1961,3 +1963,28 @@ def test_a_file_for_python_2_is_called_that(text, python_2, capsys):
     for why in (error.value, str(error.value)):
         assert ("looks like Python 2" in cli.unread("a.py", why)["why"]) == python_2
     assert "a.py: not read: " in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("header, body, wants, fits", [
+    ("a: int, b: int", "if a == 429 or a == 503:\n        return 1\n    if a >= 500 and a != 501:\n        return 2\n    return b", {428, 429, 430, 499, 500, 501, 502, 503, 504, -1}, 4),
+    ("xs: list[int]", "for x in xs:\n        if x in (100, 200, 300, 400, 500, 600, 700):\n            return 1\n    return 0", {100, 200, 300, 400, 500, 600, 700}, 1),
+    ("a: int, b: int, c: int, d: int", "if a == 10 and b == 20 and c == 30:\n        return d\n    return 0", {0, 10, 20, 30}, 4),
+])
+def test_tlc_tries_every_number_in_the_code(header, body, wants, fits):
+    """It left out 501, so a rewrite that is wrong for 501 was not told apart."""
+    f = model.read(Module(f"def f({header}):\n    {body}\n"), "f")
+    ints, longest = tla.domain(f, f)
+    assert wants <= set(ints) and longest >= fits
+    size = 1
+    for _, t in f.params:
+        size *= len(ints) if t == "int" else sum(len(ints) ** n for n in range(longest + 1))
+    assert size <= 15000
+
+
+def test_a_conditional_expression_is_read_as_an_if():
+    a, b = (model.read(Module(f"def f(a: int, c: bool, d: bool):\n    {body}\n"), "f").body for body in (
+        "x = 1 if c else a\n    return x if d else 2 if c else 3",
+        "if c:\n        x = 1\n    else:\n        x = a\n    if d:\n        return x\n    else:\n        if c:\n            return 2\n        else:\n            return 3"))
+    assert a == b
+    with pytest.raises(model.Unsupported):
+        model.read(Module("def f(a: int, c: bool):\n    return (1 if c else a) + 1\n"), "f")

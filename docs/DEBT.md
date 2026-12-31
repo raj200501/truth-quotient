@@ -97,7 +97,7 @@ A version that does other things, or in another order, is `not proved`, never `d
 1. **Rewrite.** Fixed rules, no model: flags that are always the same, branches and statements that never run, unused variables, loops over
    indexes, nested ifs, `== True`, loops that a comprehension says better, copies of another function in the file. No rule is trusted.
 2. **TLA+.** Both versions become one TLA+ module, and TLC runs them on every small input: lists of up to 3 or 4 items, and the ints
-   around every number in the code. It finds wrong results, missing `i += 1` and bad indexes within seconds, with the input.
+   around every number in the code (with a list, only 12 of them if there are more). It finds wrong results, missing `i += 1` and bad indexes within seconds, with the input.
 3. **Cross-check.** CPython runs both versions on the same inputs, and rustc's build of the Rattle translation does too. If either
    disagrees with TLC, a translation is wrong and the tool stops.
 4. **Rattle.** The old version becomes a recursive spec, and both versions are proved to return what it says, for lists of any length.
@@ -124,14 +124,14 @@ Of Python 3.13's standard library, it finds something to tidy in 805 functions.
 
 **Values:** functions at the top of a file that take and return ints, bools, strings, lists of ints and lists of strings, or `None` for "not found", with:
 assignments, `if`, `while`, `for` over a parameter or its `range(len(..))`, `return`, `append`, comparisons, `and`/`or`/`not`, `in` a
-literal tuple, list comprehensions, `any`, `all`, `sum(1 for ..)`, `len` and `list`. Strings may only be compared with `==` and `!=`.
+literal tuple, `a if c else b` as a whole answer or value, list comprehensions, `any`, `all`, `sum(1 for ..)`, `len` and `list`. Strings may only be compared with `==` and `!=`.
 
 The proof also wants at most one loop, no `break`, and no arithmetic on ints other than counting. TLC still checks the rest.
 
 In the 23 packages we tried there is little for it to do: among 40,507 functions, tests included, we counted 22 loops that `any` or `all` says better and
 14 over `range(len(xs))` that only use `xs[i]`. Nearly all are in methods, on objects whose types the code doesn't say. **The second is little of real code.** Of the 2,856 top-level functions of Python 3.13's standard library (without its tests), the reader accepts 30,
 the proof could be attempted for 24, and none of those has a loop. Calls to other functions are the most common reason. Attributes, dicts,
-I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business rules over plain values should do better; we haven't measured that.
+I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business rules over plain values does better: of ten such functions that we wrote for a test it cleaned seven ([more](debt/real.md#ten-business-rules)).
 
 ## What a proof does not say
 
@@ -161,8 +161,8 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
 
 [`debt/check.py`](debt/check.py) runs the real tools on pairs written to mislead it, and on every one-step change to its own rewrites of the demo, with
 plain Python on longer lists as the judge ([log](debt/check.log)). All 29 pairs got the verdict that we expected, among them 4 wrong rewrites that
-differ only on inputs too long for TLC. Of 162 one-step changes, plain Python tells 57 apart from the old code: TLC found 47,
-Rattle refused the other 10, and none was proved. Another 103 fell outside the subset, so they say nothing about the provers.
+differ only on inputs too long for TLC. Of 168 one-step changes, plain Python tells 57 apart from the old code: TLC found 47,
+Rattle refused the other 10, and none was proved. Another 109 fell outside the subset, so they say nothing about the provers.
 
 [`debt/check_values.py`](debt/check_values.py) does it on random functions of numbers and lists. The tool rewrote 17,227 of them, and plain Python finds every rewrite right, before any proof.
 Of 200 pairs, many made to differ on long lists alone, it proved 35, all the same to Python; 107 differ, and none of those was proved, 21 of them only thanks to the step after TLC.

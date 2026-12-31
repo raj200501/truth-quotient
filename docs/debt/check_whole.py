@@ -73,7 +73,9 @@ def main():
     parser.add_argument("--many", type=int, default=8000)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--conditional", action="store_true", help="say some things as `a if c else b`")
     args = parser.parse_args()
+    Maker.conditional = args.conditional
     signal.signal(signal.SIGALRM, late)
     pick, count, bad = random.Random(args.seed), collections.Counter(), []
     put, noticed = collections.Counter(), collections.Counter()

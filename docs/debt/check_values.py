@@ -33,8 +33,19 @@ def indented(lines):
 class Maker:
     """One random function: a loop in one of its spellings, with what people do around it."""
 
+    conditional = False   # whether to say some things as `a if c else b`
+
     def __init__(self, pick):
         self.pick = pick
+
+    def said(self, line):
+        """`r = v` as `r = v if test else r`, and `return v` alike"""
+        found = re.fullmatch(r"(\s*)(r = |return )(.+)", line)
+        if not self.conditional or not found or found[3].startswith("[") or self.pick.random() < .6:
+            return line
+        test, other = self.pick.choice(["b", "k > 1", "not b", "k == K", "len(xs) > 1"]), self.pick.choice([found[3], found[3], "k == 1" if "True" in line or "False" in line else found[3]])
+        a, b = (found[3], other) if self.pick.random() < .5 else (other, found[3])
+        return f"{found[1]}{found[2]}{a} if {test} else {b}"
 
     def test(self, x, depth=2):
         one = self.pick.choice
@@ -97,7 +108,7 @@ class Maker:
         guard = [] if "k = k" in "".join(guard) else guard
         if self.pick.random() < .15:
             guard = [*guard, f"if FLAG {one(['', '== True'])}:".replace(" :", ":"), "    " + {"list": "r = []", "bool": "r = False"}.get(kind, "r = 0")]
-        return "K = 2\nFLAG = False\n\n\n" + HEAD + "\n".join(indented([*guard, *before, *text, *after])) + "\n"
+        return "K = 2\nFLAG = False\n\n\n" + HEAD + "\n".join(map(self.said, indented([*guard, *before, *text, *after]))) + "\n"
 
 
 def outcome(text, args):
@@ -151,7 +162,9 @@ def main():
     parser.add_argument("--many", type=int, default=20000)
     parser.add_argument("--pairs", type=int, default=150)
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--conditional", action="store_true", help="say some things as `a if c else b`")
     args = parser.parse_args()
+    Maker.conditional = args.conditional
     signal.signal(signal.SIGALRM, late)
     pick, count, bad, taken, seen = random.Random(args.seed), collections.Counter(), [], [], set()
     for _ in range(args.many):

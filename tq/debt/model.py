@@ -9,6 +9,7 @@ Strings and lists of strings are read too, if the code only asks whether two are
 so each stands for a number of its own: the literals get 0, 1, 2 .., and every other number is some other string.
 Anything else is refused: nothing is guessed about code that the subset doesn't cover."""
 import ast
+import copy
 import re
 from dataclasses import dataclass, field
 
@@ -309,6 +310,13 @@ class Reader:
     def statement(self, s):
         if isinstance(s, ast.Pass):
             return []
+        if isinstance(s, (ast.Return, ast.Assign, ast.AnnAssign)) and isinstance(s.value, ast.IfExp):   # x = a if c else b
+            sides = []
+            for value in (s.value.body, s.value.orelse):
+                one = copy.copy(s)
+                one.value = value
+                sides.append(self.statement(one))
+            return [("if", self.test(s.value.test), *sides)]
         if isinstance(s, ast.Return):
             return self.result(s.value)
         if isinstance(s, (ast.Assign, ast.AnnAssign)):

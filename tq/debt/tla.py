@@ -165,12 +165,15 @@ def module(old, new, ints, longest):
 
 def domain(old, new, constants=()):
     """(the ints, the longest list): the numbers around every one that the code mentions, and as long as is quick."""
-    near = {n + d for n in literals(old.body) | literals(new.body) | {c for c in constants if type(c) is int} for d in (-1, 0, 1)}
-    ints = sorted({-1, 0, 1} | near, key=lambda n: (abs(n), n))[:12]
-    left = near - set(ints)
-    if left:
-        ints = sorted(set(ints[:6]) | set(sorted(left)[:6]))
+    named = literals(old.body) | literals(new.body) | {c for c in constants if type(c) is int}
     count = [t for _, t in old.params]
+    most = 12
+    if set(count) <= {"int", "bool"}:   # without a list there is room for more
+        fit = [n for n in range(5, 201) if n ** count.count("int") * 2 ** count.count("bool") <= 15000]
+        most = fit[-1] if fit else 5
+    # What doesn't fit goes in this order: the last are the numbers beside those in the code.
+    order = [0, *sorted(named, key=lambda n: (abs(n), n)), 1, -1, *sorted({n + d for n in named for d in (-1, 1)}, key=lambda n: (abs(n), n))]
+    ints = list(dict.fromkeys(order))[:most]
     for longest in (4, 3, 2, 1):
         size = 1
         for t in count:

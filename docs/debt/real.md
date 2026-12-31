@@ -565,6 +565,17 @@ One thing came up. `t"{not a in b}"` keeps the text of its expression, so `a not
 
 All 3,937 are changes of control flow, which rest on no guess about types. The rewrite of small functions by their values, where our latest mistakes were, found nothing to do in any of the twelve; in 31 old packages it was 9 of 5,956.
 
+## Ten business rules
+
+*31 Dec 2026.* We wrote ten functions as they are found in old billing code, with annotations: shipping cost, refunds, retries, late fees and so on. That is a small test, and our own idea of such code. The tool cleaned seven of them and proved each change. Of the others, two had nothing for it to do, and one uses `*` and `//`, which it doesn't cover.
+
+Then we wrote the ten anew by hand, with four mistakes, and ran `--against`. It approved none of the four, but gave an input for only one. That showed two gaps:
+
+- TLC tried at most 12 numbers, so of `code == 429`, `503`, `>= 500` and `!= 501` it left out 501, where the new version was wrong. Without a list among the parameters it now tries up to 200. Where it has to leave some out, the numbers in the code itself come first.
+- `a if c else b` was not read. Now it is, as an `if`, where it is all that a `return` or an assignment gives.
+
+After that it names the input for three of the four (day 30, code 501, day 7) and refuses the fourth, which is in the function with `*`. Of the six right ones it proves three. The other three are refused: one has `max(0, sum(items) - credit)`, and for two the proof doesn't go through.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
