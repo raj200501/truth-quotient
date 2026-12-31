@@ -2075,6 +2075,31 @@ def test_code_that_could_do_harm_or_never_ends_is_not_tried(body):
     assert tried_on("return 1", body, top="CHANGED = {'a': 1}\nCHANGED.update(a=2)\n\n") is None or "10 ** 12" in body
 
 
-@pytest.mark.parametrize("head", ["def f(xs, s: str, k: int):", "def f(xs: dict, s: str, k: int):", "@cache\ndef f(xs: list[int], s: str, k: int):", "def f(xs: list[int], s: str, k: int, *a):"])
+@pytest.mark.parametrize("head", ["def f(xs: dict, s: str, k: int):", "@cache\ndef f(xs: list[int], s: str, k: int):", "def f(xs: list[int], s: str, k: int, *a):"])
 def test_a_function_with_types_that_are_not_known_is_not_tried(head):
     assert tried_on("return sum(xs)", "return 0", head) is None
+
+
+@pytest.mark.parametrize("head, old, new, why", [
+    ("def f(xs):", "return sum(xs)", "return sum(xs[1:])", None),
+    ("def f(data):", "return data['state'] == 'on' and data['id'] == 1", "return data['state'] == 'on'", None),
+    ("def f(items, name):", "return [i['id'] for i in items if i['name'] == name]", "return [i['id'] for i in items if i['name'] != name]", None),
+    ("def f(name):", "return name.startswith('INV-')", "return name.startswith('INV')", "f('INV'): before False, after True"),
+    ("def f(d, k):", "return d.get(k, 0)", "return d.get(k, 0) or None", None),
+    ("def f(s: str | None):", "return s is None or s == 'x'", "return s == 'x'", "f(None): before True, after False"),
+    ("def f(s: Optional[str]):", "return s is None or s == 'x'", "return s == 'x'", "f(None): before True, after False"),
+])
+def test_a_function_without_hints_is_tried_with_guessed_types(head, old, new, why):
+    found = tried_on(old, new, head)
+    assert found["why"] == why if why else ": before " in found["why"]
+    assert found["guessed"] == (head[-2:] == "):" and ":" not in head[:-1])
+    assert tried_on(old, old, head)["same"]
+
+
+def test_a_difference_on_a_guessed_type_is_no_verdict(tmp_path):
+    a, b = tmp_path / "a.py", tmp_path / "b.py"
+    a.write_text("def f(x):\n    return x.upper()\n")
+    b.write_text("def f(x):\n    return x.title()\n")
+    record, = cli.against(str(a), str(b), ["f"], cli.Checker("", None), lambda r: None)
+    assert record["verdict"] == "not proved" and "They differ on f('aa')" not in record["why"]
+    assert "They differ on f(" in record["why"] and record["why"].endswith("see whether it is ever called so")

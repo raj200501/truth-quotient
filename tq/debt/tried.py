@@ -132,14 +132,15 @@ def runnable(module, name):
 
 
 def kinds(node):
-    """The types of the parameters, which all have to be written down: a guess could show an input that never comes."""
+    """[(whether it is a list, the type, whether it may be None)] for the parameters: "any" for one without a hint."""
     out = []
     for p in node.args.args:
         text = ast.unparse(p.annotation).strip("'\"").replace("typing.", "").replace("List[", "list[") if p.annotation else ""
-        inside = text[5:-1] if text.startswith("list[") else text
-        if inside not in TYPES:
+        bare = text[9:-1] if text.startswith("Optional[") else text.removesuffix(" | None")
+        inside = bare[5:-1] if bare.startswith("list[") else bare
+        if p.annotation and inside not in TYPES:
             raise Unsupported(f"{p.arg} has no plain type")
-        out.append((text != inside, inside))
+        out.append((bare != inside, inside or "any", bare != text))
     return out
 
 
@@ -150,15 +151,25 @@ def inputs(kinds, codes):
     texts = ["", "a", "b", "A b", *(t + d for t in seen if type(t) is str and len(t) < 40 for d in ("", "a")), *(t[:-1] for t in seen if type(t) is str and len(t) < 40)]
     values = {"int": ints, "bool": [False, True], "str": texts, "float": [0.0, 0.5, -1.0, *(float(n) for n in seen if type(n) in (int, float) and abs(n) < 10 ** 6)]}
     values = {k: list(dict.fromkeys(v))[:40] for k, v in values.items()}
+    some = [1, "a", [], None, 0, "", [2, 1], True, -1, "b", ["a", "b"], False, {}, {"a": 1}, 0.5, ["b"], [1, 1, 2], ["b", "", "a", "a"], [[1, 2]], [("a", 1)], "Ab c"]
+    values["any"] = [*some, *(v for v in ints[4:20] + texts[4:20] if v not in some)]   # what the old version can't take is passed over
     pick = random.Random(0)
+    keys = list(dict.fromkeys(t for t in seen if type(t) is str and len(t) < 40))[:40]
+    if keys and any(kind == "any" for _, kind, _ in kinds):   # data["state"]: dicts with the keys that the code mentions
+        def record(deep):
+            most = pick.choice([.3, .8, 1])
+            return {k: record(0) if deep and pick.random() < .3 else [record(0)] if deep and pick.random() < .1 else pick.choice([1, "a", None, 0, "", [1], ["a"], "a/b", True, pick.choice(keys)])
+                    for k in keys if pick.random() < most}
+        dicts = [record(n % 2) for n in range(60)]
+        values["any"] += [d for n, d in enumerate(dicts) if d not in dicts[:n]] + [[record(0) for _ in range(pick.randint(1, 3))] for _ in range(20)]
     choices = []
-    for many, kind in kinds:
+    for many, kind, none in kinds:
         one = values[kind]
         if many:
             some = [[], *([v] for v in one), *([v, w] for v in one[:8] for w in one[:8])]
             longer = [*range(2, 13), *(n for n in ints if 12 < n <= 200)]   # and those that `if len(xs) > 50` tells apart
             one = some + [[pick.choice(one) for _ in range(n)] for n in dict.fromkeys(longer) for _ in range(20)]
-        choices.append(one)
+        choices.append([*one[:3], None, *one[3:]] if none else one)
     size = 1
     for one in choices:
         size *= len(one)
@@ -168,7 +179,8 @@ def inputs(kinds, codes):
 
 
 def tried(old, new, name):
-    """{"input", "old", "new"} for an input on which two modules' functions differ, {"same": how many were the same}, or None."""
+    """{"input", "old", "new"} for an input on which two modules' functions differ, {"same": how many were the same}, or None.
+    With "guessed" if a parameter has no type hint: then the function may never be called with such an input."""
     try:
         a, b = old.function(name), new.function(name)
         given = kinds(a)
@@ -180,6 +192,8 @@ def tried(old, new, name):
         found = json.loads(run.stdout) if run.returncode == 0 else None
     except (Unsupported, subprocess.TimeoutExpired, ValueError, RecursionError):
         return None   # a loop that doesn't end, say: nothing is known then
+    if found:
+        found["guessed"] = any(kind == "any" for _, kind, _ in given)
     if found and "input" in found:
         found["input"] = f"{name}({found['input'][1:-1]})"
         found["assumes"] = [f"nothing changes {c} while the program runs" for c in sorted({*mine, *theirs})]

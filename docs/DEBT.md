@@ -17,8 +17,9 @@ python -m tq debt old/ --against new/             # the same for two folders, su
 
 `--against` sets a changed docstring or type hint aside, and then lists it under `assumes`; if the same file reads docstrings or hints of functions, it does not prove such a change. When it can't prove a rewrite, it says where the two versions part.
 Then it also runs both on up to a few thousand small inputs, and shows one on which they differ: `average([]): before 0, after ZeroDivisionError`. If it finds none it says so, and that is no proof.
-It does this only for functions whose parameters all have a plain type hint (`int`, `bool`, `str`, `float`, or a `list` of them) and which are made of plain values, their
-harmless methods and a few builtins, so nothing that could touch a file, the network or another module is run.
+It does this only for functions that are made of plain values, their harmless methods and a few builtins, so nothing that could touch a file, the network or another module is run.
+A parameter without a type hint gets values of several types, and dicts with the keys that the code mentions. The function may never be called so, and then the input is a hint for
+the reader and the verdict stays `not proved`. A parameter with a hint has to be an `int`, `bool`, `str`, `float`, a `list` of them, or one of these or `None`.
 It reads modern spellings as the old ones: `super()`, f-strings for `.format(..)` and `%`, `{..}` for `set([..])` and `dict(..)`, `OSError` for `IOError`, `open(f)` for `open(f, "r")`, `return v` for `x = v; return x`, `f()` for `x = f()` if nothing reads x, `[*a, b]` for `a + [b]`, `contextlib.suppress(E)` for `except E: pass`, `assertEqual` for `assertEquals`, `return any(..)` and `return all(..)` for the loops that they stand for, `yield from`. Where that has a condition,
 `assumes` gives it: read those lines, as the proof doesn't cover them.
 For `"x" + a` as `f"x{a}"` it gives no proof, but says which values must be plain texts: flynt broke web.py so.

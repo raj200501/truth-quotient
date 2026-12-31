@@ -599,6 +599,16 @@ At first it tried lists of up to 5 items, and of 213 random pairs that differ it
 to the lengths around each number in the code up to 200, and gives an input for 212. (Those are functions of a list, a number and a bool, not real code.)
 `check_values.py` tries its random pairs this way too, and fails if one that is proved turns out to differ.
 
+## Trying functions of real code
+
+*31 Dec 2026.* [`check_tried.py`](check_tried.py) runs the functions of real code on small inputs: those of 13,664 files, 17 old packages and what is installed beside them for the tests, numpy and pip
+among it. When only functions with plain type hints were tried, that was 69 of them. Old code has no hints, so now it guesses types there, and takes
+2,085 of the 26,730 that have parameters. Most others use something that isn't run, such as objects, modules or files.
+
+- None of them ever differed from itself.
+- Of 5,322 copies with a mistake in them it gives an input for 4,185. For 741 it finds no difference, and some have none, such as one with another type hint. The other 396 can't be tried, or not to any end.
+- `tq debt` cleans 203 of them. Of those, 185 could be compared with the old ones, on 81,757 inputs, and none differed. That check owes nothing to the provers.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

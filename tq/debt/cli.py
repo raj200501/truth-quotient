@@ -816,10 +816,12 @@ def against(old_path, new_path, only, checker, say):
             record.update(verdict="not proved", why=broken)
         if record["verdict"] in ("not proved", "not covered") and name in old.functions and name in new.functions:
             found = tried.tried(old, new, name)
-            if found and "input" in found:
+            if found and "input" in found and found["guessed"]:   # perhaps it never gets that, so it is no verdict
+                record["why"] += f". They differ on {found['why']}. Its parameters have no type hints, so see whether it is ever called so"
+            elif found and "input" in found:
                 record = {**record, "verdict": "different", **found}
             elif found and found["same"]:
-                record["why"] += f". They return the same on {found['same']:,} small inputs that were tried, which proves nothing"
+                record["why"] += f". They return the same on {found['same']:,} small inputs that were tried{', of guessed types' if found['guessed'] else ''}, which proves nothing"
         records.append(record)
         say(record)
     if not only:
