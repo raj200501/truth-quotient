@@ -136,7 +136,7 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
 ## What a proof does not say
 
 - It holds for the types in the `assumes` lines. Annotations are among them, as Python holds nobody to them. Without annotations those are guessed from the code, so read them (that a parameter is a bool because the code tests it is never enough for a change that is right only for a bool; a guess that a default or a call with a value written out in the same file contradicts is dropped): add `list[str]` and
-  so on where a guess is wrong. Another type, such as a NumPy array, may behave differently.
+  so on where a guess is wrong. Another type, such as a NumPy array, may behave differently. A loop over `range(len(xs))` becomes one over `xs`, which is wrong for a dict or a pandas Series; `assumes` says so.
 - It takes builtins such as `list` for what they are, unless the file itself gives them another meaning. Another file that does so is not seen.
 - It holds for ints that fit in 64 bits and lists that fit in memory.
 - The project is the repository that a file is in. Without one it is the highest folder above the file with something like `pyproject.toml`, or the folder that you name. For a file by itself, with none of these, only its own folder is looked at: name the folder of the project instead.

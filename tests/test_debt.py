@@ -1906,3 +1906,28 @@ def test_a_tested_parameter_is_not_given_back(tmp_path):
     for test, kept in (("role == False", True), ("not role == True", True), ("(state == 'x') == True", False)):
         text = f"def f(state, role):\n    if {test}:\n        return 1\n    return 2\n"
         assert (clean(text, tmp_path)[0] == text) == kept
+
+
+def test_an_order_is_turned_round_only_for_ints(tmp_path):
+    """not nan < 0 is True, and nan >= 0 isn't."""
+    text = "def f({}):\n    if x < {}:\n        return False\n    return True\n"
+    for header, limit, answer in (("x", "0", "not x < 0"), ("x: int", "0", "x >= 0"), ("x: int, y", "y", "not x < y"), ("x: int, y: list[int]", "len(y)", "x >= len(y)")):
+        assert clean(text.format(header, limit), tmp_path)[0].endswith(f"    return {answer}\n")
+    loop = "def f(xs{}):\n    n = 0\n    for x in xs:\n        if x < 3:\n            continue\n        n += 1\n    return n\n"
+    assert "x >= 3" in clean(loop.format(": list[int]"), tmp_path)[0] and "not x < 3" in clean(loop.format(""), tmp_path)[0]
+
+
+@pytest.mark.parametrize("body, sure", [("y = x + 1", True), ("y = 0\n    y += x", True), ("y = x / 2", False), ("y = z", False), ("y = 1\n    y = z", False), ("for y in range(z):\n        pass", True), ("for y in z:\n        pass", False),
+                                        ("y = 1\n    y /= 2", False), ("for y in zs:\n        pass", True), ("y = len(z)", True), ("y, w = z", False), ("y = K", True), ("y = zs[0] - K", True), ("y = 1\n    with z as y:\n        pass", False)])
+def test_what_is_surely_an_int(body, sure):
+    module = Module(f"K = 3\ndef f(x: int, z, zs: list[int]):\n    {body}\n    return y\n")
+    node = module.functions["f"]
+    assert ("y" in rules.sure_ints(node, node.body, module)) == sure
+
+
+def test_the_output_of_the_demo_is_up_to_date(tmp_path):
+    with open(os.path.join(ROOT, "docs", "debt", "output.txt"), encoding="utf-8") as handle:
+        diff = handle.read().split("\n--- ")[1]
+    now, _, _ = clean(LEGACY, tmp_path)
+    added = {line[1:] for line in diff.splitlines()[2:] if line.startswith("+")}
+    assert added and added <= set(now.splitlines())

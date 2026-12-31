@@ -19,10 +19,12 @@ def is_bool(e, value=None):
     return isinstance(e, ast.Constant) and type(e.value) is bool and (value is None or e.value is value)
 
 
-def opposite(e):
+def opposite(e, whole):
+    """`not e`.  `whole` has the names that are ints for sure: not a < b is a >= b for those, but not for NaN or for sets."""
     if isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.Not):
         return e.operand
-    if isinstance(e, ast.Compare) and len(e.ops) == 1 and type(e.ops[0]) in FLIP:
+    if isinstance(e, ast.Compare) and len(e.ops) == 1 and type(e.ops[0]) in FLIP and (
+            not isinstance(e.ops[0], (ast.Lt, ast.LtE, ast.Gt, ast.GtE)) or all(surely_whole(x, whole) for x in (e.left, *e.comparators))):
         return ast.Compare(e.left, [FLIP[type(e.ops[0])]()], e.comparators)
     return ast.UnaryOp(ast.Not(), e)
 
@@ -80,6 +82,40 @@ def surely_bool(e, names):
         return surely_bool(e.body, names) and surely_bool(e.orelse, names)
     return (isinstance(e, ast.Compare) or (isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.Not)) or is_bool(e) or (isinstance(e, ast.Name) and e.id in names)
             or (isinstance(e, ast.Call) and isinstance(e.func, ast.Name) and e.func.id in ("any", "all", "bool", "isinstance")))
+
+
+def surely_whole(e, names):
+    """Whether an expression gives an int, whatever the parameters without an annotation are."""
+    if isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.USub):
+        return surely_whole(e.operand, names)
+    if isinstance(e, ast.BinOp) and isinstance(e.op, (ast.Add, ast.Sub, ast.Mult)):
+        return surely_whole(e.left, names) and surely_whole(e.right, names)
+    if isinstance(e, ast.Subscript) and isinstance(e.value, ast.Name):
+        return f"{e.value.id}[]" in names
+    return ((isinstance(e, ast.Constant) and type(e.value) in (int, bool)) or (isinstance(e, ast.Name) and e.id in names)
+            or (isinstance(e, ast.Call) and isinstance(e.func, ast.Name) and e.func.id == "len"))
+
+
+def sure_ints(node, body, module):
+    """The names that are ints by an annotation, or by every value that they get, and `xs[]` for a list of them."""
+    known = {"int": "", "bool": "", "list[int]": "[]", "List[int]": "[]", "Sequence[int]": "[]"}
+    params = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
+    said = {a.arg + known[ast.unparse(a.annotation)] for a in params if a.annotation is not None and ast.unparse(a.annotation) in known}
+    names, given = {a.arg for a in params}, {}
+    for n in (n for s in body for n in ast.walk(s)):
+        if isinstance(n, ast.stmt) and sets(n):
+            given.setdefault(sets(n)[0], []).append(sets(n)[1])
+        elif isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name):
+            given.setdefault(n.target.id, []).append(ast.BinOp(n.target, n.op, n.value))
+        elif isinstance(n, (ast.For, ast.comprehension)) and isinstance(n.target, ast.Name):
+            counts = isinstance(n.iter, ast.Call) and isinstance(n.iter.func, ast.Name) and n.iter.func.id == "range"
+            given.setdefault(n.target.id, []).append(ast.Constant(0) if counts else ast.Subscript(n.iter, ast.Constant(0)))
+    local = {name for name, values in given.items() if writes(body, name) == len(values)}
+    free = {name for name, value in module.constants.items() if type(value) in (int, bool) and name not in names | set(given)}
+    sure = said | free | (local - names)
+    while bad := {name for name in sure - free if name in given and not all(surely_whole(v, sure) for v in given[name])}:
+        sure -= bad
+    return {name for name in sure if name.removesuffix("[]") not in given or name in local}
 
 
 def sure_bools(node, body, module):
@@ -147,6 +183,9 @@ class Cleaner:
         self.body = without_docstring(self.node.body)
         self.params = {a.arg for a in node.args.args}
 
+    def opposite(self, e):
+        return opposite(e, sure_ints(self.node, self.body, self.module))
+
     def bools(self):
         return sure_bools(self.node, self.body, self.module)
 
@@ -188,12 +227,12 @@ class Cleaner:
                 if not [t for t in s.body if not isinstance(t, ast.Pass)]:
                     if not s.orelse:
                         continue
-                    s.test, s.body, s.orelse = opposite(s.test), s.orelse, []
+                    s.test, s.body, s.orelse = self.opposite(s.test), s.orelse, []
                     self.note("an empty branch")
                 if loop and not s.orelse and len(s.body) == 1 and isinstance(s.body[0], ast.Continue):
                     rest = self.block(body[i + 1:], True)
                     self.note("`continue` around the rest of a loop")
-                    return out + ([ast.If(opposite(s.test), rest, [])] if rest else [])
+                    return out + ([ast.If(self.opposite(s.test), rest, [])] if rest else [])
                 if not s.orelse and len(s.body) == 1 and isinstance(s.body[0], ast.If) and not s.body[0].orelse:
                     inner = s.body[0]
                     tests = [t for e in (s.test, inner.test) for t in (e.values if isinstance(e, ast.BoolOp) and isinstance(e.op, ast.And) else [e])]
@@ -203,7 +242,7 @@ class Cleaner:
                 if (len(s.body) == 1 and isinstance(s.body[0], ast.Return) and isinstance(after, ast.Return)
                         and is_bool(s.body[0].value) and is_bool(after.value) and s.body[0].value.value != after.value.value
                         and isinstance(s.test, (ast.Compare, ast.BoolOp, ast.UnaryOp))
-                        and surely_bool(answer := s.test if s.body[0].value.value else opposite(s.test), self.bools())):
+                        and surely_bool(answer := s.test if s.body[0].value.value else self.opposite(s.test), self.bools())):
                     self.note("an if that returns True or False")
                     out.append(ast.Return(answer))
                     return out
@@ -225,11 +264,11 @@ class Cleaner:
         if isinstance(e, ast.Compare) and len(e.ops) == 1 and isinstance(e.ops[0], (ast.Eq, ast.NotEq)) and is_bool(e.comparators[0]) \
                 and surely_bool(e.left, self.bools()):
             self.note("a comparison with True or False")
-            return e.left if e.comparators[0].value == isinstance(e.ops[0], ast.Eq) else opposite(e.left)
+            return e.left if e.comparators[0].value == isinstance(e.ops[0], ast.Eq) else self.opposite(e.left)
         if isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.Not):
             if is_bool(e.operand):
                 return ast.Constant(not e.operand.value)
-            return opposite(e.operand) if isinstance(e.operand, ast.Compare) and len(e.operand.ops) == 1 else e
+            return self.opposite(e.operand) if isinstance(e.operand, ast.Compare) and len(e.operand.ops) == 1 else e
         if isinstance(e, ast.BoolOp):
             ends = isinstance(e.op, ast.Or)   # the value that settles it
             values = []
@@ -345,9 +384,8 @@ class Cleaner:
         self.note("a loop that builds what a comprehension says")
         return True
 
-    @staticmethod
-    def any_or_all(otherwise, test, walks):
-        return ast.Call(load("all" if otherwise else "any"), [ast.GeneratorExp(**walks(opposite(test) if otherwise else test, []))], [])
+    def any_or_all(self, otherwise, test, walks):
+        return ast.Call(load("all" if otherwise else "any"), [ast.GeneratorExp(**walks(self.opposite(test) if otherwise else test, []))], [])
 
 
 def is_elif(s):

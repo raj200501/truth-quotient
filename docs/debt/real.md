@@ -538,7 +538,14 @@ With mistakes put into the results (`--self-test`, 1,500 functions), all 1,410 w
 
 Anything can be tested, so a guess of this kind is no longer enough. A change where the new version uses the value of such a parameter where the old one didn't, or drops a comparison with `True` or `False`, needs the annotation `role: bool`. `--against` has the same check. Over all 31 packages these three changes are gone and the other 5,956 are as before. The nine left among small functions are right by our reading. Our scripts missed this as the functions that they make are annotated.
 
-One limit is left: the other guesses, such as an int for `a < b`, are still conditions to read.
+## The other guesses
+
+*31 Dec 2026.* `docs/debt/check_types.py` makes small functions without annotations, cleans them without the proofs, and calls them with `None`, NaN, texts, objects, tuples, sets and dicts. It found two more changes that lean on a guess:
+
+- `not x < 0` became `x >= 0`, which differs for NaN and for sets. Now `<` is turned round only for what is an int for sure, by an annotation or by how it is made. Otherwise the change says `not x < 0`.
+- `for i in range(len(xs))` with `xs[i]` became `for x in xs`, which differs for a dict, and for a pandas Series with an index of its own. We kept this one, as nearly all such loops go over lists. `assumes` now says in so many words that `xs` is no dict or Series.
+
+In 11,367 changed functions and 328,316 calls nothing else differed. Two limits: the script calls with one odd value at a time, and `--against` still only states the guess of an int as a condition when somebody else turns a `<` round.
 
 ## This repository
 

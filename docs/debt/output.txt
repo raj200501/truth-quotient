@@ -4,12 +4,14 @@ proved       large_orders
              assumes: cents is a list of ints (it has no annotation)
              assumes: floor is an int (it has no annotation)
              assumes: ints fit in 64 bits
+             assumes: cents is no dict or pandas Series, where cents[0] needn't be the first that a loop gives
 proved       has_sku
              debt: a loop over indexes; a loop that builds what a comprehension says
              TLC: the same on all 363 inputs with ints from [-1, 0, 1] and lists of up to 4
              assumes: skus is a list of ints and strings (it has no annotation)
              assumes: wanted is an int or a string (it has no annotation)
              assumes: ints fit in 64 bits
+             assumes: skus is no dict or pandas Series, where skus[0] needn't be the first that a loop gives
 proved       count_billable
              debt: the flag AUDIT_MODE is always False; a branch that never runs; `continue` around the rest of a loop; a loop over indexes; a loop that builds what a comprehension says
              TLC: the same on all 2,800 inputs with ints from [-1, 0, 1, 2, 99, 100, 101] and lists of up to 3
@@ -17,6 +19,7 @@ proved       count_billable
              assumes: nothing changes AUDIT_MODE from False while the program runs
              assumes: nothing makes MIN_CENTS anything but an int
              assumes: ints fit in 64 bits
+             assumes: cents is no dict or pandas Series, where cents[0] needn't be the first that a loop gives
 proved       is_allowed
              debt: the flag USE_NEW_LIMITS is always True; a comparison with True or False; an if that returns True or False; a branch that never runs
              TLC: the same on all 18 inputs with ints from [-1, 0, 1] and lists of up to 4
@@ -31,6 +34,7 @@ proved       first_over
              assumes: values is a list of ints (it has no annotation)
              assumes: floor is an int (it has no annotation)
              assumes: ints fit in 64 bits
+             assumes: values is no dict or pandas Series, where values[0] needn't be the first that a loop gives
 proved       contains_code
              debt: a loop over indexes; k, which nothing uses; a loop that builds what a comprehension says; a copy of has_sku
              TLC: the same on all 1,364 inputs with ints from [-1, 0, 1, 2] and lists of up to 4
@@ -38,6 +42,7 @@ proved       contains_code
              assumes: code is an int or a string (it has no annotation)
              assumes: nothing replaces has_sku while the program runs
              assumes: ints fit in 64 bits
+             assumes: codes is no dict or pandas Series, where codes[0] needn't be the first that a loop gives
 proved       active_skus
              debt: an empty branch; a loop that builds what a comprehension says
              TLC: the same on all 9,330 inputs with ints from [-1, 0, 1, 12, 13, 14] and lists of up to 4
@@ -45,11 +50,12 @@ proved       active_skus
              assumes: nothing makes RETIRED_SKU anything but an int
              assumes: ints fit in 64 bits
 proved       open_tickets
-             debt: a comparison with True or False; `continue` around the rest of a loop; a loop over indexes; nested ifs; n, which nothing uses; a loop that builds what a comprehension says
+             debt: `continue` around the rest of a loop; a loop over indexes; nested ifs; n, which nothing uses; a loop that builds what a comprehension says
              TLC: the same on all 682 inputs with ints from [-1, 0, 1, 2] and lists of up to 4
              assumes: statuses is a list of strings (it has no annotation)
              assumes: include_new is a bool (it has no annotation)
              assumes: ints fit in 64 bits
+             assumes: statuses is no dict or pandas Series, where statuses[0] needn't be the first that a loop gives
 not covered  highest: line 100: best is computed from itself
 
 --- legacy_orders.py
@@ -93,7 +99,7 @@ not covered  highest: line 100: best is computed from itself
 -            continue
 -        total += 1
 -    return total
-+    return sum(1 for item in cents if item >= MIN_CENTS)
++    return sum(1 for item in cents if not item < MIN_CENTS)
  
  
  def is_allowed(quantity, limit, vip):
@@ -106,7 +112,7 @@ not covered  highest: line 100: best is computed from itself
 -            return False
 -    else:
 -        return quantity < limit
-+    if vip:
++    if vip == True:
 +        return True
 +    return quantity <= limit
  
@@ -154,7 +160,7 @@ not covered  highest: line 100: best is computed from itself
 -            continue
 -        out.append(statuses[i])
 -    return out
-+    return [item for item in statuses if item != "closed" and (not (not include_new and item == "new"))]
++    return [item for item in statuses if item != "closed" and (not (include_new == False and item == "new"))]
  
  
  def highest(values, start):

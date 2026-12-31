@@ -602,6 +602,9 @@ def clean(path, text, only, checker, say, width=100, skip=()):
             say(records[-1])
             continue
         record = {**checker.check(old, Module(changed), name), "debt": did}
+        if "a loop over indexes" in did:
+            guessed = [c.split()[0] for c in record.get("assumes", ()) if " is a list " in c and c.endswith("(it has no annotation)")]
+            record["assumes"] = [*record.get("assumes", ()), *(f"{p} is no dict or pandas Series, where {p}[0] needn't be the first that a loop gives" for p in guessed)]
         records.append(record)
         say(record)
         if record["verdict"] == "proved":
