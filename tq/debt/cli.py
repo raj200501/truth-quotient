@@ -836,10 +836,17 @@ def lined_up(a, b):
     return max(votes, key=votes.get) if votes else None
 
 
+# What Python 3 says of print "x", exec "x", 0777, def f((a, b)) and, in some versions, a <> b.  Of others, such as `except E, e:`, it says nothing so clear.
+PYTHON_2 = re.compile(r"Missing parentheses in call to '(print|exec)'|instead of '<>'|leading zeros in decimal|parameters cannot be parenthesized", re.I)
+
+
 def unread(path, why, verdict="not read"):
     """The record of a file that nothing is known of, so that who reads only the report or the last line knows."""
     if isinstance(why, SyntaxError) or isinstance(why, str) and "(<unknown>, line " in why:
-        why = f"{why}.  This is Python {sys.version_info[0]}.{sys.version_info[1]}: if the file is for a newer one, run tq with that"
+        if PYTHON_2.search(str(why)):
+            why = f"{why}.  It looks like Python 2, which tq debt can't read: bring it to Python 3 first"
+        else:
+            why = f"{why}.  This is Python {sys.version_info[0]}.{sys.version_info[1]}: if the file is for a newer one, run tq with that; if it is for Python 2, bring it to Python 3 first"
     print(f"{path}: {verdict}: {why}", file=sys.stderr)
     return {"file": path, "function": "(the file)", "verdict": verdict, "why": str(why)}
 

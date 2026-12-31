@@ -1952,3 +1952,12 @@ def test_the_text_in_a_format_string_stays(tmp_path, letter):
     text = f'def f(a, b, log):\n    log.go()\n    if not a in b:\n        return {letter}"{{not a in b=}}"\n    else:\n        return 1\n'
     now, _, _ = clean(text, tmp_path)
     assert now == text.replace("if not a in b", "if a not in b").replace("    else:\n        return 1", "    return 1")
+
+
+@pytest.mark.parametrize("text, python_2", [('print "a"', True), ('exec "a"', True), ("x = 0777", True), ("def f((a, b)): pass", True), ("def f(: pass", False), ("raise E, 'x'", False)])
+def test_a_file_for_python_2_is_called_that(text, python_2, capsys):
+    with pytest.raises(SyntaxError) as error:
+        ast.parse(text)
+    for why in (error.value, str(error.value)):
+        assert ("looks like Python 2" in cli.unread("a.py", why)["why"]) == python_2
+    assert "a.py: not read: " in capsys.readouterr().err

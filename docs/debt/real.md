@@ -555,6 +555,10 @@ In 11,367 changed functions and 328,316 calls nothing else differed. One limit: 
 
 One thing came up. `t"{not a in b}"` keeps the text of its expression, so `a not in b` isn't the same there. The proof refused that, but with it went the rest of the tidying in the function. Now the tool leaves the inside of such a string alone, as it did for `f".."`.
 
+## The same on every Python
+
+*31 Dec 2026.* `tests/test_debt.py` passes on Python 3.11, 3.12, 3.13 and 3.14. On old releases of Babel, pylint, rdflib and Twisted the tool gave the same 901 proved functions, and the same new code to the letter, on 3.11, 3.13 and 3.14. Of a file with `print "x"` it said that it may be for a *newer* Python; now it says that it looks like Python 2, which has to be brought to Python 3 first.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
