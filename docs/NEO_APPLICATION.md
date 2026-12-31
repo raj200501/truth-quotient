@@ -82,7 +82,7 @@ We want to use three months of working alongside technical founders and mentors 
 - Confirm both founders' names, roles, track, availability in SF, other commitments and current company/funding status.
 - Resolve the funding plan explicitly: the existing thesis defers a seed discussion until the March decision memo. Preparing a residency application does not waive that plan or accept Neo's terms.
 - Run the demo and CI; record a walkthrough that retains the synthetic-data disclosure.
-- Decide how a reviewer will access the demo. The repository is private; a GitHub link alone will not work for an uninvited reviewer. Share only selected material with appropriate access.
+- Decide how a reviewer will see the demo: a link to the repository, or a recorded walkthrough that keeps the synthetic-data disclosure.
 - Use actual customer evidence if it arrives; otherwise keep the explicit zero-traction statement.
 - Adapt these answers to the live form's wording and limits. No application has been submitted.
 

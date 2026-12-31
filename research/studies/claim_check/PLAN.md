@@ -1,10 +1,12 @@
 # Claim Check on agent pull requests: analysis plan (draft)
 
-*Draft begun 13 Dec 2026; revision 23 of 23 Dec 2026. The pilot has run and KC1 fired (revision 22), so the
-main sample is not run and this plan was never frozen. As drafted: it becomes `PREREG.md`, unchanged except where the
-pilot forces a change (each change listed), in a commit made before any main-sample pull request is
-run. Every revision up to 21 was written before any pull request from the pilot or main sample was run; revision
-23, written after the study stopped, changes the runner and no number.*
+*Draft begun 13 Dec 2026; revision 25 of 30 Dec 2026. The first pilot fired KC1 (revision 22), and the study
+stopped. Revision 24 measured KC1 again on a second pilot of 60 pull requests no run had seen, with the engine changed
+in between; the rule, the engine and the draw were each committed before the next step used them. The second pilot
+fired KC1 again (revision 25), and the study stops there. As drafted: if KC1 passes, this plan becomes `PREREG.md`,
+unchanged except where the pilot forces a change (each change listed), in a commit made before any main-sample pull
+request is run. Every revision up to 21 was written before any pull request from the pilot or main sample was run;
+revisions 23 to 25 were written after the study stopped, 24 before the second pilot's draw and 25 after its run.*
 
 *Revision 2: frame rules version 2, evidence tiers, kill criteria. Revision 3, after the engine was
 run once on the 8 dev pull requests (engine debugging only, in no reported number; what it showed
@@ -435,6 +437,127 @@ for grading changed):*
   pilot, and the same function verdicts ([`results/pilot_rerun_summary.json`](results/pilot_rerun_summary.json)):
   the runner defect cost disk, not verdicts. Its records show why packages failed inside the sandbox; the README's
   pilot section gives the counts.*
+
+*Revision 24, 30 Dec 2026, before a second pilot (one rule of grading changed, below; KC1, KC2 and KC3 unchanged):*
+- *After the study stopped, the 60 pilot pull requests became a development set: the engine was changed to reach
+  more of them and to report fewer false counterexamples, and these changes enter no number of the study. Each was
+  reviewed adversarially on code written for the purpose ([`docs/CLAIM_CHECK.md`](../../../docs/CLAIM_CHECK.md)):*
+  - *Packages: besides what the repository declares, the runner and the Action install, from wheels only, the
+    projects of imports that nothing installed provides, when the project is among the 8,000 most downloaded on
+    PyPI and nothing in the repository names it, the module is not one of the repository's own, and the import is
+    not optional. If any file that declares dependencies cannot be read in full, nothing is guessed. Each record
+    lists what was guessed, installed and left out. A guessed package comes at its newest version, which may not be
+    the one the project's users run, so a counterexample whose run imported a guessed package is graded at most
+    tier B, with a caveat naming the package; KC1 counts it as written (a counterexample of either tier), and the
+    summary also shows KC1 without every verdict whose run imported a guessed package.*
+  - *Sandbox: code that starts threads runs (where the kernel offers it, a limit of 64 tasks per run replaces the
+    per-user process limit); an input on which either version met a resource limit is set aside instead of
+    compared; the code under test no longer sees the checker's temporary-folder variables or the sandbox's own; output
+    past 64 MiB ends the run as unknown; a few more system calls are refused; a result that comes back from a sandbox
+    run is read as untrusted, with bounds on its size and depth, so code under test cannot hang or exhaust the
+    checker outside the sandbox.*
+  - *`async def` functions run on an event loop, as a program awaiting them would, instead of being refused.*
+  - *Inputs: concrete paths, a read-only sample folder for path-like parameters, keys of dictionaries the body
+    reads, keyword-only dataclass fields, regular-expression-shaped strings (which may end in the line end that `$`
+    allows), one level of use through helpers; objects built from how the body uses a parameter whose type comes from
+    a package that is not installed.*
+  - *Load failures: a module-level statement that fails where the other version's real program would fail the same
+    way is reported as unknown, with a reason naming each shared failure, not as a counterexample; a failure that
+    comes from changed code stays a counterexample.*
+  - *Output: all that a call prints is compared, not its first 4,000 characters. What is printed while garbage is
+    collected (finalizers of objects in reference cycles, which run at moments that depend on how much each version
+    allocates) is set apart from each call's output and compared once per run, at most at tier B, in plain calls as
+    already in async ones.*
+  - *Shown input: a counterexample shows the most ordinary input found with the same difference (at most 64 tried,
+    chosen by a fixed score, confirmed in fresh processes), with the smallest one under it. This never changes a
+    verdict or a tier.*
+  - *Report and repro: a difference that comes from a permission refusal (EACCES or EPERM) is at most tier B; every
+    copy of the fixture folder takes the same owner and modes; repro scripts drop the login names the sandbox never
+    sets and say that they run the code without a sandbox; text from the code cannot issue workflow commands in the
+    Action's log or markup in its comment.*
+  - *Runner procedure (not the engine): an install whose folder, with pip's temporary files, grows past 10 GiB is
+    stopped and the pull request runs with nothing installed (status `too_large`); an install starts only when the
+    disk has 12 GiB free, waiting up to an hour (else status `no_room`), and installs run one at a time; torch,
+    torchvision and torchaudio come from PyTorch's CPU-only index when the packages to install name one of them (and
+    never over an index the user configured), because their build for GPUs cannot load within the 2 GiB of address
+    space each sandbox run gets, while the CPU build loads in about 3 seconds (a project that gets torch only through
+    another package gets PyPI's build); when a declared project fails to install, the guess reads that project's
+    published requirements from PyPI's JSON metadata (two levels, at most 40 fetches; if any fetch fails nothing is
+    guessed); every text file of the copy up to 1 MB is read for version pins, which count as declared. Records name
+    the engine's commit (a run whose records could not is refused), the machine's load average, the worker count,
+    and each function's job and module-loading seconds; [`compare_pilots.py`](compare_pilots.py) compares two runs
+    function by function. Each function's search process keeps its limits: 80 s of wall time and 75 s of processor
+    time, module loading included (on the development set loading took at most 5.6 s).*
+- *Grading, the one rule changed: tier A now also needs the old version to have accepted the input, or to have
+  rejected it by a check of the changed function's own (a raise statement or `sys.exit` call in it), and every
+  argument to be of a kind the code declares (a type hint, a default value, a literal the code compares it with, an
+  `isinstance` check); every other counterexample is tier B, with caveats that say why. Why: a blind dry run of the
+  adjudication on the development set (an earlier engine; engineering only) confirmed 7 of 18 tier-A
+  counterexamples, and most of those not confirmed were inputs both versions reject, inputs the old version
+  rejected, or arguments of kinds the code never declares. KC1 counts a counterexample of either tier, so this change
+  cannot move KC1; KC2 is measured on tier A as now defined. Counterexamples are counted as distinct ones (the same call
+  with the same old and new outcomes counts once, whichever functions show it: one cause, counted once), and
+  adjudication shows each distinct counterexample once.*
+- *Validation on the changed engine, each with the commit it ran on: the hunt's labelled pairs on the merged engine
+  (`f58be1f`) found 162 of 164 different pairs (132 at tier A) and gave no tier-A counterexample on 176 equivalent
+  pairs (56 at tier B); the standard-library sample on `2f5df1a` (before the output and security changes) caught 242
+  of 318 planted changes (48 at tier A, 178 under the old rule) and gave no counterexample on 289 controls or on 160
+  identity probes; `tq self-check` at `c5782d7` got 64 of 64 known answers, caught 12 of 12 sabotaged copies and lost
+  nothing against its trusted version. The standard-library sample runs again on `c5782d7` alongside the second
+  pilot and is reported with it; the refactor trial was not run again. The development set was not run again as a
+  whole on this engine; a run of five of its pull requests at `c5782d7` checked the runner before the draw (engineering only). In it, a
+  project that gets torch only through another package got PyPI's build of torch, as said above, and 9 of its 19
+  functions ended unknown on the 2 GiB limit or the time limits; installing such a torch from the CPU-only index
+  without opening that index to other packages is left to a later revision.*
+- *Second pilot. [`draw_pilot2.py`](draw_pilot2.py) walks `main_order.txt` from the top and takes a pull request
+  when its repository is not in the development set, not in the first pilot and not already taken, until 30 of
+  tier A and 30 of tier B are taken, and writes [`data/pilot2_ids.txt`](data/pilot2_ids.txt). Nothing in the draw
+  is random: the order was fixed when the frame was drawn. This revision, the draw script and the engine are
+  committed before the draw is made, and the draw is committed before any of its pull requests is fetched.*
+- *The second pilot runs once, with the engine of the commit that adds `pilot2_ids.txt` (its engine code is
+  `c5782d7`'s), Python 3.13.18 and Hypothesis 6.173.2, two pull requests at a time. KC1 is applied exactly as to the
+  first pilot: below 24 of the 60, the funnel is published, no rate is, and the study stops. The engine is not changed
+  between the draw and the end of the run; a defect of the runner that stops it (not one of the engine) is fixed,
+  recorded here, and the affected pull requests run again.*
+- *Adjudication in the second pilot (added here, before the draw): every distinct counterexample of the second pilot
+  is adjudicated as under [Blind adjudication](#blind-adjudication), by two automated reviewers and a third where
+  their verdicts differ. A counterexample is confirmed when its input fits the function's evident purpose
+  (borderline does not count) and its change is neither stated nor plainly required by the pull request's stated
+  purpose. The share of tier-A counterexamples confirmed, with its count and a 95% Clopper-Pearson interval, is
+  reported as the pilot's estimate of KC2's quantity. It is not KC2, which is measured on the main sample, and it is
+  reported whether or not KC1 passes, since no rate of contradicted claims depends on it. The person check of a 20%
+  subset (drawn by [`adjudicate.py`](adjudicate.py) with its fixed seed) is done by the founders before any
+  counterexample is reported to a maintainer. Packets and answers stay outside the repository; only counts are
+  committed.*
+- *If KC1 passes, the main sample is `main_order.txt` in its order without the second pilot's pull requests and
+  without every pull request from a repository of the development set or of the first pilot, whose code the
+  engine was changed while looking at. Everything after (adjudication, KC2, KC3, reports to maintainers) is as
+  written.*
+
+*Revision 25, 30 Dec 2026, after the second pilot (no rule changed):*
+- *The second pilot ran once, as revision 24 set it: the 60 pull requests of `pilot2_ids.txt`, engine `b8a6252`
+  (engine code `c5782d7`'s) from a clean checkout, Python 3.13.18, Hypothesis 6.173.2, two at a time. The engine did
+  not change during the run, no runner defect stopped it, and nothing was run again; every pull request has a record.
+  20 of 60 reached a verdict (33.3%), below the 24 KC1 needs. KC1 fires: the funnel is published
+  ([`README.md`](README.md#second-pilot), [`results/pilot2_summary.json`](results/pilot2_summary.json)), no rate of
+  contradicted claims is, and the study stops again. KC2 and KC3 are not reached.*
+- *The adjudication revision 24 added was done as written: the 24 distinct counterexamples (15 at tier A, 9 at tier
+  B) went to two automated reviewers each, and the one packet where their confirmations differed to a third. 3 of the
+  15 at tier A were confirmed (20.0%; 95% Clopper-Pearson interval 4.3%–48.1%), reported as the pilot's estimate of
+  KC2's quantity, not as KC2 ([`results/pilot2_adjudication.json`](results/pilot2_adjudication.json), from
+  `adjudicate.py tally --counts`, which also counts why the others were not confirmed). The person check of the fixed
+  20% subset is not done; no counterexample has been reported to a maintainer.*
+- *The standard-library sample ran again after the pilot on `c5782d7`'s engine code, as revision 24 said, at
+  `b8a6252`: 242 of 318 planted changes caught (48 at tier A), no counterexample on the 289 controls or the 160 identity probes, and every one of
+  the 925 cases and 160 probes with the same status, tier, caveats and reason as in the run at `2f5df1a`
+  ([`results/stdlib_validation.json`](results/stdlib_validation.json)).*
+- *A reading note, no rule changed: in revision 24's account of the draw, "the development set" is the 8 pull
+  requests of `dev_ids.txt`, as `draw_pilot2.py` applies it (their repositories and the first pilot's were left out);
+  elsewhere revision 24 also calls the first pilot's 60 the development set, as the engine was changed while looking
+  at them. The script's docstring gives the main sample as `main_order.txt` without the 60 drawn; revision 24's rule
+  also leaves out those two sets of repositories, and the rule is what counts.*
+- *Both pilots' 120 pull requests have now been seen. Measuring again would need a revised plan, the validations run
+  again and a fresh draw from `main_order.txt` without them and without their repositories.*
 
 ## Question
 

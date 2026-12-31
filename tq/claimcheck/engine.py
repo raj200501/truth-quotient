@@ -2,8 +2,10 @@
 import ast
 import json
 import os
+import re
 import sys
 import time
+import traceback
 
 from . import fixture, functions, infer, repro, sandbox
 from .guessed import UNKNOWN as GUESSED_UNKNOWN, attribute as attribute_guessed, caveat as guessed_caveat
@@ -299,6 +301,122 @@ def mark_sorted(params, names):
 
 GARBAGE_CLASS = "while garbage was collected"   # in the class of a difference in what a run printed then (see child.garbage_grade)
 
+# The classes of a difference in when an error is raised (see child.compare_outcomes): both versions reject the input.
+DEFERRED = ("new raises at the call (the old version raised only while its result was read)", "the error is deferred:")
+
+
+# A type name as runtime.class_label writes it: dotted identifiers (a qualname can hold "<locals>").
+_DOTTED = re.compile(r"(?:[^\W\d]\w*|<\w+>)(?:\.(?:[^\W\d]\w*|<\w+>))*")
+
+
+def error_name(outcome):
+    """An outcome's exception, by its class's own name.  The code under test can name a class anything, as
+    type("A.\\n::x", ...) does: a name that is not dotted identifiers is shown whole as a repr, so that neither a
+    line break nor the part after its last dot is taken for the name."""
+    error = str(outcome.get("error", ""))
+    if not error or _DOTTED.fullmatch(error):
+        return error.rsplit(".", 1)[-1]
+    return repr(error if len(error) <= 80 else error[:77] + "...")
+
+
+def exit_status(outcome):
+    """The status a process exits with when an outcome's SystemExit (a subclass included) reaches the top (see
+    runtime.exit_status; the summary keeps SystemExit.code as its repr, "exit_code"): None for an outcome that is
+    not one."""
+    if outcome.get("kind") != "raise" or ("exit_code" not in outcome and error_name(outcome) != "SystemExit"):
+        return None
+    try:
+        code = ast.literal_eval(str(outcome.get("exit_code", "1")))
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return 1
+    if code is None:
+        return 0
+    return int(code) if isinstance(code, int) else 1
+
+
+def rejects(outcome):
+    """Whether an outcome is a rejection of the input: the call ends with an exception, a SystemExit with an error
+    status included (one with status 0 is a normal end)."""
+    return outcome.get("kind") == "raise" and exit_status(outcome) != 0
+
+
+def rejection_differs(old, new, kind):
+    """What differs between two rejections, in words: the exception (and the `except` that no longer catches it),
+    its message, the exit status or SystemExit.code, the printed or error output, the state after the call."""
+    parts = []
+    lost = kind.split(" (except ", 1)
+    catch = (", which except " + lost[1].rstrip(")").replace(" no longer catches it", " no longer catches")
+             .replace(" may no longer catch it", " may no longer catch")) if len(lost) == 2 else ""
+    if old.get("error") != new.get("error"):
+        parts.append(f"exception {error_name(old)} -> {error_name(new)}{catch}")
+    elif " is no longer a " in kind:
+        parts.append(kind.split(" (except ", 1)[0] + catch)
+    statuses = exit_status(old), exit_status(new)
+    if None not in statuses and statuses[0] != statuses[1]:
+        parts.append(f"exit status {statuses[0]} -> {statuses[1]}")
+    elif None not in statuses and old.get("exit_code") != new.get("exit_code"):
+        parts.append(f"SystemExit.code {old.get('exit_code')} -> {new.get('exit_code')}")
+    elif old.get("message") != new.get("message"):
+        parts.append("message")
+    for key, words in (("printed", "printed output"), ("stderr", "error output"),
+                       ("printed_while_collecting", "output printed while garbage was collected"),
+                       ("stderr_while_collecting", "error output written while garbage was collected")):
+        if old.get(key) != new.get(key):
+            parts.append(words)
+    if old.get("state") != new.get("state") or old.get("after_probe") != new.get("after_probe"):
+        parts.append("state after the call")
+    return parts or [kind or "how it is raised"]
+
+
+def rejection_caveat(counterexample):
+    """The caveat of a difference between rejections, or None.  Both versions reject the input (each ends with an
+    exception, or one raises at the call and the other only while its result is read): they differ only in how or
+    when.  The old version rejects it and the new one does not: the new version accepts an input the old one
+    rejected.  Either way the input is not one the old version handled by returning, so it is tier B, but for one
+    case: the old version's own code rejected the input on purpose (a raise statement in the changed function or its
+    call of sys.exit, see child.Search.raised_here) and every argument is of a kind the code declares (input_kinds
+    is empty).  Then the change alters a check the old version made: it drops it, or the check now rejects in
+    another way (another exception, one that lost a base class, another exit status, other output, at another
+    time), and that stays tier A; a difference == does not see between the two exceptions keeps the caveat grade
+    gives it ("both versions raise ...").  A new version that fails where the old one returned stays tier A."""
+    if counterexample.get("hang") or counterexample.get("load"):
+        return None
+    kind = str(counterexample.get("class", ""))
+    old, new = counterexample.get("old") or {}, counterexample.get("new") or {}
+    if counterexample.get("old_raised_here") and counterexample.get("input_kinds") == []:
+        return None   # a check of the changed function's own, dropped or changed
+    if kind.startswith(DEFERRED[0]):
+        return ("both versions reject this input; they differ only in when: the old version raised "
+                f"{error_name(new) or 'its error'} only while its result was read, the new one at the call")
+    if kind.startswith(DEFERRED[1]):
+        return ("both versions reject this input; they differ only in when: the old version raised "
+                f"{error_name(old) or 'its error'} at the call, the new one only while its result is read")
+    if rejects(old) and rejects(new):
+        return "both versions reject this input; they differ only in how (" + "; ".join(rejection_differs(old, new, kind)) + ")"
+    if rejects(old) and new.get("kind") in ("return", "raise"):
+        status = exit_status(old)
+        what = error_name(old) + (f", exit status {status}" if status is not None else "")
+        return f"the old version rejected this input ({what}); the new version accepts it"
+    return None
+
+
+INPUT_KINDS = ("not every argument's kind comes from what the code declares (a type hint the checker could use, a default "
+               "value, a literal the code compares it with, an isinstance check): ")
+
+
+def input_kinds_caveat(notes):
+    """The one caveat for a counterexample's arguments whose kind the code does not declare (child.input_kinds)."""
+    texts = [n.get("text", "") for n in notes if n.get("text")]
+    shown = "; ".join(texts[:3]) + (f"; and {len(texts) - 3} more" if len(texts) > 3 else "")
+    return INPUT_KINDS + shown
+
+
+def refused_by_the_system(outcome):
+    """Whether an outcome (a summary, see runtime.Outcome.summary) is the operating system refusing the call its
+    permission (EACCES or EPERM, which Python raises as PermissionError), not the sandbox's audit hook refusing it."""
+    return (isinstance(outcome, dict) and outcome.get("kind") == "raise" and outcome.get("error") == "builtins.PermissionError"
+            and str(outcome.get("message", "")).startswith("[Errno"))
+
 
 def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=(), call_seconds=1.0, removed=(),
           set_sources=None, guessed=None, guessed_unknown=False):
@@ -321,12 +439,13 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
                        "or asyncio reporting a task's error that no one retrieved), compared for the whole run as lines "
                        "in any order: when a collection runs depends on how much each version allocates, so a program "
                        "may print these lines at another time, or not at all before it exits")
-    elif counterexample.get("difference") == "subtle":
-        detail = kind.split(": ", 1)[-1].replace(" (== holds)", "")
-        if old.get("kind") == "raise" and new.get("kind") == "raise":
-            caveats.append(f"both versions raise {str(old.get('error', '')).rsplit('.', 1)[-1]}; " + detail)
-        else:
-            caveats.append("the results are equal under ==; " + detail)
+    elif counterexample.get("difference") == "subtle" and not (old.get("kind") == "raise" and new.get("kind") == "raise"):
+        caveats.append("the results are equal under ==; " + kind.split(": ", 1)[-1].replace(" (== holds)", ""))
+    rejection = rejection_caveat(counterexample)
+    if rejection:   # (a subtle difference between two exceptions is said here, once)
+        caveats.append(rejection)
+    elif counterexample.get("difference") == "subtle" and old.get("kind") == "raise" and new.get("kind") == "raise":
+        caveats.append(f"both versions raise {error_name(old)}; " + kind.split(": ", 1)[-1].replace(" (== holds)", ""))
     if ("different order" in kind or "order of dict items" in kind) and (iterates_set(old_node, set_sources)
                                                                          or has_set_input(params)):
         caveats.append("the old version's order may come from iterating a set, which Python leaves unspecified")
@@ -353,8 +472,17 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
                        + ", which may need settings, files or a network that the sandbox does not provide")
     if counterexample.get("input_notes"):
         caveats.append("edge-case input (" + ", ".join(counterexample["input_notes"]) + ")")
-    if provenance_label == "guessed":
+    notes = counterexample.get("input_kinds")
+    if notes is not None:   # where each argument's kind came from (child.input_kinds)
+        if notes:
+            caveats.append(input_kinds_caveat(notes))
+        if provenance_label != "call site":
+            provenance_label = ("guessed" if any(n.get("from") == "guessed" for n in notes) else
+                                "inferred" if notes else "declared")
+    elif provenance_label == "guessed":
         caveats.append("the input's types were guessed (no type hints, defaults or telling use)")
+    elif provenance_label == "inferred" and not counterexample.get("load"):
+        caveats.append(INPUT_KINDS + "the input's kinds were inferred from how the code uses its parameters or from their names")
     if new.get("kind") == "raise" and new.get("error") in ("builtins.RecursionError", "RecursionError") \
             and new.get("raised_by") != "raise statement":
         caveats.append("the new version hit the recursion limit")
@@ -373,6 +501,9 @@ def grade(counterexample, provenance_label, old_node=None, seed_runs=(), params=
     if counterexample.get("hang"):   # set by the checker from the outcomes (see child.ran_past_limit), whatever the class says
         caveats.append(f"the new version ran past the time limit ({call_seconds:g} second{'' if call_seconds == 1 else 's'} "
                        "per call in the search, 10 in the confirmation runs): it hangs, or is far slower, on this input")
+    if any(refused_by_the_system(counterexample.get(side)) for side in ("old", "new")):
+        caveats.append("a version was refused by the operating system (PermissionError): the check ran the code as an "
+                       "unprivileged user, and with other privileges (as root, say) the difference may not show")
     if counterexample.get("fixture_elsewhere") is False:
         caveats.append("it depends on where the checker's sample folder is or its permissions: with a copy of the folder at "
                        "another place, with the permissions a repro script gives its own copy (the input's paths moved "
@@ -499,6 +630,7 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
         if places[version]:
             world["classes"] = places[version]   # see runtime.World.materialize
     explicit = infer.call_sites(sources, constructor or old_q) if not is_method else []
+    twin = load_twin(old_slicer, new_slicer, constructor or old_q)
     job = {
         "old": old_world, "new": new_world,
         "target_old": target(old_world, constructor or old_q, coroutine),
@@ -514,11 +646,141 @@ def build_job(old_tree, new_tree, path, change, budget=None, sources=(), real_pa
     }
     if unbuilt:
         job["notes"] = unbuilt
+    if twin is not None:
+        job["twin"] = twin   # see child.LoadTwin
     if real_packages == INSTALLED:
         job["packages"] = INSTALLED
         job["repo_tops"] = sorted(repo_top_names(old_tree, path) | repo_top_names(new_tree, path))
         job["sys_path"] = list(extra_paths)
     return job, None
+
+
+TWIN_REACH = 300   # modules followed at most when working out what a version's program always loads (loaded_at_top)
+
+
+def top_level(slicer, name):
+    """(is_package, top-level statements) of a module of the version, parsed if need be and without adding it to the
+    slice; None when the version has no such module.  A file Python cannot parse has no statements."""
+    module = slicer.modules.get(name) or slicer.__dict__.get("peeked", {}).get(name)
+    if module is not None:
+        return module.is_package, module.statements
+    cache = slicer.__dict__.setdefault("top_level", {})
+    if name not in cache:
+        found = (slicer.origin_path, slicer.origin_path.endswith("__init__.py")) if name == slicer.origin_name \
+            else slicer.resolver.find(name)
+        statements = []
+        if found is not None and found[0].endswith(".py"):
+            try:
+                statements = ast.parse(slicer.tree.read(found[0]) or "").body
+            except (SyntaxError, ValueError, RecursionError, MemoryError):
+                statements = []
+        cache[name] = None if found is None else (found[1], statements)
+    return cache[name]
+
+
+def loaded_at_top(slicer, wanted=()):
+    """The repository modules the version's program always loads when its entry module is imported: the entry module
+    and the packages above it, and every repository module (with the packages above it) that one of those imports with
+    a plain `import` or `from ... import` statement of its own top level, not inside an `if`, a `try`, a function or a
+    class, followed from module to module.  The walk stops once every module in `wanted` (when given) is found, or
+    after TWIN_REACH modules."""
+    entry = slicer.origin_name
+    found, queue = [], []
+
+    def add(name):
+        parts = name.split(".")
+        for i in range(1, len(parts) + 1):
+            candidate = ".".join(parts[:i])
+            if candidate not in found and (candidate == entry or slicer.resolver.find(candidate) is not None):
+                found.append(candidate)
+                queue.append(candidate)
+
+    add(entry)
+    wanted = set(wanted)
+    while queue and len(found) < TWIN_REACH and not (wanted and wanted <= set(found)):
+        name = queue.pop(0)
+        module = top_level(slicer, name)
+        if module is None:
+            continue
+        is_package, statements = module
+        for statement in statements:
+            if isinstance(statement, ast.Import):
+                for alias in statement.names:
+                    add(alias.name)
+            elif isinstance(statement, ast.ImportFrom):
+                source = absolute_module(name, is_package, statement)
+                if not source:
+                    continue
+                add(source)
+                for alias in statement.names:
+                    if alias.name != "*" and slicer.resolver.find(f"{source}.{alias.name}") is not None:
+                        add(f"{source}.{alias.name}")
+    return set(found)
+
+
+def statement_text(statement):
+    """A top-level statement's text, positions left out, for finding the same statement in the other version; None
+    for one nested too deeply to read."""
+    try:
+        return ast.dump(statement)
+    except (RecursionError, MemoryError):
+        return None
+
+
+def load_twin(old_slicer, new_slicer, old_q):
+    """The old version's own copy of the module-level statements that the new version's slice runs and the old
+    version's does not, where the old version's program runs them too: for each statement of the new slice in a module
+    the old version's program always loads when its entry module is imported (loaded_at_top), the top-level statement
+    of that module in the old version with the same text, unless the old slice runs it already; with what those
+    statements need (their slice, in the old version).  Returns {"world": that slice, as the runner's data, "lines":
+    {module: {new version's line: old version's line}}}, or None when there is no such statement.
+
+    Each version loads only its own slice, so a statement both versions' files run when they are imported (an import at
+    the top of both files, a module-level call) may run in the new version's slice alone, because only the new function
+    needs what it binds.  When it fails there as its module loads (a missing settings file, which the sandbox does not
+    have), the runner runs the old version's copy of it too (child.LoadTwin): where that fails in the same place with
+    an error of the same type, both versions' programs fail alike when they are imported, and the failure is not a
+    difference the change made.  A statement only the new version has (a new import at the top, a changed module-level
+    statement) has no copy here, and its failure stays a difference; so does one whose copy runs code the change made
+    (a changed function it calls), as the copy runs the old version's."""
+    seeds, lines = {}, {}
+    for name, chosen in new_slicer.selected.items():
+        if not chosen or name not in new_slicer.modules:
+            continue
+        old = top_level(old_slicer, name)
+        if old is None or not old[1]:
+            continue
+        texts = {}
+        for j, statement in enumerate(old[1]):
+            text = statement_text(statement)
+            if text is not None:
+                texts.setdefault(text, []).append(j)
+        ran = old_slicer.selected.get(name, set())
+        statements = new_slicer.modules[name].statements
+        for i in sorted(chosen):
+            text = statement_text(statements[i])
+            matches = texts.get(text) if text is not None else None
+            if not matches:
+                continue
+            j = matches.pop(0)
+            if j in ran:
+                continue
+            seeds.setdefault(name, set()).add(j)
+            lines.setdefault(name, {})[str(statements[i].lineno)] = old[1][j].lineno
+    if not seeds:
+        return None
+    reach = loaded_at_top(old_slicer, seeds)
+    seeds = {name: chosen for name, chosen in seeds.items() if name in reach}
+    if not seeds:
+        return None
+    twin = Slicer(old_slicer.tree, old_slicer.origin_path)
+    twin.origin_path = old_slicer.origin_path
+    for name, chosen in seeds.items():
+        module = twin.module(name)
+        if module is not None and not module.error:
+            twin.selected[name] |= chosen
+    twin._fixpoint()
+    return {"world": twin.world(old_q), "lines": {name: lines[name] for name in seeds}}
 
 
 def input_classes(params, self_spec):
@@ -811,13 +1073,69 @@ def guessed_imports(job, result, runs):
     return merge_guessed(*found), next((error for error in errors if error), None)
 
 
+def show_ordinary(job, result, candidate, claim, sandboxed, confirm, offered, tracked, grading):
+    """Show the more ordinary input the search process found for a counterexample (`candidate`, see
+    child.Search.ordinary_input) in place of the smallest one, when its repro script reproduces it as the smallest
+    one's did (two fresh processes, hash seeds 0 and 1: confirm_by_script, and the fixture moved elsewhere when its
+    input names the folder) and it is graded with exactly the same tier, caveats and provenance.  The verdict and
+    the grade are the smallest input's, worked out before this; the smallest input stays in the counterexample as
+    "minimal_input" (its call, input, outcomes and its repro script's digest and runs), and result["repro"] becomes
+    the shown input's.  Otherwise nothing changes but result["ordinary_input"]: "outcome" says why, "call" is the
+    input that was not shown and "repro" the runs of its script, when it ran."""
+    info = result["ordinary_input"]
+    if candidate is None:
+        return
+    info["call"] = candidate["call"]
+    if result.get("status") != "counterexample":
+        info["outcome"] = "not shown: the check did not end with a counterexample"
+        return
+    if not confirm or not (result.get("repro") or {}).get("reproduced"):
+        info["outcome"] = "not shown: no repro script confirmed the smallest input's counterexample"
+        return
+    shown = dict(result, counterexample=candidate)
+    record, runs = confirm_by_script(job, shown, claim, sandboxed)
+    info["repro"] = {k: record[k] for k in ("sha256", "runs", "reproduced")}
+    if not record["reproduced"]:
+        info["outcome"] = "not shown: its repro script did not reproduce it"
+        return
+    if repro.names_fixture(job, candidate):
+        candidate["fixture_elsewhere"] = confirm_elsewhere(job, shown, claim, sandboxed, runs)
+    if offered is not None and fixture_changed(offered):
+        info["outcome"] = "not shown: the fixture folder offered to path inputs changed"
+        return
+    imports, incomplete = None, None
+    if tracked:   # (what the search and the smallest input's runs imported, and what these runs did)
+        imports, incomplete = guessed_imports(job, result, runs)
+        incomplete = result.get("guessed_imports_error") or incomplete
+    graded = grading(candidate, record["runs"], imports, incomplete)
+    if graded != (result["tier"], result["caveats"], result["counterexample"]["provenance"]):
+        info["outcome"] = "not shown: it would be graded differently (" + "; ".join(graded[1])[:300] + ")"
+        return
+    smallest = result["counterexample"]
+    minimal = {"call": smallest["call"], "input": smallest["input"], "old": smallest["old"], "new": smallest["new"],
+               "repro": {k: result["repro"][k] for k in ("sha256", "runs", "reproduced")}}
+    if "fixture_elsewhere" in smallest:
+        minimal["fixture_elsewhere"] = smallest["fixture_elsewhere"]
+    result["counterexample"] = dict(candidate, provenance=graded[2], minimal_input=minimal)
+    result["repro"] = record
+    info.pop("repro")
+    info.pop("call")
+    info["outcome"] = "shown"
+    if tracked:
+        result["guessed_imports"] = imports
+
+
 def check_change(old_tree, new_tree, path, change, budget=None, sources=(), claim="", sandboxed=True,
                  confirm=True, real_packages=REAL_PACKAGES, extra_paths=(), guessed=None):
     """The result for one changed definition.  `guessed`: for a check whose `extra_paths` hold packages installed on a
     guess, the table of their files (guessed.table, made once per check by whoever installed them).  The result then
     has "guessed_imports": which of them the search and the confirmation runs imported ({project: [modules]}; see
     guessed_imports), and a counterexample that imported one is graded at most tier B, with a caveat that names them
-    (grade); a "no difference" result that imported one keeps its verdict and gets "guessed_note"."""
+    (grade); a "no difference" result that imported one keeps its verdict and gets "guessed_note".
+
+    Bookkeeping of time, which changes no limit and no verdict: "seconds" is the whole check; "job_seconds" the
+    search's sandboxed process, from its start to its result (null when no job ran); "load_seconds" the part of it
+    spent loading the modules of both versions (null when the process wrote no result)."""
     started = time.monotonic()
     base = {"path": path, "qualname": change["qualname"], "new_qualname": change.get("new_qualname"),
             "change": change["status"], "changed_lines": {"old": change.get("changed_old", []), "new": change.get("changed_new", [])}}
@@ -828,7 +1146,8 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     except RecursionError:
         job, reason = None, "slicing recursion limit"
     if job is None:
-        return dict(base, status="unknown", reason=reason, seconds=round(time.monotonic() - started, 3))
+        return dict(base, status="unknown", reason=reason, seconds=round(time.monotonic() - started, 3), job_seconds=None,
+                    load_seconds=None)
     job["sandbox"] = sandboxed
     tracked = guessed is not None and real_packages == INSTALLED
     if tracked and (guessed.get("files") or {}):
@@ -836,7 +1155,12 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
     offered = offer_fixture(job) if sandboxed else None
     try:
         seconds = job["budget"]["seconds"]
-        result = sandbox.run_job(job, seconds=seconds * 3 + 40, drop=sandboxed)
+        job["process_seconds"] = seconds * 3 + 40   # (the search process's limit: see child.Search.ordinary_skip)
+        job_started = time.monotonic()
+        result = sandbox.run_job(job, seconds=job["process_seconds"], drop=sandboxed)
+        result["job_seconds"] = round(time.monotonic() - job_started, 3)
+        result.setdefault("load_seconds", None)   # the process wrote no result
+        candidate = result.pop("ordinary_candidate", None)   # a more ordinary input (see show_ordinary)
         result.update(base)
         if job.get("notes"):
             result["notes"] = list(job["notes"]) + list(result.get("notes") or [])
@@ -887,19 +1211,22 @@ def check_change(old_tree, new_tree, path, change, budget=None, sources=(), clai
             result.pop("guessed_imports_error", None)
             if incomplete:
                 result["guessed_imports_error"] = incomplete
+        def grading(counterexample, runs, imports, incomplete):
+            return grade(counterexample, provenance(job["params"], job.get("self")), change.get("old"), runs,
+                         [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])],
+                         job["budget"].get("call_timeout", 1.0),
+                         sorted({n for info in job["new"]["modules"].values() for n in info.get("undefined", ())}),
+                         set_sources=set_names(parse_quietly(old_tree.read(path))), guessed=imports,
+                         guessed_unknown=bool(incomplete))
         if result.get("status") == "counterexample":
-            tier, caveats, label = grade(result["counterexample"], provenance(job["params"], job.get("self")), change.get("old"),
-                                         (result.get("repro") or {}).get("runs", ()),
-                                         [p.get("spec") for p in job["params"]] + [p.get("spec") for p in (job.get("self") or {}).get("params", [])],
-                                         job["budget"].get("call_timeout", 1.0),
-                                         sorted({n for info in job["new"]["modules"].values() for n in info.get("undefined", ())}),
-                                         set_sources=set_names(parse_quietly(old_tree.read(path))),
-                                         guessed=imports, guessed_unknown=bool(incomplete))
+            tier, caveats, label = grading(result["counterexample"], (result.get("repro") or {}).get("runs", ()), imports, incomplete)
             result["tier"] = tier
             result["caveats"] = caveats
             result["counterexample"]["provenance"] = label
         elif result.get("status") == "no_difference" and (imports or incomplete):
             result["guessed_note"] = guessed_note(imports) if imports else GUESSED_UNKNOWN
+        if "ordinary_input" in result:
+            show_ordinary(job, result, candidate, claim, sandboxed, confirm, offered, tracked, grading)
     finally:
         if offered is not None:   # (see "Checks in flight" in fixture.py)
             fixture.release()
@@ -922,8 +1249,16 @@ def check_file(old_tree, new_tree, path, budget=None, sources=(), claim="", sand
                         "reason": change.get("reason")})
             continue
         if change["status"] in ("modified", "renamed", "affected"):
-            out.append(check_change(old_tree, new_tree, path, change, budget, sources or (old_source, new_source), claim,
-                                    sandboxed, real_packages=real_packages, extra_paths=extra_paths, guessed=guessed))
+            try:
+                out.append(check_change(old_tree, new_tree, path, change, budget, sources or (old_source, new_source), claim,
+                                        sandboxed, real_packages=real_packages, extra_paths=extra_paths, guessed=guessed))
+            except Exception as error:
+                # One function's failure (a result from the sandbox the checker cannot use, which the code under test
+                # can forge) costs that function its result, not every other function's: it is unknown, and says why.
+                traceback.print_exc(file=sys.stderr)
+                out.append({"path": path, "qualname": change.get("qualname"), "new_qualname": change.get("new_qualname"),
+                            "change": change["status"], "status": "unknown",
+                            "reason": f"the checker failed on this function ({type(error).__name__})"})
         else:
             out.append({"path": path, "qualname": change.get("qualname"), "change": change["status"], "status": "not_compared",
                         "reason": change.get("reason") or change["status"]})

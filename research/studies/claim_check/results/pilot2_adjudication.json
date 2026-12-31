@@ -1,0 +1,178 @@
+{
+ "about": "Second pilot (plan revision 24), 30 Dec 2026: the 24 distinct counterexamples of the 60 pull requests run with engine b8a6252. Two automated reviewers (R1, R2) answered every packet and a third (R3) answered where their confirmations differed, each in a fresh session given only adjudication.md's Instructions and that one packet, with no lookups and no code run: each of the 49 sessions read those two files and nothing else. The family of the reviewing model is not named. The person check of the 20% subset is not done yet: the founders do it before any counterexample is reported to a maintainer. The kc2 block compares the tier-A share with KC2's line of 70%: it is the pilot's estimate of KC2's quantity, not KC2, which the plan measures on the main sample, and the main sample did not run (KC1 fired); final means every tier-A packet is decided.",
+ "packets": 24,
+ "answers": 48,
+ "third_answers": 1,
+ "reviewers": [
+  "R1",
+  "R2",
+  "R3"
+ ],
+ "confirmed": {
+  "A": {
+   "count": 3,
+   "of": 15,
+   "share": 0.2,
+   "interval_95": [
+    0.0433,
+    0.4809
+   ]
+  },
+  "B": {
+   "count": 2,
+   "of": 9,
+   "share": 0.2222,
+   "interval_95": [
+    0.0281,
+    0.6001
+   ]
+  },
+  "all": {
+   "count": 5,
+   "of": 24,
+   "share": 0.2083,
+   "interval_95": [
+    0.0713,
+    0.4215
+   ]
+  }
+ },
+ "kc2": {
+  "tier_A_share": 0.2,
+  "line": 0.7,
+  "result": "below the line",
+  "final": true,
+  "tier_A_not_decided": 0
+ },
+ "not_confirmed_why": {
+  "A": {
+   "stated": 5,
+   "input does not fit": 5,
+   "both": 2,
+   "mixed": 0
+  },
+  "B": {
+   "stated": 0,
+   "input does not fit": 3,
+   "both": 3,
+   "mixed": 1
+  }
+ },
+ "by_claim_type": {
+  "refactor": {
+   "A": {
+    "count": 3,
+    "of": 15,
+    "share": 0.2,
+    "interval_95": [
+     0.0433,
+     0.4809
+    ]
+   },
+   "B": {
+    "count": 2,
+    "of": 9,
+    "share": 0.2222,
+    "interval_95": [
+     0.0281,
+     0.6001
+    ]
+   },
+   "all": {
+    "count": 5,
+    "of": 24,
+    "share": 0.2083,
+    "interval_95": [
+     0.0713,
+     0.4215
+    ]
+   }
+  }
+ },
+ "by_merged": {
+  "merged": {
+   "A": {
+    "count": 2,
+    "of": 11,
+    "share": 0.1818,
+    "interval_95": [
+     0.0228,
+     0.5178
+    ]
+   },
+   "B": {
+    "count": 2,
+    "of": 9,
+    "share": 0.2222,
+    "interval_95": [
+     0.0281,
+     0.6001
+    ]
+   },
+   "all": {
+    "count": 4,
+    "of": 20,
+    "share": 0.2,
+    "interval_95": [
+     0.0573,
+     0.4366
+    ]
+   }
+  },
+  "not merged": {
+   "A": {
+    "count": 1,
+    "of": 4,
+    "share": 0.25,
+    "interval_95": [
+     0.0063,
+     0.8059
+    ]
+   },
+   "B": {
+    "count": 0,
+    "of": 0,
+    "share": null,
+    "interval_95": null
+   },
+   "all": {
+    "count": 1,
+    "of": 4,
+    "share": 0.25,
+    "interval_95": [
+     0.0063,
+     0.8059
+    ]
+   }
+  }
+ },
+ "not_decided": {
+  "count": 0,
+  "needs_third": 0,
+  "fewer_than_two_answers": 0
+ },
+ "third_answers_ignored": 0,
+ "agreement": {
+  "pairs": 24,
+  "fits": {
+   "agree": 22,
+   "raw": 0.9166666666666666,
+   "kappa": 0.8688524590163932
+  },
+  "stated": {
+   "agree": 23,
+   "raw": 0.9583333333333334,
+   "kappa": 0.915492957746479
+  },
+  "confirmed": {
+   "agree": 23,
+   "raw": 0.9583333333333334,
+   "kappa": 0.8823529411764707
+  }
+ },
+ "person_check": {
+  "seed": 20261224,
+  "percent": 20,
+  "packets": 5
+ }
+}

@@ -41,10 +41,11 @@ the calls whose results show them are set aside, as they are there anyway).
 
 Repro scripts carry this module: a script whose input names the folder uses it where the check had it.  If it
 is missing there, the script makes it again: in the same place when that is where the checker keeps it for the
-user running the script, else in a new temporary folder (owner-writable) that the input's paths are moved to,
-and which the script removes when it ends (for_script, moved, discard).  The checker tries such a script on a
-second copy before it reports the counterexample (elsewhere): one in a new folder named as a script names its
-own, with the modes a script's copy has, in a place whose path shares no folder name with the fixture's (/srv,
+user running the script, else in a new temporary folder that the input's paths are moved to (with the modes the
+checker's folder had: read-only when it was the one root keeps), and which the script removes when it ends
+(for_script, moved, discard).  The checker tries such a script on a second copy before it reports the
+counterexample (elsewhere): one in a new folder named as a script names its own, with the fixture's modes and
+owned by the user who runs the code, as a script's copy is owned by whoever runs it, in a place whose path shares no folder name with the fixture's (/srv,
 /opt or /var/lib as root; it cannot be the temporary folder a script would use, which the sandbox may not see).
 Standard library only.
 """
@@ -72,6 +73,7 @@ SAFE_ROOT = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234
 # Where a second copy of the fixture can go as root (elsewhere): folders every user can enter and only root can
 # write in, none of them under a folder the sandbox may see as its own (PRIVATE_TEMP), in order of preference.
 ELSEWHERE_BASES = ("/srv", "/opt", "/var/lib")
+SANDBOX_UID = 65534   # the user the sandbox runs the code as when the checker runs as root (sandbox.NOBODY)
 COPY_PREFIX = "claimcheck-fixture-"   # the new folder a copy made for a script, or a second copy, goes in
 
 # (path in the folder, contents or None for a folder, modification time).  The folder itself first; parents
@@ -247,10 +249,11 @@ def _remove(path):
             child = os.path.join(folder, name)
             if os.path.isdir(child) and not os.path.islink(child):
                 writable(child)
-    try:
-        writable(path)
-    except OSError:
-        pass
+    if os.geteuid() != 0:   # (root needs no write permission; nor does it change modes in a copy another user owned)
+        try:
+            writable(path)
+        except OSError:
+            pass
     shutil.rmtree(path, ignore_errors=True)
 
 
@@ -453,26 +456,44 @@ def for_script(root):
                 return root, f"made the checker's fixture folder at {root}"
         except OSError:
             pass
-    folder = None
-    try:
-        folder = tempfile.mkdtemp(prefix=COPY_PREFIX)
-        moved_root = os.path.join(folder, NAME)
-        if set(moved_root) <= SAFE_ROOT:
-            build_at(moved_root, public=False, writable=True)
-            if intact(moved_root):
-                return moved_root, (f"the checker's fixture folder is not at {root} here; made it at {moved_root} "
-                                    "instead (removed when the script ends), and the input's paths point there")
-    except OSError:
-        pass
-    if folder is not None:
-        _remove(folder)
+    # The copy has the modes the checker's own folder had (read-only where the checker ran as root), so that code
+    # whose result hangs on whether it may write there sees in this copy what it saw in the check.
+    writable = root != location(uid=0)
+    for base in temporary_folders():
+        folder = None
+        try:
+            folder = tempfile.mkdtemp(prefix=COPY_PREFIX, dir=base)
+            moved_root = os.path.join(folder, NAME)
+            if set(moved_root) <= SAFE_ROOT:   # (else another temporary folder: the input's paths are moved as text)
+                build_at(moved_root, public=False, writable=writable)
+                if intact(moved_root):
+                    return moved_root, (f"the checker's fixture folder is not at {root} here; made it at {moved_root} "
+                                        "instead (removed when the script ends), and the input's paths point there")
+        except OSError:
+            pass
+        if folder is not None:
+            _remove(folder)
     return None, f"this script needs the checker's fixture folder at {root}, which is missing here and cannot be made"
+
+
+def temporary_folders():
+    """Where for_script may make a copy, in order: the temporary folder Python finds (it honours TMPDIR), then /tmp
+    and /var/tmp, for a TMPDIR whose path holds a character a copy's path may not (SAFE_ROOT)."""
+    try:
+        first = [tempfile.gettempdir()]
+    except OSError:   # (none it can use)
+        first = []
+    found = []
+    for base in first + ["/tmp", "/var/tmp"]:
+        if base not in found and os.path.isdir(base):
+            found.append(base)
+    return found
 
 
 def discard(root):
     """Remove a copy that for_script made in a new temporary folder, with that folder; nothing else."""
     folder = os.path.dirname(root)
-    temporary = {tempfile.gettempdir(), os.path.realpath(tempfile.gettempdir())}
+    temporary = set(temporary_folders()) | {os.path.realpath(base) for base in temporary_folders()}
     if os.path.basename(root) == NAME and os.path.basename(folder).startswith(COPY_PREFIX) \
             and os.path.dirname(folder) in temporary:
         _remove(folder)
@@ -510,8 +531,10 @@ def elsewhere(root):
     """A second copy of the fixture, for the checker to confirm a counterexample whose input names the fixture the
     way a repro script run by another user or on another machine would (for_script, moved): with the input's
     paths moved to a copy at a place whose path shares no folder name with the fixture's (elsewhere_base), in a
-    new folder named as a script names its own, with the modes a script's copy has (owner-writable).  None when
-    it cannot be made.  remove_copy takes it away."""
+    new folder named as a script names its own.  It has the fixture's modes and, as a script's own copy is owned by
+    whoever runs the script, it is owned by the user who runs the code (the sandbox's user, when the checker runs
+    as root): a difference that hangs on who owns the folder does not come back there.  None when it cannot be
+    made.  remove_copy takes it away."""
     base = elsewhere_base(root)
     if base is None:
         return None
@@ -521,7 +544,10 @@ def elsewhere(root):
         public = os.geteuid() == 0
         os.chmod(folder, 0o755 if public else 0o700)
         copy = os.path.join(folder, NAME)
-        if set(copy) <= SAFE_ROOT and build_at(copy, public=public, writable=True) == copy and intact(copy):
+        if set(copy) <= SAFE_ROOT and build_at(copy, public=public) == copy and intact(copy):
+            if public:   # owned by the user who runs the code, as a script's own copy is
+                for rel, _, _ in TREE:
+                    os.lchown(os.path.join(copy, rel) if rel else copy, SANDBOX_UID, SANDBOX_UID)
             return copy
     except OSError:
         pass

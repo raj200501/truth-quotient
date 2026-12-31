@@ -9,7 +9,7 @@ The code under test runs in a sandboxed subprocess (see tq/claimcheck/sandbox.py
 Exit status: 1 if a changed function has a reproduced tier-A counterexample (with --fail-on B, also one
 with a caveat); 2 if the check could not run: an invalid argument, a --pr URL, --repo, --base or --head
 that cannot be read, a --claim-body-file that cannot be read when --require-claim is given, a --guessed file
-that cannot be read or names no projects, a pull request that could not be fetched, or an internal error;
+that cannot be read or holds no project list, a pull request that could not be fetched, or an internal error;
 else 0 (also when nothing could be checked).
 
 With --package-path folders that a guess filled (packages the code imports but nothing in the repository
@@ -20,6 +20,7 @@ difference" result whose run imported one gets a note (engine.check_change).
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -78,15 +79,25 @@ def compared(result):
     return counts.get("examples", 0) - set_aside(result)[0]
 
 
+_CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
+
+
+def one_line(text):
+    """`text` on one line, its line breaks and other control characters escaped (\\n, \\x1b): the terminal report
+    quotes the code under test, and a line it starts must not read as a line of the checker's own (a GitHub
+    workflow command starts a line with "::"; a terminal acts on escape sequences)."""
+    return _CONTROL.sub(lambda m: {"\n": "\\n", "\r": "\\r"}.get(m.group(), f"\\x{ord(m.group()):02x}"), str(text))
+
+
 def fmt_outcome(outcome):
     if not outcome:
         return "?"
-    after = f"; afterwards {outcome['state']}" if outcome.get("state") else ""
+    after = f"; afterwards {one_line(outcome['state'])}" if outcome.get("state") else ""
     if outcome.get("kind") == "return":
-        return f"returns {outcome.get('value')}{after}"
+        return f"returns {one_line(outcome.get('value'))}{after}"
     if outcome.get("kind") == "raise":
-        return f"raises {outcome.get('error')}: {outcome.get('message', '')[:120]}{after}"
-    return outcome.get("kind", "?")
+        return f"raises {one_line(outcome.get('error'))}: {one_line(outcome.get('message', '')[:120])}{after}"
+    return one_line(outcome.get("kind", "?"))
 
 
 def coverage_text(result):
@@ -115,14 +126,18 @@ def report(results, claim, out=None):
         status = r.get("status")
         if status == "counterexample":
             ce = r["counterexample"]
-            print(f"\nDIFFERS   {name}  ({ce['class']}; evidence tier {r.get('tier', '?')})", file=out)
-            print(f"  call:  {ce['call']}", file=out)
+            print(f"\nDIFFERS   {name}  ({one_line(ce['class'])}; evidence tier {r.get('tier', '?')})", file=out)
+            if ce.get("minimal_input"):   # (see engine.show_ordinary)
+                print(f"  call:  {one_line(ce['call'])}  (the most ordinary input found that shows this difference)", file=out)
+                print(f"  smallest input found: {one_line(ce['minimal_input']['call'])}", file=out)
+            else:
+                print(f"  call:  {one_line(ce['call'])}", file=out)
             print(f"  old:   {fmt_outcome(ce['old'])}", file=out)
             print(f"  new:   {fmt_outcome(ce['new'])}", file=out)
             for caveat in r.get("caveats") or []:
-                print(f"  caveat: {caveat}", file=out)
+                print(f"  caveat: {one_line(caveat)}", file=out)
             if ce.get("slow"):
-                print(f"  note: {ce['slow']}", file=out)
+                print(f"  note: {one_line(ce['slow'])}", file=out)
             if r.get("repro_path"):
                 print(f"  repro: {r['repro_path']}  (reproduced in a fresh process: {r['repro']['reproduced']})", file=out)
         elif status == "no_difference":
@@ -135,32 +150,36 @@ def report(results, claim, out=None):
             print(f"  inputs typed from: {', '.join(r.get('inputs_from') or []) or '-'}. Not a proof.", file=out)
             if r.get("weak"):
                 w = r["weak"][0]
-                print(f"  note: on an input the old version rejected, they differ ({w.get('class')}): {w['call']} "
+                print(f"  note: on an input the old version rejected, they differ ({one_line(w.get('class'))}): {one_line(w['call'])} "
                       f"(old {fmt_outcome(w['old'])}; new {fmt_outcome(w['new'])})", file=out)
             if r.get("guessed_note"):
-                print(f"  note: {r['guessed_note']}", file=out)
+                print(f"  note: {one_line(r['guessed_note'])}", file=out)
         elif status == "unknown":
             print(f"\nUNKNOWN   {name}", file=out)
-            print(f"  {r.get('reason')}", file=out)
+            print(f"  {one_line(r.get('reason'))}", file=out)
         elif status == "not_compared" and r.get("change") in ("added", "removed"):
             print(f"\n{r['change'].upper():9} {name}", file=out)
         elif status == "skipped":
             print(f"\nNOT COMPARED  {r.get('path')}  ({r.get('reason')})", file=out)
         elif status == "not_compared" and (r.get("change") == "uncovered" or (r.get("change") == "unparsable" and r.get("qualname"))):
             print(f"\nNOT CHECKED  {r.get('path')}::{r.get('qualname')}", file=out)
-            print(f"  {r.get('reason')}", file=out)
+            print(f"  {one_line(r.get('reason'))}", file=out)
         elif status == "not_compared" and r.get("change") == "unparsable":   # the whole file
             print(f"\nNOT CHECKED  {r.get('path')}", file=out)
-            print(f"  {r.get('reason')}", file=out)
+            print(f"  {one_line(r.get('reason'))}", file=out)
         if status in ("counterexample", "no_difference", "unknown"):
             for note in r.get("notes") or []:
-                print(f"  note: {note}", file=out)
+                print(f"  note: {one_line(note)}", file=out)
+    if differ:
+        print(f"\n{TIER_RULE}.", file=out)
     sample = sample_folder_text(results)
     if sample:
         print(f"\n{sample.replace('`', '')}", file=out)
     packages = packages_text(results)
     if packages:
         print(f"\n{packages.replace('`', '')}", file=out)
+    if any(r.get("repro_path") for r in results):
+        print(f"\n{REPRO_WARNING}", file=out)
 
 
 def sample_folder_text(results):
@@ -179,8 +198,23 @@ def code(text):
     text = " ".join(str(text).split()).replace("|", "\\|")
     if len(text) > 160:
         text = text[:157] + "..."
-    fence = "``" if "`" in text else "`"
-    return f"{fence} {text} {fence}" if fence == "``" else f"`{text}`"
+    if "`" not in text:
+        return f"`{text}`"
+    # A fence longer than any run of backticks in the text, padded with spaces (CommonMark), so that no run in the
+    # text, which the code under test may have returned, can close the span and let markdown out into the comment.
+    longest = max(len(run) for run in re.findall(r"`+", text))
+    fence = "`" * (longest + 1)
+    return f"{fence} {text} {fence}"
+
+
+_MARKDOWN = re.compile(r"[\\`*_\[\]<>!#~&]")
+
+
+def plain(text):
+    """Text for a markdown table cell, read as text: on one line, with no "|" to end the cell, and markdown's
+    characters escaped.  A caveat quotes names from the code under test (an exception class can be named
+    "**x** [y](z)"), and none of it may read as the comment's own markup."""
+    return _MARKDOWN.sub(lambda m: "\\" + m.group(), " ".join(str(text).split()).replace("|", "/"))
 
 
 # Errors whose message names what is missing: the message is the explanation.
@@ -202,7 +236,8 @@ def outcome_cell(outcome):
 
 def failing(r, fail_on="A"):
     """Whether a result contradicts the claim outright: a counterexample of a tier that fails the check
-    (tier A by default; tier B carries a caveat such as an edge-case input or a difference == does not see)."""
+    (tier A by default; tier B carries a caveat such as an input both versions reject, an argument whose kind the
+    code does not declare, an edge-case input or a difference == does not see)."""
     return r.get("status") == "counterexample" and r.get("tier", "B") in (("A",) if fail_on == "A" else ("A", "B"))
 
 
@@ -213,14 +248,38 @@ def difference_rows(rows):
         evidence = f"tier {r.get('tier', '?')}" + (f": {'; '.join(r['caveats'])}" if r.get("caveats") else "")
         if ce.get("slow"):
             evidence += f" (note: {ce['slow']})"
-        lines.append(f"| {code(r['path'] + '::' + r['qualname'])} | {code(ce['call'])} | {outcome_cell(ce['old'])} | "
-                     f"{outcome_cell(ce['new'])} | {evidence.replace('|', '/')} |")
+        call = code(ce["call"])
+        if ce.get("minimal_input"):   # (see engine.show_ordinary, and ORDINARY_NOTE)
+            call += f"<br>smallest: {code(ce['minimal_input']['call'])}"
+        lines.append(f"| {code(r['path'] + '::' + r['qualname'])} | {call} | {outcome_cell(ce['old'])} | "
+                     f"{outcome_cell(ce['new'])} | {plain(evidence)} |")
     return lines
 
 
+ORDINARY_NOTE = ("Where a call has a smallest input under it, the call shown is the most ordinary input found that shows the "
+                 "same difference, and the smallest is the one the search shrank it to; both reproduced in fresh processes.")
+
+
+def ordinary_note(rows):
+    """ORDINARY_NOTE, for a comment with a row that shows a more ordinary input than the smallest one; else ""."""
+    return ORDINARY_NOTE if any((r.get("counterexample") or {}).get("minimal_input") for r in rows) else ""
+
+
 # What a caveat can be, for the comment's text about differences that carry one.
-CAVEAT_KINDS = ("such as an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a "
+CAVEAT_KINDS = ("such as an input both versions reject or only the new version accepts, an argument of a kind the code does "
+                "not declare, an edge-case input, a difference <code>==</code> does not see, a stand-in for missing code, or a "
                 "package installed on a guess")
+
+# What tier A needs, for the report and the comment (see engine.grade).
+TIER_RULE = ("Tier A needs the old version to have accepted the input (returned, not raised) or to have rejected it by a "
+             "check of the changed function's own (a raise statement or sys.exit call in it), every argument to be of a kind "
+             "the code declares (a type hint, a default value, a literal the code compares it with, an isinstance check), "
+             "and no other caveat; every other difference is tier B, with the caveats that say why")
+
+
+# Said wherever the report points to the repro scripts: they run outside the sandbox (see repro.WARNING).
+REPRO_WARNING = ("A repro script runs the pull request's code with no sandbox, as whoever runs it: run it only in a "
+                 "throwaway container or virtual machine.")
 
 
 def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="sandbox"):
@@ -237,12 +296,16 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
     lines = []
     needs = "standard library only" if not packages_used(differ + caveated) else "standard library, plus any installed package a script names"
     reproduced = ("Each row reproduced in fresh processes. " + (f"Repro scripts ({needs}; exit status 1 when the "
-                  f"versions differ): {repro_link}" if repro_link else f"Each has a standalone repro script ({needs})."))
+                  f"versions differ): {repro_link}." if repro_link else f"Each has a standalone repro script ({needs}).")
+                  + " " + REPRO_WARNING)
+    if ordinary_note(differ + caveated):
+        reproduced += " " + ordinary_note(differ + caveated)
     if differ:
         lines.append(f"### Claim Check: the claim \"{claim_text}\" is contradicted")
         lines.append("")
         lines.append(f"{len(differ)} of {len(checked)} changed function(s) behave differently from the version they replace, "
-                     "on inputs the old version handled.")
+                     "on inputs the old version handled" + (" (tier A: inputs it accepted or its own check rejected, "
+                                                            "every argument of a kind the code declares)." if fail_on == "A" else "."))
         lines.append("")
         lines += difference_rows(differ)
         lines.append("")
@@ -274,7 +337,7 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
             + (f"; note: {r['guessed_note']}" if r.get("guessed_note") else "") + ")" for r in same[:10]))
     if unknown:
         lines.append("")
-        lines.append("Not checked: " + "; ".join(f"{code(r.get('qualname') or r.get('path'))}: {(r.get('reason') or 'unknown')[:120]}"
+        lines.append("Not checked: " + "; ".join(f"{code(r.get('qualname') or r.get('path'))}: {code((r.get('reason') or 'unknown')[:120])}"
                                                  for r in unknown[:10]))
     gone = [r for r in results if r.get("status") == "skipped"]
     gone += [r for r in results if r.get("status") == "not_compared" and r.get("change") in ("added", "removed")]
@@ -296,7 +359,7 @@ def markdown_report(results, claim, repro_link=None, fail_on="A", isolation="san
     lines.append("<sub>Claim Check runs the old and the new version of each changed function on generated inputs, "
                  + FOOTER_ISOLATION.get(isolation, FOOTER_ISOLATION["sandbox"]) + ". A difference counts only on an input the old "
                  "version handled (it returned, rejected the input with an error it raises on purpose, or exited through "
-                 "<code>sys.exit</code>) and only if it repeats in fresh processes.</sub>")
+                 "<code>sys.exit</code>) and only if it repeats in fresh processes. " + TIER_RULE + ".</sub>")
     return "\n".join(lines) + "\n"
 
 
@@ -320,12 +383,20 @@ def isolation_level(sandboxed, layers=None, results=()):
     return "sandbox" if isolated(layers) and not short_runs(results) else "audit-hook"
 
 
+def repro_runs(result):
+    """Every run of a repro script behind one result: the shown counterexample's, the smallest input's when a more
+    ordinary one is shown in its place, and those of a more ordinary input that was not shown (engine.show_ordinary)."""
+    yield from (result.get("repro") or {}).get("runs") or []
+    yield from (((result.get("counterexample") or {}).get("minimal_input") or {}).get("repro") or {}).get("runs") or []
+    yield from ((result.get("ordinary_input") or {}).get("repro") or {}).get("runs") or []
+
+
 def run_layers(results):
     """The layers each run behind the results had (see sandbox._layers_of): every search's and every confirming run's."""
     for result in results:
         if result.get("layers"):
             yield result["layers"]
-        for run in (result.get("repro") or {}).get("runs") or []:
+        for run in repro_runs(result):
             if run.get("layers"):
                 yield run["layers"]
 

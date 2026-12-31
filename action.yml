@@ -31,29 +31,30 @@ inputs:
       The install runs outside the sandbox, so it runs in a copy of the base branch's files at its tip: the pull
       request's own files take no part in it (a pull request can still edit the workflow file itself, as on any
       pull_request workflow). Like any CI install it runs your dependencies' install code; if it fails, the check
-      still runs and the report says so.
+      still runs and the report says so. The install runs only where the check gets root (sandbox: auto with
+      passwordless sudo, or a root runner); on a runner that is not root, with sandbox: user or without sudo,
+      nothing is installed, because packages are stand-ins there.
     default: auto
   torch-index:
     description: >-
-      cpu: every pip install of the action (the checker's own, and the project's dependencies with install: auto)
+      cpu: a pip install of the project's dependencies (install: auto) that names torch, torchvision or torchaudio
       gets PyTorch's index of builds for the CPU alone, https://download.pytorch.org/whl/cpu, as an extra index. torch
       from PyPI is the build for GPUs, which brings CUDA libraries (29 wheels, 3.1 GB for torch 2.16.0) that
       code under test on a runner's CPU never uses and that can fill the runner's disk, and that does not load in
       the checker's sandbox, whose runs get 2 GiB of address space; from that index torch is one wheel of 223 MB,
-      which loads there. PyPI stays the main index and pip takes each package's newest version from either, so a
-      pin such as torch==2.16.0 gets 2.16.0+cpu, the same version built for the CPU; the 30 general packages that index
-      also serves (jinja2, numpy, pillow, requests, setuptools and more) come from PyTorch's server when it has their
-      newest version.
-      Before the project's dependencies are installed the action checks that the index answers, and installs without
-      it when it does not; the checker's own install does not check, so on a runner that cannot reach the index it
-      waits for pip's retries (about 8 seconds a package) before going on without it. A custom install command gets
-      no extra index. pypi: PyPI alone.
+      which loads there. A pin such as torch==2.16.0 gets 2.16.0+cpu, the same version built for the CPU. pip takes
+      each package's newest version from any index it reads, so no other install gets the extra index: not the
+      checker's own, not one that does not name torch (a project that gets torch only through another package
+      gets it from PyPI), and not one where the workflow configured an index of its own (PIP_INDEX_URL,
+      PIP_EXTRA_INDEX_URL, an index option in a requirement file, or pip's configuration). Before such an install
+      the action checks that the index answers, and installs without it when it does not. A custom install command
+      gets no extra index. pypi: PyPI alone.
     default: cpu
   check:
     description: "claims: only pull requests whose title or description claims unchanged behavior. all: every pull request."
     default: claims
   fail-on:
-    description: "A: fail on counterexamples without a caveat. B: also on those with a caveat. none: report only."
+    description: "A: fail on counterexamples without a caveat (tier A: the old version accepted the input or rejected it by a check of the changed function's own, a raise statement or sys.exit call in it, and every argument is of a kind the code declares through a type hint, a default, a literal it is compared with or an isinstance check). B: also on those with a caveat (tier B: among others, an input both versions reject or only the new version accepts, unless the old version rejected it by a check of the changed function's own, or an argument whose kind was inferred). none: report only."
     default: A
   comment:
     description: "always, on-difference or never: whether to post (and keep updating) one comment on the pull request."
@@ -65,8 +66,8 @@ inputs:
     default: "300"
   seconds:
     description: >-
-      Time budget for the generated ordinary inputs of each changed function, in seconds. The fixed edge cases may
-      take as long again and the generated edge cases about a third of it. The search for one function is stopped
+      Time budget for the generated ordinary inputs of each changed function, in seconds. The boundary values and
+      the fixed edge cases may each take as long again, and the generated edge cases about a third of it. The search for one function is stopped
       after about three times this plus 50 seconds of wall-clock time; a difference it finds is then confirmed by
       two fresh runs of up to 70 seconds each.
     default: "10"
@@ -76,10 +77,11 @@ inputs:
   sandbox:
     description: >-
       auto: run the check through sudo when the runner allows it (GitHub-hosted runners do), so that the code
-      under test runs as the nobody user without network. user: run as the runner's own user.
+      under test runs as the nobody user without network. user: run as the runner's own user; on a runner
+      that is not root, no dependencies are then installed and packages are stand-ins.
     default: auto
   artifact-name:
-    description: Name of the artifact holding the repro scripts (change it when a job runs the action twice).
+    description: Name of the artifact holding the repro scripts (change it when a job runs the action twice). A repro script runs the pull request's code with no sandbox, as whoever runs it; run one only in a throwaway container or virtual machine.
     default: claim-check-repro
   github-token:
     description: Token used to comment. Needs pull-requests write permission.
@@ -105,14 +107,13 @@ runs:
     # the current directory (the pull request's files) ahead of the standard library and of site-packages.
     # Hypothesis at the version the published validations ran with (docs/CLAIM_CHECK.md): it generates the inputs,
     # so another version tries other ones and can change a verdict.
-    # PyTorch's index for the CPU alone as an extra index, unless torch-index is pypi (tq/claimcheck/deps.py names
-    # the same URL).
+    # From the workflow's own index alone: the checker needs no torch, and an extra index would serve its build
+    # backend and every package it installs (pip takes the newest version from any index).
     - name: Install Claim Check
       shell: bash
       env:
         PYTHONSAFEPATH: "1"
-        CC_EXTRA_INDEX: ${{ inputs.torch-index != 'pypi' && 'https://download.pytorch.org/whl/cpu' || '' }}
-      run: cd "$RUNNER_TEMP" && python -m pip install --disable-pip-version-check --quiet ${CC_EXTRA_INDEX:+--extra-index-url "$CC_EXTRA_INDEX"} "${GITHUB_ACTION_PATH}[claimcheck]" "hypothesis==6.173.2"
+      run: cd "$RUNNER_TEMP" && python -m pip install --disable-pip-version-check --quiet "${GITHUB_ACTION_PATH}[claimcheck]" "hypothesis==6.173.2"
 
     - name: Check the claim
       id: check

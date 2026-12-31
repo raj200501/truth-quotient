@@ -18,8 +18,9 @@ history.  Like any CI install, it runs the dependencies' own install code, as yo
 them.  Packages that the changed files (the modified Python files other than tests, as for the study's
 runner) import there but that nothing declares (tq/claimcheck/deps.py, guess) are a guess, so they get
 what the code under test gets: wheels only, an environment without credentials, and a folder of their
-own that only the sandbox imports from (install_inferred).  A guess never brings in a project that the
-repository declares anywhere: a pinned version that did not install stays a stand-in.  Nor is anything guessed
+own that only the sandbox imports from (install_inferred).  A guess never names a project that the
+repository declares anywhere; one can still come in as a requirement of a guessed package, and then counts as
+installed on a guess (it is in guessed.json, so its runs are graded as below).  Nor is anything guessed
 when the install of what the project declares failed: that install is all or nothing, so the versions it would
 have brought in are unknown, and a guess could bring in another.  What a guess installed comes at its newest
 version, which may not be the one the project's users run: the step lists it in guessed.json and hands that to
@@ -46,6 +47,7 @@ import ast
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -165,7 +167,7 @@ def install_pyproject(root):
 
 def install_command(setting, root, extra=()):
     """The command that installs the project's dependencies before the check, or None.  `extra`: more options for
-    pip (PyTorch's index, TorchIndex.options), given to the commands of `auto` only.
+    pip (PyTorch's index, TorchIndex.options, for an install that names torch), given to the commands of `auto` only.
 
     auto: requirements.txt (or requirements/base.txt and the like) if there is one; else the
     dependencies listed in pyproject.toml, each passed to pip as it is written; else, for a project
@@ -233,8 +235,9 @@ def install_base_dependencies(setting, repo, commit, paths=(), torch_index="cpu"
     """Install the dependencies that `commit` (the base branch's tip) declares, from a copy of its files, and
     with `install: auto` the packages that the changed files `paths` import there but nothing declares
     (install_inferred).  The install runs outside the sandbox, so the pull request's own files take no part
-    in it.  Both pip installs get PyTorch's index of builds for the CPU alone as an extra index (`torch_index`
-    "cpu", deps.TorchIndex: checked once, and left out when it does not answer), unless `torch_index` is "pypi".
+    in it.  A pip install that names torch, torchvision or torchaudio gets PyTorch's index of builds for the CPU
+    alone as an extra index (`torch_index` "cpu", deps.TorchIndex: never where the workflow configured an index of
+    its own, checked once, and left out when it does not answer), unless `torch_index` is "pypi".
     Returns (notes for the report, a folder of packages for the sandbox to import from or None)."""
     started = time.monotonic()
     setting = (setting or "").strip()
@@ -331,7 +334,8 @@ def install_inferred(base, paths, seconds, declared_failed=False, index=None):
         left = deadline - time.monotonic()
         command = [sys.executable, "-m", "pip", "install", PIP_QUIET, "--no-input", "--no-warn-script-location",
                    "--only-binary=:all:", "--target", folder, "-c", constraints,
-                   *(index.options(INFER_PIP_OPTIONS, environment) if index else ()), *INFER_PIP_OPTIONS, *requirements]
+                   *(index.options(INFER_PIP_OPTIONS, environment, requirements) if index else ()), *INFER_PIP_OPTIONS,
+                   *requirements]
         if left < 5:
             raise subprocess.TimeoutExpired(command, 0)
         return subprocess.run(command, cwd=home, env=environment, capture_output=True, text=True, timeout=left, umask=0o022)
@@ -428,8 +432,8 @@ def install_dependencies(setting, root, index=None):
     if command is None:
         return ""
     custom = command[0] == "bash"
-    if not custom and index is not None:
-        command = install_command(setting, root, index.options(environment=os.environ))
+    if not custom and index is not None:   # (PyTorch's index only for an install that names torch: deps.TorchIndex)
+        command = install_command(setting, root, index.options(environment=os.environ, requirements=command[5:], root=root))
     # A command from the workflow can hold a secret (a private index URL with its token): the report, which
     # becomes a pull request comment, names it only as the `install` command.
     shown = scrub(" ".join(["pip", *[c for c in command[3:] if c != PIP_QUIET]])) if not custom else ""
@@ -548,9 +552,15 @@ def check():
         command = ["sudo", "-n", "env", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*",
                    *([f"PYTHONPATH={pythonpath}"] if pythonpath else []), *command]
     print(f"Claim Check: comparing {old[:12]} (merge base) with {head[:12]} (head); sandbox as {how}", flush=True)
+    # The checker's output quotes the code under test (its exceptions' text, its values), and the runner reads lines
+    # of a step's output that start with "::" as workflow commands (annotations, add-mask).  GitHub's way to stop
+    # that: ::stop-commands:: with a token no one can guess, until the token is printed again.
+    token = secrets.token_hex(16)
+    print(f"::stop-commands::{token}", flush=True)
     try:
         done = subprocess.run(command, cwd=out, env=child)
     finally:
+        print(f"::{token}::", flush=True)
         if packages:
             shutil.rmtree(packages, ignore_errors=True)
     if how == "sudo":

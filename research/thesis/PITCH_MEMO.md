@@ -95,14 +95,16 @@ of three things ([`docs/CLAIM_CHECK.md`](../../docs/CLAIM_CHECK.md)):
   (the report gives how many);
 - "not checked", with the reason.
 
-- **Evidence.** On 80 standard-library functions it caught 242 of 318 planted changes (76.1%; 178 at tier A, the grade that fails a check by default), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it, also used to fix the engine (11 labels corrected after reading the code: 9 pairs written as behavior-preserving do differ, 2 written as different do not), it found 162 of 164 real differences, and gave no tier-A counterexample on any of the 176 behavior-preserving ones (56 of them got a tier-B flag, which the comment folds away). On real agent pull requests its reach fell
-  short of the bar its plan set in advance: in a 60-PR pilot it reached a verdict on 19 and needed 24, so no rate of
-  contradicted claims is published (below). Whether it is a product of its own or a feature of the holdout was left
-  to a later criterion (KC3 in [the study plan](../studies/claim_check/PLAN.md)), which the pilot did not reach.
+- **Evidence.** On 80 standard-library functions it caught 242 of 318 planted changes (76.1%; 48 at tier A, the grade that fails a check by default, which now also needs an input the old version accepted, or rejected by a check of the changed function's own, and every argument of a kind the code declares; 178 before), with no false positive on 289 behavior-preserving rewrites. On 340 old/new pairs written to fool it, also used to fix the engine (11 labels corrected after reading the code: 9 pairs written as behavior-preserving do differ, 2 written as different do not), it found 162 of 164 real differences (132 at tier A), and gave no tier-A counterexample on any of the 176 behavior-preserving ones (56 of them got a tier-B flag, which the comment folds away). On real agent pull requests its reach fell
+  short of the bar its plan set in advance, twice: two 60-PR pilots reached a verdict on 19 and then 20, and needed
+  24, so no rate of contradicted claims is published (below). Blind review of the second pilot's counterexamples
+  confirmed 3 of the 15 at tier A (95% CI 4–48%), so the grade that fails a check is not yet precise on real pull
+  requests. Whether it is a product of its own or a feature of the holdout was left to a later criterion (KC3 in
+  [the study plan](../studies/claim_check/PLAN.md)), which neither pilot reached.
 - **A first base rate, from a lab trial** (pre-registered; [trial](../studies/claim_check/refactor_trial/README.md)).
   Agents of one current frontier model refactored 60 small standard-library functions, told to keep behavior and
   able to run their code. Claim Check contradicted the claim in 1 of 108 refactors (0.9%; 95% CI
-  0.2–5.1%), on an argument outside what the docstring documents; it can miss differences, so more claims may be false. Three reading-only AI reviewers, between them, approved all 108. If real agent pull
+  0.2–5.1%), on an argument outside what the docstring documents (an object built from how the code uses it, which the present rule grades tier B); it can miss differences, so more claims may be false. Three reading-only AI reviewers, between them, approved all 108. If real agent pull
   requests look like this, the counterexamples KC3 asks for will be rare, and Claim Check becomes a feature of the
   holdout. Real pull requests are larger and less carefully instructed; the AIDev study decides, not this trial.
 - **Why it is the wedge.** A developer sees it on their own pull requests on day one, with no sales cycle and no code
@@ -163,8 +165,9 @@ guessing, and we publish where it was wrong.
    function the checker can run.** A counterexample with a one-file repro; "no difference on N inputs" with the
    changed lines those inputs ran; or "not checked" with the reason. For changes in a proved class, the research lane
    can add a proof with its assumptions listed. Others' pages (13 Dec) give no false-positive rate; ours are
-   published: none on 289 behavior-preserving rewrites, and no tier-A counterexample on 176 rewrites written to fool it (56 of them got a tier-B flag, which the comment
-   folds away).
+   published, on trusted code: none on 289 behavior-preserving rewrites, and no tier-A counterexample on 176 rewrites
+   written to fool it (56 of them got a tier-B flag, which the comment folds away). On real agent pull requests the
+   top grade is not yet precise: blind review confirmed 3 of the second pilot's 15 (below).
 2. **The wedge:** Claim Check in CI, free, useful on day one (above).
 3. **The business:** the holdout's measurement of what an AI-approval lane lets through (below).
 4. **The research option: proof coverage as a measured number.** We report the share of agent-written loops a proof
@@ -180,17 +183,27 @@ guessing, and we publish where it was wrong.
 kill criteria written in advance ([plan](../studies/claim_check/PLAN.md)). Each repository's declared dependencies
 were installed from wheels only, as a user id nothing else uses and with no credentials, and imported only inside the
 sandbox. 19 of the 60 reached a verdict (31.7%); the plan needed 24 (KC1), so the study stopped: the funnel is
-published and no rate of contradicted claims is ([result](../studies/claim_check/README.md#pilot-result)). The funnel
-names the work. The most common blocker (15 pull requests) was code that needs a package the sandbox had only a
-stand-in for; then no changed function to check (8), an old version that raised on every generated input (6), async
-functions, which are not run (3), and changed signatures (3). The checker's own failures cost at most 2. A runner
-defect, fixed since (plan revision 23), cost disk, not verdicts: run again with the fix, the 60 gave the same funnel.
-Part of the blocker was the checker's own sandbox, which refused what common ML packages do when imported (PyTorch
-loads native libraries through ctypes; matplotlib needs a writable temporary folder; it allows both now, where its
-operating-system layers hold); those refusals touch 5 of the 41 pull requests without a verdict, so the rest needs
-better inputs, async functions and dependencies found in projects that declare none. Those 60 pull requests have
-been seen, so they become the development set; the next measurement needs a revised plan, the validations run
-again, and a fresh draw.
+published and no rate of contradicted claims is ([result](../studies/claim_check/README.md#pilot-result)). The most
+common blockers were code that needs a package the sandbox had only a stand-in for (15 pull requests), no changed
+function to check (8), an old version that raised on every generated input (6), async functions (3) and changed
+signatures (3); the checker's own failures cost at most 2. Those 60 became the development set: the engine learned to
+run async functions, to let common packages load in the sandbox, and to install packages a repository uses without
+declaring them, and tier A, the grade that fails a check, became stricter after a blind dry run there confirmed 7 of
+18. The validations ran again, and a revised plan and a fresh draw were committed before any of the new sample was
+fetched.
+
+The second pilot ran on 30 Dec 2026: 20 of 60 reached a verdict (33.3%), against the same bar of 24, so KC1 fired
+again ([result](../studies/claim_check/README.md#second-pilot)). Its 24 distinct counterexamples were adjudicated
+blind, as the revised plan set before the draw, by two automated reviewers and a third where they differed: 3 of the
+15 at tier A were confirmed as contradicted claims (20%; 95% CI 4–48%). The others were real differences, but 5 were
+changes the pull request itself states (a "refactor" whose description also announces a fix or a new default), 5
+came from inputs that do not fit the function's purpose (no, or borderline), and 2 were both. Two readings follow.
+Claim Check does find behavior changes in real agent pull requests (in 12 of these 60), and in 7 of the 15 tier-A
+cases the pull request's own description states the change under its "refactor" title. But as a gate it is not ready: the next work is
+precision first (arguments built from the types and uses the code shows; reading the description for changes it
+states and grading those as disclosed), then reach, where the largest blockers are code that does not run in both
+versions on the generated inputs (169 functions) and old versions that raise on every input (90). A person still has
+to check a fixed 20% of the reviews, and no counterexample has gone to a maintainer.
 
 ## The product and its demo
 

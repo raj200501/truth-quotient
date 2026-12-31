@@ -269,10 +269,55 @@ def test_one_packet_per_counterexample_with_a_private_key(world):
     assert entries[pid] == {
         "record": 101, "repo": "acme/widgets", "number": 7, "path": "pkg/util.py", "qualname": "parse_size",
         "new_qualname": "parse_size", "change": "modified", "tier": "A", "caveats": ["needs a stand-in for a dependency"],
-        "claim": "refactor", "claim_tier": "A", "merged": True, "agent": "Quill_Code", "missing": [], "agent_named_in": []}
+        "claim": "refactor", "claim_tier": "A", "merged": True, "agent": "Quill_Code", "missing": [], "agent_named_in": [],
+        "functions": [{"path": "pkg/util.py", "qualname": "parse_size", "new_qualname": "parse_size", "change": "modified",
+                       "tier": "A", "caveats": ["needs a stand-in for a dependency"]}]}
     with open(os.path.join(out_dir, "key.json"), encoding="utf-8") as handle:
         assert json.load(handle)["packets"] == entries
     assert not os.listdir(world["tmp"] / "work")   # each clone is removed once its packets are written
+
+
+def test_one_packet_per_distinct_counterexample_of_a_pull_request(world):
+    """Functions of one pull request with the same call (the comment naming the function a module load was checked for
+    left out) and the same outcomes are one counterexample: one packet, which names the others, and a key entry that
+    lists every function it stands for, at the strongest of their tiers.  Another outcome, or another pull request,
+    is another packet."""
+    with open(world["records"], encoding="utf-8") as handle:
+        records = [json.loads(line) for line in handle]
+    record = records[0]
+    loads = [f for f in record["functions"] if (f.get("counterexample") or {}).get("load")]
+    assert len(loads) == 1
+    load = loads[0]
+    twin = json.loads(json.dumps(load))
+    twin.update(qualname="helper_two", new_qualname="helper_two", tier="A", caveats=[])
+    twin["counterexample"]["call"] = "import pkg.core  # the module of helper_two"
+    other = json.loads(json.dumps(load))
+    other.update(qualname="helper_three", new_qualname="helper_three")
+    other["counterexample"]["call"] = "import pkg.core  # the module of helper_three"
+    other["counterexample"]["new"]["message"] = "No module named 'pkg.other_thing'"
+    same_call = json.loads(json.dumps(record["functions"][0]))     # parse_size's call and outcomes in another file
+    same_call.update(path="pkg/core.py", tier="B")
+    record["functions"] += [twin, other, same_call]
+    with open(world["records"], "w", encoding="utf-8") as handle:
+        handle.write("".join(json.dumps(r) + "\n" for r in records))
+    assert adj.distinct_key(load) == adj.distinct_key(twin) != adj.distinct_key(other)
+    key, texts, _ = make(world)
+    assert len(key["packets"]) == 9          # eight as before, and helper_three's other outcome
+    pid, text = by_name(key, texts, "helper")
+    entry = key["packets"][pid]
+    assert [(f["qualname"], f["tier"]) for f in entry["functions"]] == [("helper", "A"), ("helper_two", "A")]
+    assert entry["tier"] == "A"
+    assert "The same input gave the same outcomes for these functions too: `helper_two` in `pkg/core.py`." in text
+    assert "helper_three" not in text
+    pid, text = by_name(key, texts, "parse_size")
+    assert [(f["path"], f["tier"]) for f in key["packets"][pid]["functions"]] == [("pkg/util.py", "A"), ("pkg/core.py", "B")]
+    assert key["packets"][pid]["tier"] == "A"
+    assert "these functions too, whose code is not shown: `parse_size` in `pkg/core.py`." in text
+    for pid, text in texts.items():
+        assert "tier" not in text.lower() and "caveat" not in text.lower()
+    weaker = json.loads(json.dumps(load))
+    weaker.update(qualname="helper_four", tier="B")
+    assert adj.key_entry(record, weaker, [], (), [weaker, dict(weaker, tier="B")])["tier"] == "B"
 
 
 def test_ids_are_stable_ordered_and_keyed_by_path_and_name(world):
@@ -547,6 +592,61 @@ def test_tally_json_and_the_line(tmp_path, capsys):
     assert result["confirmed"]["A"]["count"] == 3 and result["kc2"]["result"] == "at or above the line"
     assert result["kc2"]["final"] is True and result["not_decided"]["count"] == 0
     assert result["agreement"]["fits"]["kappa"] == pytest.approx(1.0)
+
+
+def test_why_packets_are_not_confirmed():
+    key = {"seed": 1, "packets": {pid: {"tier": "A", "claim": "refactor", "merged": True} for pid in
+                                  ("p1", "p2", "p3", "p4", "p5", "p6")}}
+    first = [answer("p1", "r1", "yes", "yes"), answer("p1", "r2", "yes", "yes"),               # stated
+             answer("p2", "r1", "no", "no"), answer("p2", "r2", "borderline", "no"),           # input does not fit
+             answer("p3", "r1", "borderline", "yes"), answer("p3", "r2", "no", "yes"),         # both
+             answer("p4", "r1", "yes", "yes"), answer("p4", "r2", "no", "no"),                 # mixed
+             answer("p5", "r1", "yes", "no"), answer("p5", "r2", "yes", "yes"),                # the third decides: stated
+             answer("p6", "r1", "yes", "no"), answer("p6", "r2", "yes", "no")]                 # confirmed: not counted
+    result = adj.tally(key, first, [answer("p5", "r3", "yes", "yes")])
+    assert result["not_confirmed_why"]["A"] == {"stated": 2, "input does not fit": 1, "both": 1, "mixed": 1}
+    assert result["not_confirmed_why"]["B"] == {"stated": 0, "input does not fit": 0, "both": 0, "mixed": 0}
+    assert result["confirmed"]["A"]["count"] == 1
+    assert adj.counts(result)["not_confirmed_why"] == result["not_confirmed_why"]
+    # packets not decided are not counted: KEY's a4 waits for a third, b1 and b2 lack answers
+    assert adj.tally(KEY, FIRST, THIRD)["not_confirmed_why"]["A"] == {"stated": 0, "input does not fit": 1, "both": 0,
+                                                                      "mixed": 0}
+    text = adj.tally_text(result, "person_check.txt")
+    assert "tier A  stated 2   input does not fit 1   both 1   mixed 1" in text
+
+
+@pytest.mark.parametrize("count,total,expected", [
+    (7, 18, [0.173, 0.6425]), (0, 10, [0.0, 0.3085]), (10, 10, [0.6915, 1.0]), (1, 1, [0.025, 1.0]),
+    (3, 50, [0.0125, 0.1655]), (25, 60, [0.2907, 0.5512]), (119, 200, [0.5235, 0.6637]), (0, 0, None),
+])
+def test_clopper_pearson_interval(count, total, expected):
+    # the expected ends are scipy's beta quantiles, rounded the same way
+    assert adj.clopper_pearson(count, total) == expected
+
+
+def test_counts_name_no_packet_and_carry_intervals(tmp_path, capsys):
+    paths = files(tmp_path)
+    about = "two automated reviewers per packet, a third where their confirmations differ"
+    assert adj.main(["tally", paths["key.json"], paths["answers.jsonl"], "--third", paths["third.jsonl"], "--counts",
+                     "--about", about]) == 0
+    text = capsys.readouterr().out
+    result = json.loads(text)
+    assert result["about"] == about and result["packets"] == 6 and result["kc2"]["tier_A_not_decided"] == 1
+    assert result["confirmed"]["A"] == {"count": 2, "of": 4, "share": 0.5, "interval_95": [0.0676, 0.9324]}
+    assert result["by_merged"]["merged"]["A"]["interval_95"] == [0.1581, 1.0]
+    assert result["not_decided"] == {"count": 3, "needs_third": 1, "fewer_than_two_answers": 2}
+    assert result["third_answers_ignored"] == 1 and result["person_check"]["packets"] == 2
+    for pid in KEY["packets"]:
+        assert f'"{pid}"' not in text
+
+
+def test_about_needs_counts(tmp_path, capsys):
+    paths = files(tmp_path)
+    with pytest.raises(SystemExit):
+        adj.main(["tally", paths["key.json"], paths["answers.jsonl"], "--about", "x"])
+    assert "--about goes with --counts" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        adj.main(["tally", paths["key.json"], paths["answers.jsonl"], "--json", "--counts"])
 
 
 @pytest.mark.parametrize("first,third,message", [

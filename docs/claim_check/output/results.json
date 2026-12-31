@@ -8,9 +8,36 @@
    "network": "isolated",
    "interfaces": [
     "lo"
-   ]
+   ],
+   "private_tmp": true,
+   "private_folders": [
+    "/tmp",
+    "/var/tmp",
+    "/dev/shm",
+    "/run/lock",
+    "/var/lib/php/sessions"
+   ],
+   "ptys": "refused",
+   "landlock": true,
+   "file_size_limit": 67108864,
+   "open_files": 1024,
+   "processes_seen": 2,
+   "keyrings": "refused",
+   "kernel_interfaces": "refused",
+   "vsock": "refused",
+   "user_namespaces": "refused",
+   "ipc_namespace": true,
+   "pid_namespace": true,
+   "memory_cgroup": true,
+   "landlock_abi": 7,
+   "signals_scoped": true,
+   "sockets_hidden": [
+    "/run"
+   ],
+   "memory_cgroup_kind": "cgroup v1"
   },
-  "packages": "installed"
+  "packages": "installed",
+  "runs_short_of_a_layer": 0
  },
  "results": [
   {
@@ -27,7 +54,7 @@
     }
    },
    "counterexample": {
-    "call": "chunk([-1], 1)",
+    "call": "chunk([1], 1)",
     "class": "value",
     "difference": "strong",
     "hang": false,
@@ -35,31 +62,133 @@
     "new_instance": false,
     "old": {
      "kind": "return",
-     "value": "[[-1]]"
+     "value": "[[1]]"
     },
     "new": {
      "kind": "return",
-     "value": "[(-1,)]"
+     "value": "[(1,)]"
     },
     "stable": true,
     "phase": "ordinary inputs",
     "depth_dependent": false,
+    "order_unstable": false,
+    "cancel_dependent": false,
+    "cancel_unchecked": null,
     "reached_missing_code": [],
+    "soft_missed": [],
     "cut_short": [],
     "raised_in_package": [],
     "refused_while_loading": [],
     "input_notes": [],
+    "input_kinds": [],
+    "old_raised_here": false,
     "input": {
      "args": [
-      "[-1]",
+      "[1]",
       "1"
      ],
      "kwargs": {},
      "self": null
     },
-    "provenance": "declared"
+    "provenance": "declared",
+    "minimal_input": {
+     "call": "chunk([-1], 1)",
+     "input": {
+      "args": [
+       "[-1]",
+       "1"
+      ],
+      "kwargs": {},
+      "self": null
+     },
+     "old": {
+      "kind": "return",
+      "value": "[[-1]]"
+     },
+     "new": {
+      "kind": "return",
+      "value": "[(-1,)]"
+     },
+     "repro": {
+      "sha256": "549610366e894463185d4d535e126f79c66071bddce076a720c8dfe3b2cf5c66",
+      "runs": [
+       {
+        "ran": true,
+        "tier": "strong",
+        "class": "value",
+        "reason": null,
+        "old": {
+         "kind": "return",
+         "value": "[[-1]]"
+        },
+        "new": {
+         "kind": "return",
+         "value": "[(-1,)]"
+        },
+        "layers": {
+         "user": "nobody",
+         "network_namespace": true,
+         "ipc_namespace": true,
+         "pid_namespace": true,
+         "memory_cgroup": "cgroup v1",
+         "private_tmp": true,
+         "landlock_abi": 7,
+         "seccomp": true
+        }
+       },
+       {
+        "ran": true,
+        "tier": "strong",
+        "class": "value",
+        "reason": null,
+        "old": {
+         "kind": "return",
+         "value": "[[-1]]"
+        },
+        "new": {
+         "kind": "return",
+         "value": "[(-1,)]"
+        },
+        "layers": {
+         "user": "nobody",
+         "network_namespace": true,
+         "ipc_namespace": true,
+         "pid_namespace": true,
+         "memory_cgroup": "cgroup v1",
+         "private_tmp": true,
+         "landlock_abi": 7,
+         "seccomp": true
+        }
+       }
+      ],
+      "reproduced": true
+     }
+    }
+   },
+   "ordinary_input": {
+    "tried": 1,
+    "kept": 1,
+    "outcome": "shown",
+    "score": {
+     "smallest": [
+      0,
+      0,
+      1,
+      0,
+      0
+     ],
+     "found": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "seconds": 0.016
    },
    "status": "counterexample",
+   "load_seconds": 0.001,
    "packages": {
     "used": [],
     "failed": {}
@@ -75,7 +204,7 @@
     "old_returned": 18
    },
    "excluded": {
-    "return/timeout": 1
+    "return/resources": 1
    },
    "weak": [],
    "minor": [],
@@ -93,7 +222,18 @@
     }
    },
    "monitored": true,
-   "seconds": 0.533,
+   "seconds": 1.146,
+   "layers": {
+    "user": "nobody",
+    "network_namespace": true,
+    "ipc_namespace": true,
+    "pid_namespace": true,
+    "memory_cgroup": "cgroup v1",
+    "private_tmp": true,
+    "landlock_abi": 7,
+    "seccomp": true
+   },
+   "job_seconds": 0.384,
    "path": "shop/batching.py",
    "qualname": "chunk",
    "new_qualname": "chunk",
@@ -116,7 +256,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "b5d2d8de3de0e1113c342d9c3643fabc7f0c6e9db02887b8ecf60b412021cd49",
+    "sha256": "730537e7994b46102fcdd46d6cb78a002c9510d7bc9ffb3e34d4ad45a5a90284",
     "runs": [
      {
       "ran": true,
@@ -125,11 +265,21 @@
       "reason": null,
       "old": {
        "kind": "return",
-       "value": "[[-1]]"
+       "value": "[[1]]"
       },
       "new": {
        "kind": "return",
-       "value": "[(-1,)]"
+       "value": "[(1,)]"
+      },
+      "layers": {
+       "user": "nobody",
+       "network_namespace": true,
+       "ipc_namespace": true,
+       "pid_namespace": true,
+       "memory_cgroup": "cgroup v1",
+       "private_tmp": true,
+       "landlock_abi": 7,
+       "seccomp": true
       }
      },
      {
@@ -139,11 +289,21 @@
       "reason": null,
       "old": {
        "kind": "return",
-       "value": "[[-1]]"
+       "value": "[[1]]"
       },
       "new": {
        "kind": "return",
-       "value": "[(-1,)]"
+       "value": "[(1,)]"
+      },
+      "layers": {
+       "user": "nobody",
+       "network_namespace": true,
+       "ipc_namespace": true,
+       "pid_namespace": true,
+       "memory_cgroup": "cgroup v1",
+       "private_tmp": true,
+       "landlock_abi": 7,
+       "seccomp": true
       }
      }
     ],
@@ -184,11 +344,17 @@
     "stable": true,
     "phase": "repeated call",
     "depth_dependent": false,
+    "order_unstable": false,
+    "cancel_dependent": false,
+    "cancel_unchecked": null,
     "reached_missing_code": [],
+    "soft_missed": [],
     "cut_short": [],
     "raised_in_package": [],
     "refused_while_loading": [],
     "input_notes": [],
+    "input_kinds": [],
+    "old_raised_here": false,
     "input": {
      "args": [],
      "kwargs": {},
@@ -196,7 +362,13 @@
     },
     "provenance": "declared"
    },
+   "ordinary_input": {
+    "tried": 0,
+    "kept": 0,
+    "outcome": "not tried: the call has no arguments"
+   },
    "status": "counterexample",
+   "load_seconds": 0.001,
    "packages": {
     "used": [],
     "failed": {}
@@ -224,7 +396,18 @@
     }
    },
    "monitored": true,
-   "seconds": 0.452,
+   "seconds": 0.632,
+   "layers": {
+    "user": "nobody",
+    "network_namespace": true,
+    "ipc_namespace": true,
+    "pid_namespace": true,
+    "memory_cgroup": "cgroup v1",
+    "private_tmp": true,
+    "landlock_abi": 7,
+    "seccomp": true
+   },
+   "job_seconds": 0.25,
    "path": "shop/client.py",
    "qualname": "default_headers",
    "new_qualname": "default_headers",
@@ -243,7 +426,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "78afad5f69fe8029d8570ea9ddaed98c59d647f7cf17da4197abdab2288fef5c",
+    "sha256": "5940fc4e0fe16cc62179aa996020cf810d063001aa09bf0d7a04a33a22d411d8",
     "runs": [
      {
       "ran": true,
@@ -257,6 +440,16 @@
       "new": {
        "kind": "return",
        "value": "{'Accept': 'application/json', 'User-Agent': 'shop/2.3', <probe>: <probe>}"
+      },
+      "layers": {
+       "user": "nobody",
+       "network_namespace": true,
+       "ipc_namespace": true,
+       "pid_namespace": true,
+       "memory_cgroup": "cgroup v1",
+       "private_tmp": true,
+       "landlock_abi": 7,
+       "seccomp": true
       }
      },
      {
@@ -271,6 +464,16 @@
       "new": {
        "kind": "return",
        "value": "{'Accept': 'application/json', 'User-Agent': 'shop/2.3', <probe>: <probe>}"
+      },
+      "layers": {
+       "user": "nobody",
+       "network_namespace": true,
+       "ipc_namespace": true,
+       "pid_namespace": true,
+       "memory_cgroup": "cgroup v1",
+       "private_tmp": true,
+       "landlock_abi": 7,
+       "seccomp": true
       }
      }
     ],
@@ -294,6 +497,7 @@
     }
    },
    "status": "no_difference",
+   "load_seconds": 0.001,
    "packages": {
     "used": [],
     "failed": {}
@@ -327,7 +531,18 @@
     }
    },
    "monitored": true,
-   "seconds": 2.875,
+   "seconds": 5.039,
+   "layers": {
+    "user": "nobody",
+    "network_namespace": true,
+    "ipc_namespace": true,
+    "pid_namespace": true,
+    "memory_cgroup": "cgroup v1",
+    "private_tmp": true,
+    "landlock_abi": 7,
+    "seccomp": true
+   },
+   "job_seconds": 5.036,
    "path": "shop/inventory.py",
    "qualname": "total_quantity",
    "new_qualname": "total_quantity",
@@ -385,13 +600,19 @@
     "stable": true,
     "phase": "edge inputs (fixed)",
     "depth_dependent": false,
+    "order_unstable": false,
+    "cancel_dependent": false,
+    "cancel_unchecked": null,
     "reached_missing_code": [],
+    "soft_missed": [],
     "cut_short": [],
     "raised_in_package": [],
     "refused_while_loading": [],
     "input_notes": [
      "nan or infinite float"
     ],
+    "input_kinds": [],
+    "old_raised_here": false,
     "input": {
      "args": [
       "[float('inf'), float('-inf')]"
@@ -401,7 +622,14 @@
     },
     "provenance": "declared"
    },
+   "ordinary_input": {
+    "tried": 0,
+    "kept": 0,
+    "outcome": "no more ordinary input of the same kinds to try",
+    "seconds": 0.0
+   },
    "status": "counterexample",
+   "load_seconds": 0.002,
    "packages": {
     "used": [],
     "failed": {}
@@ -478,7 +706,18 @@
     }
    },
    "monitored": true,
-   "seconds": 0.934,
+   "seconds": 2.04,
+   "layers": {
+    "user": "nobody",
+    "network_namespace": true,
+    "ipc_namespace": true,
+    "pid_namespace": true,
+    "memory_cgroup": "cgroup v1",
+    "private_tmp": true,
+    "landlock_abi": 7,
+    "seccomp": true
+   },
+   "job_seconds": 1.663,
    "path": "shop/stats.py",
    "qualname": "mean",
    "new_qualname": "mean",
@@ -501,7 +740,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "741d9a88c9bc4898a2f8ef1bd835ad2f1355a0cdecf27b79885f71f7ec05df93",
+    "sha256": "326f32dcd43ef50446aee63b7da794c750c43198386e408c252fc0c2785e759d",
     "runs": [
      {
       "ran": true,
@@ -516,6 +755,16 @@
        "kind": "raise",
        "error": "builtins.ValueError",
        "message": "-inf + inf in fsum"
+      },
+      "layers": {
+       "user": "nobody",
+       "network_namespace": true,
+       "ipc_namespace": true,
+       "pid_namespace": true,
+       "memory_cgroup": "cgroup v1",
+       "private_tmp": true,
+       "landlock_abi": 7,
+       "seccomp": true
       }
      },
      {
@@ -531,6 +780,16 @@
        "kind": "raise",
        "error": "builtins.ValueError",
        "message": "-inf + inf in fsum"
+      },
+      "layers": {
+       "user": "nobody",
+       "network_namespace": true,
+       "ipc_namespace": true,
+       "pid_namespace": true,
+       "memory_cgroup": "cgroup v1",
+       "private_tmp": true,
+       "landlock_abi": 7,
+       "seccomp": true
       }
      }
     ],
@@ -573,11 +832,17 @@
     "stable": true,
     "phase": "boundary sweep",
     "depth_dependent": false,
+    "order_unstable": false,
+    "cancel_dependent": false,
+    "cancel_unchecked": null,
     "reached_missing_code": [],
+    "soft_missed": [],
     "cut_short": [],
     "raised_in_package": [],
     "refused_while_loading": [],
     "input_notes": [],
+    "input_kinds": [],
+    "old_raised_here": false,
     "input": {
      "args": [
       "'\u00df'"
@@ -587,7 +852,14 @@
     },
     "provenance": "declared"
    },
+   "ordinary_input": {
+    "tried": 7,
+    "kept": 0,
+    "outcome": "no other input tried showed the same difference",
+    "seconds": 0.011
+   },
    "status": "counterexample",
+   "load_seconds": 0.001,
    "packages": {
     "used": [],
     "failed": {}
@@ -620,7 +892,18 @@
     }
    },
    "monitored": true,
-   "seconds": 0.425,
+   "seconds": 0.622,
+   "layers": {
+    "user": "nobody",
+    "network_namespace": true,
+    "ipc_namespace": true,
+    "pid_namespace": true,
+    "memory_cgroup": "cgroup v1",
+    "private_tmp": true,
+    "landlock_abi": 7,
+    "seccomp": true
+   },
+   "job_seconds": 0.257,
    "path": "shop/text.py",
    "qualname": "slugify",
    "new_qualname": "slugify",
@@ -643,7 +926,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "d8d0ed2f816437795ebdb6a4eafb196c0db53c34c2246982f5744b1bfdb3e413",
+    "sha256": "8ae9b2aea9e8fef7d55aaeb3e26293767095d4a5a620240d4b11aa162cbd19ff",
     "runs": [
      {
       "ran": true,
@@ -657,6 +940,16 @@
       "new": {
        "kind": "return",
        "value": "'\u00df'"
+      },
+      "layers": {
+       "user": "nobody",
+       "network_namespace": true,
+       "ipc_namespace": true,
+       "pid_namespace": true,
+       "memory_cgroup": "cgroup v1",
+       "private_tmp": true,
+       "landlock_abi": 7,
+       "seccomp": true
       }
      },
      {
@@ -671,6 +964,16 @@
       "new": {
        "kind": "return",
        "value": "'\u00df'"
+      },
+      "layers": {
+       "user": "nobody",
+       "network_namespace": true,
+       "ipc_namespace": true,
+       "pid_namespace": true,
+       "memory_cgroup": "cgroup v1",
+       "private_tmp": true,
+       "landlock_abi": 7,
+       "seccomp": true
       }
      }
     ],
@@ -694,7 +997,7 @@
     }
    },
    "counterexample": {
-    "call": "to_utc_iso(0.0)",
+    "call": "to_utc_iso(1.5)",
     "class": "value",
     "difference": "strong",
     "hang": false,
@@ -702,30 +1005,131 @@
     "new_instance": false,
     "old": {
      "kind": "return",
-     "value": "'1970-01-01T00:00:00'"
+     "value": "'1970-01-01T00:00:01.500000'"
     },
     "new": {
      "kind": "return",
-     "value": "'1969-12-31T20:30:00'"
+     "value": "'1969-12-31T20:30:01.500000'"
     },
     "stable": true,
     "phase": "boundary sweep",
     "depth_dependent": false,
+    "order_unstable": false,
+    "cancel_dependent": false,
+    "cancel_unchecked": null,
     "reached_missing_code": [],
+    "soft_missed": [],
     "cut_short": [],
     "raised_in_package": [],
     "refused_while_loading": [],
     "input_notes": [],
+    "input_kinds": [],
+    "old_raised_here": false,
     "input": {
      "args": [
-      "0.0"
+      "1.5"
      ],
      "kwargs": {},
      "self": null
     },
-    "provenance": "declared"
+    "provenance": "declared",
+    "minimal_input": {
+     "call": "to_utc_iso(0.0)",
+     "input": {
+      "args": [
+       "0.0"
+      ],
+      "kwargs": {},
+      "self": null
+     },
+     "old": {
+      "kind": "return",
+      "value": "'1970-01-01T00:00:00'"
+     },
+     "new": {
+      "kind": "return",
+      "value": "'1969-12-31T20:30:00'"
+     },
+     "repro": {
+      "sha256": "5f62351707b4848575ea0c2e1241eb03c377a269f8761a6105677bf2955250bc",
+      "runs": [
+       {
+        "ran": true,
+        "tier": "strong",
+        "class": "value",
+        "reason": null,
+        "old": {
+         "kind": "return",
+         "value": "'1970-01-01T00:00:00'"
+        },
+        "new": {
+         "kind": "return",
+         "value": "'1969-12-31T20:30:00'"
+        },
+        "layers": {
+         "user": "nobody",
+         "network_namespace": true,
+         "ipc_namespace": true,
+         "pid_namespace": true,
+         "memory_cgroup": "cgroup v1",
+         "private_tmp": true,
+         "landlock_abi": 7,
+         "seccomp": true
+        }
+       },
+       {
+        "ran": true,
+        "tier": "strong",
+        "class": "value",
+        "reason": null,
+        "old": {
+         "kind": "return",
+         "value": "'1970-01-01T00:00:00'"
+        },
+        "new": {
+         "kind": "return",
+         "value": "'1969-12-31T20:30:00'"
+        },
+        "layers": {
+         "user": "nobody",
+         "network_namespace": true,
+         "ipc_namespace": true,
+         "pid_namespace": true,
+         "memory_cgroup": "cgroup v1",
+         "private_tmp": true,
+         "landlock_abi": 7,
+         "seccomp": true
+        }
+       }
+      ],
+      "reproduced": true
+     }
+    }
+   },
+   "ordinary_input": {
+    "tried": 1,
+    "kept": 1,
+    "outcome": "shown",
+    "score": {
+     "smallest": [
+      0,
+      0,
+      1,
+      0,
+      0
+     ],
+     "found": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "seconds": 0.011
    },
    "status": "counterexample",
+   "load_seconds": 0.001,
    "packages": {
     "used": [],
     "failed": {}
@@ -758,7 +1162,18 @@
     }
    },
    "monitored": true,
-   "seconds": 0.404,
+   "seconds": 1.016,
+   "layers": {
+    "user": "nobody",
+    "network_namespace": true,
+    "ipc_namespace": true,
+    "pid_namespace": true,
+    "memory_cgroup": "cgroup v1",
+    "private_tmp": true,
+    "landlock_abi": 7,
+    "seccomp": true
+   },
+   "job_seconds": 0.258,
    "path": "shop/timeutil.py",
    "qualname": "to_utc_iso",
    "new_qualname": "to_utc_iso",
@@ -781,7 +1196,7 @@
     "new_statements": 2
    },
    "repro": {
-    "sha256": "fb7fbff81ac3a95eb82a7c8eea2a93f0845f5d5221ab066aa716286f4ad7bed7",
+    "sha256": "4f9156e084f3f9bf21e8d8eebfecb45aa1441e69e01a9aa0969b8c3f7281cb77",
     "runs": [
      {
       "ran": true,
@@ -790,11 +1205,21 @@
       "reason": null,
       "old": {
        "kind": "return",
-       "value": "'1970-01-01T00:00:00'"
+       "value": "'1970-01-01T00:00:01.500000'"
       },
       "new": {
        "kind": "return",
-       "value": "'1969-12-31T20:30:00'"
+       "value": "'1969-12-31T20:30:01.500000'"
+      },
+      "layers": {
+       "user": "nobody",
+       "network_namespace": true,
+       "ipc_namespace": true,
+       "pid_namespace": true,
+       "memory_cgroup": "cgroup v1",
+       "private_tmp": true,
+       "landlock_abi": 7,
+       "seccomp": true
       }
      },
      {
@@ -804,11 +1229,21 @@
       "reason": null,
       "old": {
        "kind": "return",
-       "value": "'1970-01-01T00:00:00'"
+       "value": "'1970-01-01T00:00:01.500000'"
       },
       "new": {
        "kind": "return",
-       "value": "'1969-12-31T20:30:00'"
+       "value": "'1969-12-31T20:30:01.500000'"
+      },
+      "layers": {
+       "user": "nobody",
+       "network_namespace": true,
+       "ipc_namespace": true,
+       "pid_namespace": true,
+       "memory_cgroup": "cgroup v1",
+       "private_tmp": true,
+       "landlock_abi": 7,
+       "seccomp": true
       }
      }
     ],

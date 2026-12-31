@@ -1,6 +1,6 @@
 """With TQ_FAIL_ON_SKIP=1 a skipped test fails the run.
 
-CI's full-suite job sets it: every tool the tests need (Lean, Hypothesis, several Python versions) is installed
+CI's full-suite job sets it: every tool the tests need (Lean, TLC, Hypothesis, several Python versions) is installed
 there, so a skip means that setup broke, and a proof test that quietly stops running looks like a pass."""
 import os
 

@@ -1,8 +1,9 @@
 # Mainprise
 
 *Mainprise tells teams that let AI approve code how many failures get through, measured from a verifiable
-random holdout. Claim Check, below, is the free wedge. Research prototype: in a pilot on 60 real agent pull
-requests it reached a verdict on 19, too few by its own plan to publish a rate; no customers.*
+random holdout. Claim Check, below, is the free wedge. Research prototype: in two pilots on 60 real agent pull
+requests each it reached a verdict on 19 and then 20, too few by its own plan to publish a rate, and blind review
+confirmed 3 of the second pilot's 15 top-grade counterexamples; no customers.*
 
 **AI coding agents label their pull requests "refactor" and write "no behavior change". Claim Check runs the old and
 the new version of each changed Python function it can call side by side, in a sandbox, and, when it finds a difference, hands the reviewer an
@@ -18,28 +19,32 @@ It finds a difference in five of the six rewrites, four outright and one only on
 
 | The rewrite | Input | Old version | New version |
 |---|---|---|---|
-| `datetime.utcfromtimestamp` → `fromtimestamp` | `to_utc_iso(0.0)` | `'1970-01-01T00:00:00'` | `'1969-12-31T20:30:00'` (local time, not UTC) |
-| list slicing → `itertools.batched` | `chunk([-1], 1)` | `[[-1]]` | `[(-1,)]` |
+| `datetime.utcfromtimestamp` → `fromtimestamp` | `to_utc_iso(1.5)` (smallest: `to_utc_iso(0.0)`) | `'1970-01-01T00:00:01.500000'` | `'1969-12-31T20:30:01.500000'` (local time, not UTC) |
+| list slicing → `itertools.batched` | `chunk([1], 1)` (smallest: `chunk([-1], 1)`) | `[[1]]` | `[(1,)]` |
 | `@functools.lru_cache` added | call `default_headers()`, change the dict it returned, call again | a fresh dict | the dict with the first caller's change |
 | `re.sub(r"[^a-z0-9]+", ...)` → `re.split(r"\W+", ...)` | `slugify('ß')` | `''` | `'ß'` |
 | `sum(xs) / len(xs)` → `statistics.fmean` | `mean([inf, -inf])` | `nan` | raises `ValueError` (tier B: edge-case input) |
 
 The sixth, a loop turned into `sum()`, is reported as no difference on 400 inputs, with the changed lines those inputs
 ran. "No difference" is evidence, not a proof; anything the checker cannot run is listed as not checked, with the
-reason. Every row comes with a one-file script that shows it. Run one yourself (Python 3.10+ on Linux or macOS,
-standard library only; it exits 1 because the versions differ):
+reason. Every row comes with a one-file script that shows it. A script runs the pull request's code with no
+sandbox, as whoever runs it, so run one from an untrusted pull request only in a throwaway container or VM. Run
+this one yourself (Python 3.10+ on Linux or macOS, standard library only; it exits 1 because the versions
+differ):
 
 ```sh
 python3 docs/claim_check/output/repro/shop_timeutil__to_utc_iso.py
 ```
 
-**How far to trust it** (trusted code only; all three re-run at engine commit `901d8c8`, the first again at `7c64735` with the same verdicts; [details](docs/CLAIM_CHECK.md#validation)):
-- **Planted changes in 80 standard-library functions** (drawn at random, then screened to functions it can run): it caught 242 of 318 (76.1%), 178 of them at tier A (the grade that fails the check by default), and 86.1% of those whose changed line ran in an input it compared. **No false positive** on 289 behavior-preserving rewrites (8 it could not check) or on 160 functions compared with themselves (33 it could not check).
-- **340 old/new pairs written to fool it** (11 labels corrected after reading the code: 9 pairs written as behavior-preserving do differ, and 2 written as different do not; earlier misses on them became fixes to the engine, so this is not a held-out test): it found 162 of 164 real differences, 140 of them at tier A. It gave **no tier-A counterexample** on any of the 176 behavior-preserving rewrites; 56 of those got a tier-B flag with its caveat, which the comment folds away.
-- **A pre-registered trial with agents' own refactors** ([trial](research/studies/claim_check/refactor_trial/README.md)): one current frontier model refactored 60 standard-library functions 120 times, told to keep behavior and able to run its code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted **1** (0.9%; 95% CI 0.2–5.1%), on an input outside what the docstring documents, and found no difference in the other 107 (in 2 of them only once a checker defect the trial exposed was fixed). Three reading-only AI reviewers of the same model, between them, approved all 108, that one included; their one request for changes, on a refactor that disclosed its change, found a difference Claim Check missed. On careful refactors of small functions, Claim Check almost always found no difference: evidence that the claims held, not proof.
-- **Its reach on real agent pull requests is low.** In a 60-PR pilot, 19 reached a verdict (31.7%). The plan, written in
-  advance, needed 24, so the study stopped there and no rate of false claims is published
-  ([result](research/studies/claim_check/README.md#pilot-result)).
+**How far to trust it** (the first three on trusted code only: all three re-run at engine commit `901d8c8`, the first again at `7c64735` with the same verdicts, the first two again under the present tier-A rule on 29 Dec 2026, at `2f5df1a` and `f58be1f`, and the first once more on the second pilot's engine, `b8a6252`, with the same verdict on every case; the fourth on real agent pull requests; [details](docs/CLAIM_CHECK.md#validation)):
+- **Planted changes in 73 of 80 standard-library functions** (drawn at random, then screened to functions it can run; the other 7 offered no place for one): it caught 242 of 318 (76.1%), 48 of them at tier A (the grade that fails the check by default; it now also needs an input the old version accepted, or rejected by a check of the changed function's own, and every argument of a kind the code declares; 178 were tier A before), and 86.1% of those whose changed line ran in an input it compared. **No false positive** on 289 behavior-preserving rewrites (8 it could not check) or on 160 functions compared with themselves (33 it could not check).
+- **340 old/new pairs written to fool it** (11 labels corrected after reading the code: 9 pairs written as behavior-preserving do differ, and 2 written as different do not; earlier misses on them became fixes to the engine, so this is not a held-out test): it found 162 of 164 real differences, 132 of them at tier A (140 before the present tier-A rule). It gave **no tier-A counterexample** on any of the 176 behavior-preserving rewrites; 56 of those got a tier-B flag with its caveat, which the comment folds away.
+- **A pre-registered trial with agents' own refactors** ([trial](research/studies/claim_check/refactor_trial/README.md)): one current frontier model refactored 60 standard-library functions 120 times, told to keep behavior and able to run its code. Of the 108 refactors that claimed unchanged behavior, Claim Check contradicted **1** (0.9%; 95% CI 0.2–5.1%), on an input outside what the docstring documents (an object built from how the code uses its parameter, which the present rule grades tier B), and found no difference in the other 107 (in 2 of them only once a checker defect the trial exposed was fixed). Three reading-only AI reviewers of the same model, between them, approved all 108, that one included; their one request for changes, on a refactor that disclosed its change, found a difference Claim Check missed. On careful refactors of small functions, Claim Check almost always found no difference: evidence that the claims held, not proof.
+- **On real agent pull requests its reach is low, and its top grade is not yet precise.** Two pilots of 60, the second
+  a fresh draw after the engine changed: 19 and then 20 (33.3%) reached a verdict. The plan, written in advance, needed
+  24, so no rate of false claims is published. In the second, blind automated review confirmed 3 of its 15 tier-A
+  counterexamples (95% CI 4–48%); the others were real differences, but changes the pull request states or inputs that
+  do not fit the function's purpose ([result](research/studies/claim_check/README.md#second-pilot)).
 
 ```sh
 pip install "truth-quotient[claimcheck] @ git+https://github.com/raj200501/truth-quotient"   # Claim Check needs Python 3.12+
@@ -67,12 +72,15 @@ nothing is built.
 
 **At a glance.**
 - **Wedge:** Claim Check, free in CI (no open-source license chosen yet). Built and validated on trusted code; no customer has run it.
-- **Latest evidence:** a 60-PR pilot on real agent pull requests failed its reach criterion, written in advance: 19
-  reached a verdict and 24 were needed. The most common blocker was code that needs a package the sandbox had only a
-  stand-in for ([result](research/studies/claim_check/README.md#pilot-result)).
+- **Latest evidence:** a second 60-PR pilot on real agent pull requests, a fresh draw after the engine changed, failed
+  the same reach criterion, written in advance: 20 reached a verdict (the first pilot: 19) and 24 were needed. Blind
+  review confirmed 3 of its 15 tier-A counterexamples. Next is precision (inputs that fit the code, changes the pull
+  request states), then reach ([result](research/studies/claim_check/README.md#second-pilot)).
 - **Old code (research):** [`tq debt`](docs/DEBT.md) cleans up old Python functions and writes only the changes that are proved: TLA+
   looks for a difference, then Rattle proves there is none. On 23 published packages it tidied 1,689 functions, and in the 21
-  whose tests we could run, no test changed its outcome. Those are small changes of control flow. It can also rewrite loops and flags, but few real functions fit that.
+  whose tests we could run, no test changed its outcome. On larger code it did the same: 806 functions of Python 3.13's
+  standard library (42,206 tests), 969 of SQLAlchemy 2.0 (21,923 tests) and 505 of Django 4.2 (16,338 tests), each
+  change proved and every test outcome as before ([the numbers](docs/debt/real.md)). Those are small changes of control flow. It can also rewrite loops and flags, but few real functions fit that.
 - **Proof lane (research):** for changes in a proved class, a Lean-checked proof instead of a test. Measured reach is
   small: about 9.5% of the loops agents added in a 49,708-PR sample of AIDev match a proved shape (parse only, under stated assumptions; [below](#b-lean-checked-verification-of-narrow-code-changes-a-separate-research-track)).
 - **Checked against itself:** each tool's guarantees were attacked in rounds by separate AI agents in this program;
@@ -226,7 +234,7 @@ Read [`mainprise/README.md`](mainprise/README.md) and the example report,
 |---|---|
 | The checker: change detection, slicing, input inference, sandboxed side-by-side runs, repro scripts, CLI | [`tq/claimcheck/`](tq/claimcheck/) |
 | Guide, demo, GitHub Actions workflow | [`docs/CLAIM_CHECK.md`](docs/CLAIM_CHECK.md), [`docs/claim_check/`](docs/claim_check/) |
-| Validation (standard library, adversarial hunt), the refactor trial, and the pilot on AIDev agent PRs | [`research/studies/claim_check/`](research/studies/claim_check/README.md) |
+| Validation (standard library, adversarial hunt), the refactor trial, and the two pilots on AIDev agent PRs | [`research/studies/claim_check/`](research/studies/claim_check/README.md) |
 
 ### (a) Evidence about agent work: the measurement product
 
@@ -344,7 +352,7 @@ no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERI
 | [`research/ideation/`](research/ideation/) | Round-1 proposals and adversarial audits under the old working name, Truth Quotient, which the repository started as (historical) |
 | `tq/claimcheck/` | Claim Check (`python -m tq claim-check --help`) |
 | `docs/CLAIM_CHECK.md`, `docs/claim_check/` | Claim Check guide, demo, GitHub Actions workflow |
-| `research/studies/claim_check/` | Claim Check validation and the agent-PR pilot |
+| `research/studies/claim_check/` | Claim Check validation and the two agent-PR pilots, with the second's blind adjudication |
 | `tq/claims.py`, `tq/verify.py`, `tq/score.py`, `tq/lexicon.py`, `tq/schema.py`, `tq/adapters/`, `tq/cli.py` | Say-do measurement reference implementation (`python -m tq --help`; the same command also runs the Lean track's `certify` and `verify-change`) |
 | `tq/receipts.py`, `tq/merkle.py` | Receipts that bind test results to the exact artifact; evidence freshness |
 | `tq/certify.py`, `tq/verify_change.py`, `tq/optimality.py`, `tq/optimize.py`, `tq/python_subset.py`, `tq/review_context.py`, `tq/lean/`, `lean-toolchain` | Lean verification track |
@@ -363,10 +371,13 @@ no symlinks or races) is in [`docs/SECURITY_VERIFICATION.md`](docs/SECURITY_VERI
 ```sh
 python -m venv .venv && . .venv/bin/activate
 python -m pip install -e ".[mainprise,claimcheck,test]"
-python -m pytest -q                          # 1,189 passed, 22 skipped in a fresh clone on 23 Dec 2026 (Python 3.12); the 22 need Lean
-                                             # (1,211 passed with TQ_LEAN set, Python 3.13, 23 Dec 2026)
-                                             # (Claim Check needs Python 3.12+; on 3.11 its three test files are skipped)
+python -m pytest -q                          # 1,911 passed, none skipped, in a fresh clone of 5ea70eb on 30 Dec 2026
+                                             # (Python 3.13, as root, with TQ_LEAN and TQ_TLA_JAR set); without Lean, TLC or
+                                             # root, the tests that need them are skipped, and the root tests need a checkout
+                                             # the unprivileged sandbox user can read
+                                             # (Claim Check needs Python 3.12+; on 3.11 the five test files that need it are skipped)
 TQ_LEAN=/path/to/lean python -m pytest -q    # also runs the Lean tests (Lean 4.19.0)
+TQ_TLA_JAR=/path/to/tla2tools.jar python -m pytest -q tests/test_debt.py   # also runs tq debt's TLC tests (TLC 1.7.4, Java)
 
 # the Claim Check demo: builds a small repository with one agent-style PR and checks it
 python docs/claim_check/demo.py

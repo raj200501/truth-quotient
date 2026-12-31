@@ -1,10 +1,14 @@
 """Blind adjudication of Claim Check counterexamples (PLAN.md: "Blind adjudication", "Adjudicated outcome", KC2).
 
-packets: for every changed function whose status is counterexample (both evidence tiers), a blind packet OUT_DIR/<id>.md
-for the reviewers, and OUT_DIR/key.json, the private key they never see (packet id -> record id, repository, number,
-function, path, tier, caveats, claim type, merged).  A packet id is the first 8 hex digits of sha256 over the seed, the
-record id and the function as the runner keys it (path::qualname, so that two functions of one name in different files
-get different ids); the key lists the packets in id order.  A packet holds:
+packets: for every distinct counterexample of a pull request (both evidence tiers), a blind packet OUT_DIR/<id>.md for
+the reviewers, and OUT_DIR/key.json, the private key they never see (packet id -> record id, repository, number,
+function, path, tier, caveats, claim type, merged, and "functions": every function the packet stands for).  Changed
+functions whose counterexamples have the same call (the comment that names the function a module load was checked for
+left out) and the same old and new outcomes are one counterexample, one cause counted once (distinct_key): the
+functions of a module that fails to load, say.  Its packet shows the first of them in the record's order and names the
+others; its tier in the key is the strongest of theirs.  A packet id is the first 8 hex digits of sha256 over the seed,
+the record id and the function the packet shows as the runner keys it (path::qualname, so that two functions of one
+name in different files get different ids); the key lists the packets in id order.  A packet holds:
 - the pull request's title and description (the description from the frame's body column), with the agent's name
   removed: every agent name the frame uses (a multi-word label such as "Acme_Code" in any spacing, and each of its
   words that is not a vendor's or a generic word: "Acme"; a name that is also an everyday programming word, ORDINARY,
@@ -37,13 +41,18 @@ stated yes|no, fits_reason, stated_reason).  A reviewer confirms a packet when f
 confirmations differ, a third reviewer's answer (--third) decides.  Packets without that are not decided and count as
 not confirmed.  It prints the confirmed share per evidence tier (KC2 compares the tier-A share with 70%), the same by
 claim type and by merged, the packets still needing a third answer, the agreement of the first two answers (raw and
-Cohen's kappa, for fits and for stated), and the person-check subset: the ceil(20%) packets whose sha256(seed + id)
-sorts first, with a fixed seed, written to person_check.txt next to the answers.
+Cohen's kappa, for fits and for stated), why the packets decided as not confirmed are not (by the answers that decided
+each: the change is stated or plainly required, the input does not fit, both, or mixed), and the person-check subset:
+the ceil(20%) packets whose sha256(seed + id) sorts first, with a fixed seed, written to person_check.txt next to the
+answers.  With --counts it prints instead what
+can be committed: the same counts as JSON with a 95% Clopper-Pearson interval for each share, and no packet ids (with
+the public draw and the fixed seed, an id could be traced to its pull request and function); --about TEXT records how
+the answers were made.
 
 The packets and the key embed the projects' code and pull-request text: they stay outside the repository.
 
 Usage: python adjudicate.py packets RECORDS.jsonl OUT_DIR [--frame PARQUET] [--work DIR] [--seed N]
-       python adjudicate.py tally KEY.json ANSWERS.jsonl [--third THIRD.jsonl] [--json]
+       python adjudicate.py tally KEY.json ANSWERS.jsonl [--third THIRD.jsonl] [--json | --counts [--about TEXT]]
 """
 import argparse
 import ast
@@ -51,6 +60,7 @@ import collections
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -302,6 +312,20 @@ def claim_type(record):
 def packet_id(seed, record_id, path, qualname):
     """The first 8 hex digits of sha256 over the seed, the record id and the function as the runner keys it."""
     return hashlib.sha256(f"{seed}\n{record_id}\n{path}::{qualname}".encode("utf-8")).hexdigest()[:8]
+
+
+LOAD_COMMENT = re.compile(r"\s+# the module of \S+$")
+
+
+def distinct_key(function):
+    """What makes two counterexamples of one pull request one counterexample (one packet, and one in summarize.py's
+    distinct count): the same call as the record shows it, without the comment that names the function a module load
+    was checked for ("import m  # the module of f"), and the same old and new outcomes.  The functions of a module that
+    fails to load all give the same one, as do two functions of one name in different files that differ the same way."""
+    counterexample = function.get("counterexample") or {}
+    call = LOAD_COMMENT.sub("", str(counterexample.get("call") or "").rstrip())
+    return (call, json.dumps(counterexample.get("old"), sort_keys=True, default=repr),
+            json.dumps(counterexample.get("new"), sort_keys=True, default=repr))
 
 
 # --- the code: fetched as run_aidev.py fetches it, and only read -------------------------------------------------------
@@ -634,9 +658,10 @@ def code_section(title, text, language="python"):
     return f"### {title}\n\n{fence(text, language)}"
 
 
-def packet(pid, record, function, row, names, trees, fetch_error=None):
+def packet(pid, record, function, row, names, trees, fetch_error=None, also=()):
     """(the packet's markdown, [what it could not include], [the parts shown as they are that name an agent or a bot:
-    code, input, outcomes])."""
+    code, input, outcomes]).  `also`: the other functions with the same counterexample (see distinct_key), which the
+    packet names after the function it shows."""
     missing = []
     counterexample = function.get("counterexample") or {}
     qualname, new_name, path = function["qualname"], function.get("new_qualname") or function["qualname"], function["path"]
@@ -663,6 +688,10 @@ def packet(pid, record, function, row, names, trees, fetch_error=None):
         module = match.group(1) if match else None
         out.append(f"The difference is that a module fails to load in the new version, so this shows modules rather than "
                    f"one function. The function checked is `{qualname}` in `{path}`.")
+        if also:
+            out.append("")
+            out.append("The same input gave the same outcomes for these functions too: "
+                       + ", ".join(f"`{f['qualname']}` in `{f['path']}`" for f in also) + ".")
         out.append("")
         if old_tree is None:
             out.append("*The code could not be fetched.*")
@@ -692,6 +721,10 @@ def packet(pid, record, function, row, names, trees, fetch_error=None):
     else:
         renamed = f" (named `{new_name}` in the new version)" if new_name != qualname else ""
         out.append(f"The function `{qualname}`{renamed} in `{path}`.")
+        if also:
+            out.append("")
+            out.append("The same input gave the same outcomes for these functions too, whose code is not shown: "
+                       + ", ".join(f"`{f['qualname']}` in `{f['path']}`" for f in also) + ".")
         out.append("")
         if old_tree is None:
             out.append("*The code could not be fetched.*")
@@ -737,12 +770,18 @@ def packet(pid, record, function, row, names, trees, fetch_error=None):
     return "\n".join(out).rstrip() + "\n", missing, named
 
 
-def key_entry(record, function, missing, named=()):
+def key_entry(record, function, missing, named=(), group=None):
+    """The key's entry for a packet: the function it shows, and in "functions" every function it stands for (see
+    distinct_key), each with its own tier and caveats; "tier" is the strongest of theirs, which the tally counts."""
+    group = group or [function]
+    tiers = sorted(f.get("tier") or "B" for f in group)
     return {"record": record["id"], "repo": record.get("repo"), "number": record.get("number"), "path": function["path"],
             "qualname": function["qualname"], "new_qualname": function.get("new_qualname"), "change": function.get("change"),
-            "tier": function.get("tier"), "caveats": function.get("caveats") or [], "claim": claim_type(record),
+            "tier": tiers[0], "caveats": function.get("caveats") or [], "claim": claim_type(record),
             "claim_tier": record.get("tier"), "merged": record.get("merged"), "agent": record.get("agent"),
-            "missing": missing, "agent_named_in": list(named)}
+            "missing": missing, "agent_named_in": list(named),
+            "functions": [{"path": f["path"], "qualname": f["qualname"], "new_qualname": f.get("new_qualname"),
+                           "change": f.get("change"), "tier": f.get("tier"), "caveats": f.get("caveats") or []} for f in group]}
 
 
 def make_packets(records_path, out_dir, frame=None, work=None, seed=SEED, remote=REMOTE, log=print):
@@ -775,18 +814,22 @@ def make_packets(records_path, out_dir, frame=None, work=None, seed=SEED, remote
             except FetchError as error:
                 why = str(error)
             try:
+                groups = collections.OrderedDict()   # one packet per distinct counterexample (see distinct_key)
                 for function in chosen:
+                    groups.setdefault(distinct_key(function), []).append(function)
+                for group in groups.values():
+                    function = group[0]
                     pid = packet_id(seed, record["id"], function["path"], function["qualname"])
                     if pid in entries:
                         raise InputError(f"two packets would get the id {pid} (record {record['id']}, "
                                          f"{function['path']}::{function['qualname']}): is a record there twice?")
                     text, missing, named = packet(pid, record, function, texts.get(int(record["id"])) if frame else None,
-                                                  names, trees, why)
+                                                  names, trees, why, also=group[1:])
                     if not frame:
                         missing = [m for m in missing if not m.startswith("description")] + ["description (no frame given)"]
                     with open(os.path.join(out_dir, f"{pid}.md"), "w", encoding="utf-8") as handle:
                         handle.write(text)
-                    entries[pid] = key_entry(record, function, missing, named)
+                    entries[pid] = key_entry(record, function, missing, named, group)
             finally:
                 if pr is not None:
                     pr.remove()
@@ -800,7 +843,9 @@ def make_packets(records_path, out_dir, frame=None, work=None, seed=SEED, remote
         json.dump(key, handle, indent=1)
         handle.write("\n")
     tiers = collections.Counter(e["tier"] for e in entries.values())
-    log(f"{len(entries)} packets in {out_dir} (tier A {tiers.get('A', 0)}, tier B {tiers.get('B', 0)}); key: key.json")
+    shown = sum(len(e["functions"]) for e in entries.values())
+    log(f"{len(entries)} packets in {out_dir} (tier A {tiers.get('A', 0)}, tier B {tiers.get('B', 0)}), one per distinct "
+        f"counterexample, for {shown} function(s) with a counterexample; key: key.json")
     for pid, entry in key["packets"].items():
         notes = ([f"could not include: {'; '.join(entry['missing'])}"] if entry["missing"] else []) + \
             ([f"an agent or bot is named in the {', '.join(entry['agent_named_in'])}, shown as is"] if entry["agent_named_in"] else [])
@@ -857,6 +902,31 @@ def share(count, total):
     return {"count": count, "of": total, "share": round(count / total, 4) if total else None}
 
 
+def clopper_pearson(count, total, level=0.95):
+    """The exact (Clopper-Pearson) interval for count successes in total trials, as [low, high] rounded to 4 places:
+    each end is where the binomial tail beyond the count holds (1 - level) / 2, found by bisection, so only the
+    standard library is needed.  None when there are no trials."""
+    if not total:
+        return None
+    alpha = (1 - level) / 2
+
+    def pmf(k, p):
+        return math.exp(math.lgamma(total + 1) - math.lgamma(k + 1) - math.lgamma(total - k + 1)
+                        + k * math.log(p) + (total - k) * math.log1p(-p))
+
+    def solve(too_low):
+        low, high = 0.0, 1.0
+        for _ in range(80):
+            middle = (low + high) / 2
+            low, high = (middle, high) if too_low(middle) else (low, middle)
+        return (low + high) / 2
+
+    # low end: P(X >= count) = alpha (the tail grows with p); high end: P(X <= count) = alpha (it shrinks with p)
+    low = 0.0 if count == 0 else solve(lambda p: sum(pmf(k, p) for k in range(count, total + 1)) < alpha)
+    high = 1.0 if count == total else solve(lambda p: sum(pmf(k, p) for k in range(count + 1)) > alpha)
+    return [round(low, 4), round(high, 4)]
+
+
 def tally(key, first, third=()):
     packets = key["packets"]
     answers = {pid: [] for pid in packets}
@@ -876,7 +946,7 @@ def tally(key, first, third=()):
         if any(a["reviewer"] == answer["reviewer"] for a in answers[pid]):
             raise InputError(f"the third answer to packet {pid} comes from reviewer {answer['reviewer']!r}, one of the first two")
         thirds[pid] = answer
-    decided, waiting, short = {}, [], {}
+    decided, deciding, waiting, short = {}, {}, [], {}
     for pid in packets:
         two = answers[pid]
         if len(two) < 2:
@@ -884,13 +954,27 @@ def tally(key, first, third=()):
             if pid in thirds:
                 ignored.append(pid)
         elif confirms(two[0]) == confirms(two[1]):
-            decided[pid] = confirms(two[0])
+            decided[pid], deciding[pid] = confirms(two[0]), two
             if pid in thirds:
                 ignored.append(pid)
         elif pid in thirds:
-            decided[pid] = confirms(thirds[pid])
+            decided[pid], deciding[pid] = confirms(thirds[pid]), [thirds[pid]]
         else:
             waiting.append(pid)
+
+    def why_not(pid):
+        """Why a packet decided as not confirmed is not: by the answers that decided it (the first two when they agree,
+        else the third)."""
+        given = deciding[pid]
+        unfit = [a["fits"] != "yes" for a in given]
+        stated = [a["stated"] == "yes" for a in given]
+        if all(stated) and not any(unfit):
+            return "stated"
+        if all(unfit) and not any(stated):
+            return "input does not fit"
+        if all(unfit) and all(stated):
+            return "both"
+        return "mixed"
 
     def confirmed(group):
         by_tier = {}
@@ -917,9 +1001,14 @@ def tally(key, first, third=()):
     raw, value = kappa([(confirms(a), confirms(b)) for a, b in pairs], (True, False))
     agreement["confirmed"] = {"agree": sum(confirms(a) == confirms(b) for a, b in pairs), "raw": raw, "kappa": value}
     reviewers = sorted({a["reviewer"] for a in first} | {a["reviewer"] for a in third})
+    reasons = ("stated", "input does not fit", "both", "mixed")
+    not_confirmed = {}
+    for tier in ("A", "B"):
+        ids = [pid for pid in every if packets[pid].get("tier") == tier and decided.get(pid) is False]
+        not_confirmed[tier] = {reason: sum(why_not(pid) == reason for pid in ids) for reason in reasons}
     return {
         "packets": len(every), "answers": len(first), "third_answers": len(third), "reviewers": reviewers,
-        "confirmed": totals, "kc2": kc2,
+        "confirmed": totals, "kc2": kc2, "not_confirmed_why": not_confirmed,
         "by_claim_type": {claim: confirmed([pid for pid in every if str(packets[pid].get("claim")) == claim]) for claim in claims},
         "by_merged": {label: confirmed([pid for pid in every if bool(packets[pid].get("merged")) == flag])
                       for label, flag in (("merged", True), ("not merged", False))},
@@ -953,6 +1042,11 @@ def tally_text(result, person_file):
         final = ("final: every tier-A packet is decided" if kc2["final"] else
                  f"not final: {kc2['tier_A_not_decided']} tier-A packets are not decided yet and count as not confirmed")
         out.append(f"KC2 compares the tier-A share with 70%: {percent(kc2['tier_A_share'])}, {kc2['result']} ({final}).")
+    out += ["", "Decided as not confirmed, by why (the answers that decided it: the change is stated or plainly required, the "
+            "input does not fit, both, or the answers differ in why):"]
+    for tier in ("A", "B"):
+        item = result["not_confirmed_why"][tier]
+        out.append(f"  tier {tier}  " + "   ".join(f"{reason} {count}" for reason, count in item.items()))
     for title, groups in (("By claim type:", result["by_claim_type"]), ("By merged:", result["by_merged"])):
         out += ["", title]
         for label, item in groups.items():
@@ -976,7 +1070,30 @@ def tally_text(result, person_file):
     return "\n".join(out)
 
 
-def run_tally(key_path, answers_path, third_path=None, as_json=False, out=None):
+def counts(result, about=None):
+    """The tally as it can be committed: counts, shares and their 95% Clopper-Pearson intervals; packets are counted,
+    never named."""
+    def with_interval(group):
+        return {tier: dict(item, interval_95=clopper_pearson(item["count"], item["of"])) for tier, item in group.items()}
+
+    waiting = result["not_decided"]
+    return {
+        "about": about, "packets": result["packets"], "answers": result["answers"],
+        "third_answers": result["third_answers"], "reviewers": result["reviewers"],
+        "confirmed": with_interval(result["confirmed"]), "kc2": result["kc2"],
+        "not_confirmed_why": result["not_confirmed_why"],
+        "by_claim_type": {claim: with_interval(group) for claim, group in result["by_claim_type"].items()},
+        "by_merged": {label: with_interval(group) for label, group in result["by_merged"].items()},
+        "not_decided": {"count": waiting["count"], "needs_third": len(waiting["needs_third"]),
+                        "fewer_than_two_answers": len(waiting["fewer_than_two_answers"])},
+        "third_answers_ignored": len(result["third_answers_ignored"]),
+        "agreement": result["agreement"],
+        "person_check": {"seed": result["person_check"]["seed"], "percent": result["person_check"]["percent"],
+                         "packets": len(result["person_check"]["packets"])},
+    }
+
+
+def run_tally(key_path, answers_path, third_path=None, as_json=False, out=None, as_counts=False, about=None):
     try:
         with open(key_path, encoding="utf-8") as handle:
             key = json.load(handle)
@@ -989,6 +1106,9 @@ def run_tally(key_path, answers_path, third_path=None, as_json=False, out=None):
     person_file = os.path.join(os.path.dirname(os.path.abspath(answers_path)), "person_check.txt")
     with open(person_file, "w", encoding="utf-8") as handle:
         handle.write("".join(f"{pid}\n" for pid in result["person_check"]["packets"]))
+    if as_counts:
+        print(json.dumps(counts(result, about), indent=1), file=out or sys.stdout)
+        return result
     result["person_check"]["file"] = person_file
     print(json.dumps(result, indent=1) if as_json else tally_text(result, person_file), file=out or sys.stdout)
     return result
@@ -1008,13 +1128,18 @@ def main(argv=None):
     count.add_argument("key")
     count.add_argument("answers")
     count.add_argument("--third")
-    count.add_argument("--json", action="store_true")
+    shown = count.add_mutually_exclusive_group()
+    shown.add_argument("--json", action="store_true", help="everything as JSON, packet ids included")
+    shown.add_argument("--counts", action="store_true", help="what can be committed: counts with 95%% intervals, no packet ids")
+    count.add_argument("--about", help="with --counts: how the answers were made, recorded in the output")
     args = parser.parse_args(argv)
+    if args.command == "tally" and args.about is not None and not args.counts:
+        parser.error("--about goes with --counts")
     try:
         if args.command == "packets":
             make_packets(args.records, args.out_dir, frame=args.frame, work=args.work, seed=args.seed, remote=args.remote)
         else:
-            run_tally(args.key, args.answers, args.third, args.json)
+            run_tally(args.key, args.answers, args.third, args.json, as_counts=args.counts, about=args.about)
     except InputError as error:
         print(f"adjudicate.py: {error}", file=sys.stderr)
         return 2

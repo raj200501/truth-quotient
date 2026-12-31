@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import textwrap
+import time
 
 import pytest
 
@@ -223,6 +224,19 @@ def test_unavailable_package_makes_the_function_unknown_not_guessed():
 def test_signature_change_is_unknown():
     result = check("def f(a, b):\n    return a + b\n", "def f(a, b, c):\n    return a + b + c\n", "f")
     assert result["status"] == "unknown" and "signature" in result["reason"]
+
+
+def test_every_result_keeps_the_time_of_its_job_and_of_loading_its_modules():
+    # Bookkeeping only: the sandboxed process's time and the part of it spent loading both versions' modules.
+    found = check("import json\n\ndef f(x: int):\n    return json.dumps(x)\n",
+                  "import json\n\ndef f(x: int):\n    return json.dumps(x + 1)\n", "f")
+    assert found["status"] == "counterexample", found
+    assert 0 < found["load_seconds"] <= found["job_seconds"] <= found["seconds"], found
+    same = check("def f(x: int):\n    return x + 1\n", "def f(x: int):\n    return 1 + x\n", "f")
+    assert same["status"] == "no_difference" and 0 < same["load_seconds"] <= same["job_seconds"] <= same["seconds"], same
+    # No job ran (refused before the sandbox): both are null.
+    refused = check("def f(a, b):\n    return a + b\n", "def f(a, b, c):\n    return a + b + c\n", "f")
+    assert refused["status"] == "unknown" and refused["job_seconds"] is None and refused["load_seconds"] is None, refused
 
 
 def test_nondeterminism_is_not_reported_as_a_difference():
@@ -451,6 +465,310 @@ def test_clear_difference_with_hints_is_tier_a():
     assert result["counterexample"]["provenance"] == "declared"
 
 
+# -- what tier A means: the old version accepted the input (or its own check rejected it), and every argument is of a declared kind
+
+def test_tier_a_stays_for_strong_differences_on_declared_arguments():
+    """A value difference, a new exception where the old version returned, and a changed mutation, each on arguments
+    whose type hints give their kinds: tier A, with no caveat and no argument whose kind was inferred."""
+    value = check("""
+        def scale(x: int, factor: int) -> int:
+            return x * factor
+    """, """
+        def scale(x: int, factor: int) -> int:
+            return x * factor if x >= 0 else -x * factor
+    """, "scale")
+    raises = check("""
+        def head(items: list[int]) -> int:
+            return items[0] if items else 0
+    """, """
+        def head(items: list[int]) -> int:
+            return items[0]
+    """, "head")
+    mutation = check("""
+        def push(items: list[int], x: int) -> None:
+            items.append(x)
+    """, """
+        def push(items: list[int], x: int) -> None:
+            items.insert(0, x)
+    """, "push")
+    for result in (value, raises, mutation):
+        assert result["status"] == "counterexample" and result["tier"] == "A" and result["caveats"] == [], result
+        assert result["counterexample"]["input_kinds"] == [] and result["counterexample"]["provenance"] == "declared", result
+    assert raises["counterexample"]["class"] == "new raises" and raises["counterexample"]["old"]["kind"] == "return"
+    assert mutation["counterexample"]["class"].startswith("mutation"), mutation
+
+
+CHECKERS = """
+    def require_digits(text):
+        if not text.isdigit():
+            raise ValueError("not a number: " + text)
+
+
+    def require_digits_strictly(text):
+        if not text.isdigit():
+            raise TypeError("not a number: " + text)
+
+
+    def fail(status):
+        sys.exit(status)
+"""
+
+
+def test_both_versions_rejecting_an_input_is_tier_b_naming_what_differs():
+    """An input both versions reject, where the old version's rejection is not a check of the changed function's own
+    (a function it calls raises, or calls sys.exit), is not one whose answer callers depend on beyond its being an
+    error: tier B, with a caveat naming what differs."""
+    exception = check("    import sys\n" + CHECKERS + """
+
+    def parse(text: str) -> int:
+        require_digits(text)
+        return int(text)
+    """, "    import sys\n" + CHECKERS + """
+
+    def parse(text: str) -> int:
+        require_digits_strictly(text)
+        return int(text)
+    """, "parse")
+    assert exception["status"] == "counterexample" and exception["tier"] == "B", exception
+    assert exception["caveats"] == ["both versions reject this input; they differ only in how (exception ValueError -> "
+                                    "TypeError, which except ValueError no longer catches)"], exception
+    assert exception["counterexample"]["old_raised_here"] is False, exception["counterexample"]
+    status = check("    import sys\n" + CHECKERS + """
+
+    def main(argv: list[str]) -> int:
+        if not argv:
+            fail(2)
+        return len(argv)
+    """, "    import sys\n" + CHECKERS + """
+
+    def main(argv: list[str]) -> int:
+        if not argv:
+            fail(1)
+        return len(argv)
+    """, "main")
+    assert status["status"] == "counterexample" and status["tier"] == "B", status
+    assert status["caveats"] == ["both versions reject this input; they differ only in how (exit status 2 -> 1)"], status
+
+
+def test_a_check_of_the_changed_functions_own_that_rejects_another_way_stays_tier_a():
+    """The old version's own raise statement, or its own call of sys.exit, rejects an input whose kind the code
+    declares, and the new version rejects it in another way: another exception, another exit status.  Callers can
+    depend on how a function's own check rejects (an except clause, a script's exit status): tier A."""
+    exception = check("""
+        def parse(text: str) -> int:
+            if not text.isdigit():
+                raise ValueError("not a number: " + text)
+            return int(text)
+    """, """
+        def parse(text: str) -> int:
+            if not text.isdigit():
+                raise TypeError("not a number: " + text)
+            return int(text)
+    """, "parse")
+    assert exception["status"] == "counterexample" and exception["tier"] == "A", exception
+    assert exception["caveats"] == [] and exception["counterexample"]["old_raised_here"] is True, exception
+    status = check("""
+        import sys
+        def main(argv: list[str]) -> int:
+            if not argv:
+                print("usage: tool FILE", file=sys.stderr)
+                sys.exit(2)
+            return len(argv)
+    """, """
+        import sys
+        def main(argv: list[str]) -> int:
+            if not argv:
+                print("usage: tool FILE", file=sys.stderr)
+                sys.exit(1)
+            return len(argv)
+    """, "main")
+    assert status["status"] == "counterexample" and status["tier"] == "A", status
+    assert status["caveats"] == [] and status["counterexample"]["old_raised_here"] is True, status
+    undeclared = check("""
+        def parse(text):
+            if not text.isdigit():
+                raise ValueError("not a number: " + text)
+            return int(text)
+    """, """
+        def parse(text):
+            if not text.isdigit():
+                raise TypeError("not a number: " + text)
+            return int(text)
+    """, "parse")
+    assert undeclared["status"] == "counterexample" and undeclared["tier"] == "B", undeclared
+    assert undeclared["caveats"][0].startswith("both versions reject this input"), undeclared
+
+
+def test_a_check_the_changed_function_drops_stays_tier_a():
+    """The old version's own raise statement rejects an input whose kind its hint declares, and the new version
+    accepts it: the change drops a check the old version made, tier A (engine.rejection_caveat), in a function, in a
+    function defined inside it, and in a method."""
+    accepted = "new accepts an input the old version rejected with ValueError"
+    result = check("""
+        def initials(name: str) -> str:
+            if not name.strip():
+                raise ValueError("empty name")
+            return "".join(part[0] for part in name.split())
+    """, """
+        def initials(name: str) -> str:
+            return "".join(part[0] for part in name.split())
+    """, "initials")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == accepted and result["caveats"] == [], result
+    assert result["counterexample"]["old_raised_here"] is True, result["counterexample"]
+    nested = check("""
+        def initials(name: str) -> str:
+            def require(text):
+                if not text.strip():
+                    raise ValueError("empty name")
+            require(name)
+            return "".join(part[0] for part in name.split())
+    """, """
+        def initials(name: str) -> str:
+            return "".join(part[0] for part in name.split())
+    """, "initials")
+    assert nested["tier"] == "A" and nested["caveats"] == [], nested
+    method = check("""
+        class Account:
+            def withdraw(self, amount: int) -> int:
+                if amount < 0:
+                    raise ValueError("negative amount")
+                return amount
+    """, """
+        class Account:
+            def withdraw(self, amount: int) -> int:
+                return amount
+    """, "Account.withdraw")
+    assert method["status"] == "counterexample" and method["tier"] == "A", method
+    assert method["counterexample"]["class"] == accepted and method["caveats"] == [], method
+
+
+def test_an_input_only_the_new_version_accepts_is_tier_b():
+    """The old version rejected the input, and the new one accepts it, but the rejection was not a check of the
+    changed function's own on a declared argument: a function it calls raised, Python's own operation raised, or
+    the argument's kind is inferred.  Tier B, with the caveat that says the old version rejected it."""
+    caveat = "the old version rejected this input (ValueError); the new version accepts it"
+    callee = check("""
+        def require(text):
+            if not text.strip():
+                raise ValueError("empty name")
+
+
+        def initials(name: str) -> str:
+            require(name)
+            return "".join(part[0] for part in name.split())
+    """, """
+        def require(text):
+            if not text.strip():
+                raise ValueError("empty name")
+
+
+        def initials(name: str) -> str:
+            return "".join(part[0] for part in name.split())
+    """, "initials")
+    assert callee["status"] == "counterexample" and callee["tier"] == "B", callee
+    assert callee["counterexample"]["class"] == "new accepts an input the old version rejected with ValueError", callee
+    assert callee["caveats"] == [caveat] and callee["counterexample"]["old_raised_here"] is False, callee
+    operation = check("""
+        def count(text: str) -> int:
+            return int(text)
+    """, """
+        def count(text: str) -> int:
+            return int(text) if text.strip().isdigit() else 0
+    """, "count")
+    assert operation["status"] == "counterexample" and operation["tier"] == "B", operation
+    assert operation["caveats"] == [caveat], operation
+    inferred = check("""
+        def initials(name):
+            if not name.strip():
+                raise ValueError("empty name")
+            return "".join(part[0] for part in name.split())
+    """, """
+        def initials(name):
+            return "".join(part[0] for part in name.split())
+    """, "initials")
+    assert inferred["status"] == "counterexample" and inferred["tier"] == "B", inferred
+    assert caveat in inferred["caveats"] and inferred["counterexample"]["old_raised_here"] is True, inferred
+
+
+def test_the_rejection_rules_in_grade():
+    """engine.grade on outcomes as the child records them: both reject (an exception, its message, the exit status,
+    SystemExit.code, the output, when), the old version rejected and the new one accepts (also by exiting with status
+    0), and the new version failing where the old one returned (tier A when nothing else qualifies it)."""
+    def raised(error, **more):
+        return dict({"kind": "raise", "error": error, "message": "m", "raised_by": "raise statement"}, **more)
+
+    def grade(kind, old, new, **more):
+        return engine.grade(dict({"class": kind, "difference": "strong", "old": old, "new": new, "input_kinds": []}, **more),
+                            "declared")
+
+    tier, caveats, label = grade("new raises", {"kind": "return", "value": "1"}, raised("builtins.KeyError"))
+    assert (tier, caveats, label) == ("A", [], "declared")
+    exit_2, exit_1 = raised("builtins.SystemExit", exit_code="2"), raised("builtins.SystemExit", exit_code="1")
+    assert grade("exit status differs: 2 -> 1", exit_2, exit_1)[1] == [
+        "both versions reject this input; they differ only in how (exit status 2 -> 1)"]
+    code = raised("builtins.SystemExit", exit_code="'bad input'")
+    assert grade("the exit status is the same (1), but SystemExit.code differs: 1 -> 'bad input'", exit_1, code)[1] == [
+        "both versions reject this input; they differ only in how (SystemExit.code 1 -> 'bad input')"]
+    assert grade("printed output differs", raised("builtins.ValueError", printed="a\n"),
+                 raised("builtins.ValueError", printed="b\n"))[1] == [
+        "both versions reject this input; they differ only in how (printed output)"]
+    lost = "AppError is no longer a LookupError (except LookupError no longer catches it)"
+    assert grade(lost, raised("m.AppError"), raised("m.AppError"))[1] == [
+        "both versions reject this input; they differ only in how (AppError is no longer a LookupError, which except "
+        "LookupError no longer catches)"]
+    when = "new raises at the call (the old version raised only while its result was read)"
+    assert grade(when, {"kind": "return", "value": "<generator>"}, raised("builtins.ValueError"))[1] == [
+        "both versions reject this input; they differ only in when: the old version raised ValueError only while its "
+        "result was read, the new one at the call"]
+    accepted = "the old version rejected this input (ValueError); the new version accepts it"
+    assert grade("new accepts an input the old version rejected with ValueError", raised("builtins.ValueError"),
+                 {"kind": "return", "value": "0"})[1] == [accepted]
+    # a check of the changed function's own (old_raised_here) on declared arguments, dropped: tier A
+    dropped = "new accepts an input the old version rejected with ValueError"
+    assert grade(dropped, raised("builtins.ValueError"), {"kind": "return", "value": "0"}, old_raised_here=True) == (
+        "A", [], "declared")
+    tier, caveats, _ = grade(dropped, raised("builtins.ValueError"), {"kind": "return", "value": "0"}, old_raised_here=True,
+                             input_kinds=[{"from": "inferred", "text": "`n` is int, a kind inferred from its name"}])
+    assert tier == "B" and caveats[0] == accepted, caveats
+    # the same for a check of its own that now rejects another way, at the call or later; a difference == does not
+    # see between the two exceptions keeps its caveat
+    assert grade("exit status differs: 2 -> 1", exit_2, exit_1, old_raised_here=True) == ("A", [], "declared")
+    assert grade(lost, raised("m.AppError"), raised("m.AppError"), old_raised_here=True)[:2] == ("A", [])
+    assert grade(when, {"kind": "return", "value": "<generator>"}, raised("builtins.ValueError"),
+                 old_raised_here=True)[:2] == ("A", [])
+    assert grade("the exit status is the same (1), but SystemExit.code differs: 1 -> 'bad input'", exit_1, code,
+                 difference="subtle", old_raised_here=True)[:2] == (
+        "B", ["both versions raise SystemExit; 1 -> 'bad input'"])
+    tier, caveats, _ = grade("exit status differs: 2 -> 1", exit_2, exit_1, old_raised_here=True,
+                             input_kinds=[{"from": "inferred", "text": "`n` is int, a kind inferred from its name"}])
+    assert tier == "B" and caveats[0] == "both versions reject this input; they differ only in how (exit status 2 -> 1)"
+    assert grade("old raised, new returns", exit_2, raised("builtins.SystemExit", exit_code="0"))[1] == [
+        "the old version rejected this input (SystemExit, exit status 2); the new version accepts it"]
+    assert grade("exit status differs: 0 -> 1", raised("builtins.SystemExit", exit_code="None"), exit_1)[0] == "A"   # 0: an end
+    # one cause, one caveat: a subtle difference between two rejections is said once
+    tier, caveats, _ = grade("error output differs (warnings or log messages on stderr)", raised("builtins.OSError", stderr="x"),
+                             raised("builtins.OSError", stderr="y"), difference="subtle")
+    assert caveats == ["both versions reject this input; they differ only in how (error output)"], caveats
+
+
+def test_one_caveat_for_the_arguments_whose_kind_the_code_does_not_declare():
+    """Every argument whose kind was inferred or guessed is named in one caveat (three, then how many more), and the
+    label says whether any was a guess; an input with none is declared, and a call-site input keeps its label."""
+    def grade(notes, phase="ordinary inputs"):
+        return engine.grade({"class": "value", "difference": "strong", "old": {"kind": "return", "value": "1"},
+                             "new": {"kind": "return", "value": "2"}, "input_kinds": notes, "phase": phase}, "typed")
+
+    used = {"argument": "s", "from": "inferred", "text": "`s` is a str, a kind inferred from calling its method split()"}
+    guess = {"argument": "x", "from": "guessed", "text": "`x` is an int, a guess: nothing in the code says what kind it takes"}
+    tier, caveats, label = grade([used])
+    assert (tier, label) == ("B", "inferred") and caveats == [engine.INPUT_KINDS + used["text"]], caveats
+    tier, caveats, label = grade([used, guess, dict(used, text="c"), dict(used, text="d"), dict(used, text="e")])
+    assert label == "guessed" and len(caveats) == 1 and caveats[0].endswith("; c; and 2 more"), caveats
+    assert grade([]) == ("A", [], "declared")
+    assert grade([used], phase="explicit")[2] == "call site"
+
+
 def test_pull_request_base_skips_changes_merged_in_from_the_target_branch(tmp_path):
     from tq.claimcheck.prsource import pr_base
 
@@ -639,8 +957,18 @@ def test_validation_moved_into_a_generator_is_a_deferred_error():
         yield from (x * 2 for x in xs)
     """
     result = check(old, new, "doubled")
+    # the changed function's own check now rejects later: tier A (engine.rejection_caveat)
     assert result["status"] == "counterexample" and result["tier"] == "A", result
     assert "deferred" in result["counterexample"]["class"]
+    assert result["caveats"] == [], result
+    # the same check in a function it calls: both versions reject the input, and differ in when (tier B)
+    helper = "def check_signs(xs):\n    if any(x < 0 for x in xs):\n        raise ValueError('negative')\n\n\n"
+    called = check(helper + "def doubled(xs: list[int]):\n    check_signs(xs)\n    return (x * 2 for x in xs)\n",
+                   helper + "def doubled(xs: list[int]):\n    check_signs(xs)\n    yield from (x * 2 for x in xs)\n",
+                   "doubled")
+    assert called["status"] == "counterexample" and called["tier"] == "B", called
+    assert called["caveats"] == ["both versions reject this input; they differ only in when: the old version raised "
+                                 "ValueError at the call, the new one only while its result is read"], called
 
 
 def test_iterable_parameter_gets_iterator_inputs():
@@ -940,8 +1268,11 @@ def test_rejecting_bad_input_is_part_of_the_contract_but_a_crash_is_not():
         return int(Decimal(s))
     """
     result = check(old, new, "parse_count")
-    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
     assert "rejected with ValueError" in result["counterexample"]["class"] or "different exception" in result["counterexample"]["class"]
+    # a rejection on purpose counts, at tier B: the old version did not accept the input (engine.rejection_caveat)
+    assert result["caveats"][0].startswith(("the old version rejected this input (ValueError)",
+                                            "both versions reject this input")), result
     old = """
     def check_age(age: int) -> int:
         if age < 0:
@@ -1131,6 +1462,168 @@ def test_new_code_that_fails_when_its_module_is_loaded_is_a_counterexample():
     assert result["status"] == "counterexample" and "TypeError" in result["counterexample"]["class"], result
 
 
+# A module that fails when it is loaded in the sandbox, which has no appconfig.json (line 11 raises).
+APP_CONFIG = """\
+import os
+
+
+def _read_config():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "appconfig.json")
+    if not os.path.exists(path):
+        raise RuntimeError("appconfig.json not found: copy appconfig.example.json")
+    with open(path) as handle:
+        return handle.read()
+
+SETTINGS = _read_config()
+"""
+LABEL_OLD = "from appconfig import SETTINGS\n\n\ndef label(name: str) -> str:\n    return name.strip().title()\n"
+LABEL_NEW = ("from appconfig import SETTINGS\n\n\ndef label(name: str) -> str:\n    if name in SETTINGS:\n"
+             "        return name\n    return name.strip().title()\n")
+
+
+def check_trees(old_files, new_files, name, path="m.py"):
+    results = engine.check_file(DictTree(old_files), DictTree(new_files), path, budget=BUDGET)
+    return {r.get("qualname"): r for r in results}[name]
+
+
+def test_a_load_failure_the_old_program_shares_is_unknown_not_a_counterexample():
+    # Both files import appconfig at their top; only the new function uses what it binds, so only the new version's
+    # slice loads it, and that fails in the sandbox.  The old version's own program imports it too and fails the same
+    # way, so the failure is not a difference the change made (it was tier A before).
+    result = check(LABEL_OLD, LABEL_NEW, "label", extra={"appconfig.py": APP_CONFIG})
+    assert result["status"] == "unknown" and "counterexample" not in result, result
+    assert (result["slice"]["old_modules"], result["slice"]["new_modules"]) == (1, 2), result["slice"]
+    assert result["reason"].startswith("both versions fail when appconfig is loaded (line 11: RuntimeError: "
+                                       "appconfig.json not found"), result["reason"]
+    assert "the old version's code runs it too when m is imported" in result["reason"], result["reason"]
+    # Loaded through another module that both versions' files import at their top, as an entry module imports a
+    # module that imports the one that fails.
+    service = "from appconfig import SETTINGS\n\n\nclass Client:\n    prefix = SETTINGS[:1]\n"
+    old = "from service import Client\n\n\ndef label(name: str) -> str:\n    return name.strip().title()\n"
+    new = old.replace("return name.strip()", "return Client.prefix + name.strip()")
+    result = check(old, new, "label", extra={"appconfig.py": APP_CONFIG, "service.py": service})
+    assert result["status"] == "unknown" and "when appconfig is loaded (line 11" in result["reason"], result
+    assert (result["slice"]["old_modules"], result["slice"]["new_modules"]) == (1, 3), result["slice"]
+
+
+def test_every_load_failure_must_be_shared_for_the_function_to_be_unknown():
+    paths = 'import os\n\nROOT = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "paths.txt")).read()\n'
+    old = "from appconfig import SETTINGS\nfrom paths import ROOT\n\n\ndef label(name: str) -> str:\n    return name.strip().title()\n"
+    new = old.replace("    return name.strip()", "    if name in SETTINGS or name == ROOT:\n        return name\n    return name.strip()")
+    result = check(old, new, "label", extra={"appconfig.py": APP_CONFIG, "paths.py": paths})
+    assert result["status"] == "unknown", result
+    assert result["reason"].startswith("both versions fail when appconfig is loaded (line 11: RuntimeError: "), result["reason"]
+    assert (", and when paths is loaded (line 3: FileNotFoundError): only the new version's slice ran the failing "
+            "statements, but the old version's code runs them too when m is imported") in result["reason"], result["reason"]
+    # One failure the old program shares, then one only the new version has (a new import at its top): the
+    # counterexample is the second.
+    result = check(old.replace("from paths import ROOT\n", ""), new, "label", extra={"appconfig.py": APP_CONFIG, "paths.py": paths})
+    assert result["status"] == "counterexample", result
+    assert result["counterexample"]["class"] == "the new version fails when its module is loaded (line 3: FileNotFoundError)"
+    assert result["repro"]["reproduced"], result["repro"]
+
+
+def test_a_failing_import_only_the_new_version_has_stays_a_counterexample():
+    plain = "def label(name: str) -> str:\n    return name.strip().title()\n"
+    loads = "the new version fails when its module is loaded (line 11: RuntimeError)"
+    # A new import at the top of the file, of a module both versions have.
+    result = check(plain, LABEL_NEW, "label", extra={"appconfig.py": APP_CONFIG})
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == loads and result["repro"]["reproduced"], result
+    # A new file the new version requires.
+    result = check_trees({"m.py": plain}, {"m.py": LABEL_NEW, "appconfig.py": APP_CONFIG}, "label")
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == loads, result
+    # The old version imports it only under a try that catches the failure: not unconditionally, so its program loads.
+    guarded = "try:\n    from appconfig import SETTINGS\nexcept RuntimeError:\n    SETTINGS = ''\n\n\n" + plain
+    result = check(guarded, LABEL_NEW, "label", extra={"appconfig.py": APP_CONFIG})
+    assert result["status"] == "counterexample" and result["counterexample"]["class"] == loads, result
+
+
+def test_a_changed_module_level_statement_that_fails_stays_a_counterexample():
+    old = "from scale import SCALE\n\n\ndef scaled(n: int) -> int:\n    return n * 10\n"
+    new = old.replace("n * 10", "n * SCALE")
+    result = check_trees({"m.py": old, "scale.py": "SCALE = int('10')\n"}, {"m.py": new, "scale.py": "SCALE = int('10 x')\n"},
+                         "scaled")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == "the new version fails when its module is loaded (line 1: ValueError)"
+    # The same statement text, but the function it calls changed: the old version's copy of the statement runs the
+    # old function, which does not fail, so the failure is the change's.
+    lenient = APP_CONFIG.replace('raise RuntimeError("appconfig.json not found: copy appconfig.example.json")', 'return ""')
+    result = check_trees({"m.py": LABEL_OLD, "appconfig.py": lenient}, {"m.py": LABEL_NEW, "appconfig.py": APP_CONFIG}, "label")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert "(line 11: RuntimeError)" in result["counterexample"]["class"] and result["repro"]["reproduced"], result
+    assert "TWIN = json.loads('null')" not in result["repro"]["script"]   # the script ran the old version's copy too
+
+
+def test_a_module_both_versions_load_is_unchanged_by_the_load_rule():
+    old = "from limits import MAX\n\n\ndef clamp(n: int) -> int:\n    return min(n, 8)\n"
+    new = old.replace("min(n, 8)", "min(n, MAX)")
+    result = check(old, new, "clamp", extra={"limits.py": "MAX = 8\n"})
+    assert result["status"] == "no_difference", result
+    result = check(old, new.replace("min(n, MAX)", "min(n, MAX - 1)"), "clamp", extra={"limits.py": "MAX = 8\n"})
+    assert result["status"] == "counterexample" and result["counterexample"].get("phase") != "loading", result
+
+
+def test_the_load_rule_holds_for_async_functions():
+    old = LABEL_OLD.replace("def label", "async def label")
+    result = check(old, LABEL_NEW.replace("def label", "async def label"), "label", extra={"appconfig.py": APP_CONFIG})
+    assert result["status"] == "unknown" and "when appconfig is loaded (line 11: RuntimeError" in result["reason"], result
+    plain = "async def label(name: str) -> str:\n    return name.strip().title()\n"
+    result = check(plain, LABEL_NEW.replace("def label", "async def label"), "label", extra={"appconfig.py": APP_CONFIG})
+    assert result["status"] == "counterexample" and "(line 11: RuntimeError)" in result["counterexample"]["class"], result
+
+
+def test_the_job_carries_the_old_versions_copy_of_what_only_the_new_slice_runs():
+    change = next(c for c in functions.changes(LABEL_OLD, LABEL_NEW) if c["qualname"] == "label")
+    job, _ = engine.build_job(DictTree({"m.py": LABEL_OLD, "appconfig.py": APP_CONFIG}),
+                              DictTree({"m.py": LABEL_NEW, "appconfig.py": APP_CONFIG}), "m.py", change, BUDGET)
+    # New version's line -> the old version's line, for the statements the old program runs when m is imported.
+    assert job["twin"]["lines"] == {"m": {"1": 1}, "appconfig": {"1": 1, "4": 4, "11": 11}}, job["twin"]["lines"]
+    assert set(job["twin"]["world"]["modules"]) == {"m", "appconfig"}
+    assert set(job["old"]["modules"]) == {"m"}
+    # A module the old program does not import at its top has no copy.
+    plain = "def label(name: str) -> str:\n    return name.strip().title()\n"
+    for old in (plain, "def load():\n    from appconfig import SETTINGS\n    return SETTINGS\n\n\n" + plain):
+        change = next(c for c in functions.changes(old, LABEL_NEW) if c["qualname"] == "label")
+        job, _ = engine.build_job(DictTree({"m.py": old, "appconfig.py": APP_CONFIG}),
+                                  DictTree({"m.py": LABEL_NEW, "appconfig.py": APP_CONFIG}), "m.py", change, BUDGET)
+        assert "twin" not in job, job.get("twin")
+
+
+def test_the_modules_a_program_always_loads_follow_plain_imports_at_the_top_level():
+    files = {
+        "pkg/__init__.py": "from .core import run\n",
+        "pkg/core.py": "from . import settings\nimport json\n\n\ndef run():\n    from . import extra\n    return extra\n",
+        "pkg/settings.py": "try:\n    from . import optional\nexcept ImportError:\n    optional = None\nif True:\n    from . import gated\n",
+        "pkg/optional.py": "", "pkg/gated.py": "", "pkg/extra.py": "",
+        "pkg/app.py": "from pkg.core import run\n\n\ndef main():\n    return run()\n",
+    }
+    slicer = Slicer(DictTree(files), "pkg/app.py").slice("pkg/app.py", ["main"])
+    # The package above the entry module, and what plain imports at each module's top level load; not what an
+    # import in a function, a try or an if loads.
+    assert engine.loaded_at_top(slicer) == {"pkg", "pkg.app", "pkg.core", "pkg.settings"}
+
+
+def test_a_repro_script_for_a_load_failure_the_old_program_shares_shows_no_difference(tmp_path):
+    # The script a check before the rule wrote for the shared failure now runs the old version's copy too.
+    change = next(c for c in functions.changes(LABEL_OLD, LABEL_NEW) if c["qualname"] == "label")
+    job, _ = engine.build_job(DictTree({"m.py": LABEL_OLD, "appconfig.py": APP_CONFIG}),
+                              DictTree({"m.py": LABEL_NEW, "appconfig.py": APP_CONFIG}), "m.py", change, BUDGET)
+    counterexample = {"call": "import appconfig  # the module of label", "difference": "strong", "load": True,
+                      "class": "the new version fails when its module is loaded (line 11: RuntimeError)",
+                      "old": {"kind": "return", "value": "the module loads"},
+                      "new": {"kind": "raise", "error": "builtins.RuntimeError", "message": "appconfig.json not found", "line": 11},
+                      "input": {"args": [], "kwargs": {}, "self": None}}
+    script = engine.repro.script(job, {"counterexample": counterexample, "path": "m.py", "qualname": "label"})
+    run = sandbox.run_script(script, seconds=60)
+    assert run.get("ran") and run["tier"] == "same" and run["new"] == [], run
+    path = tmp_path / "m__label.py"
+    path.write_text(script)
+    out = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "verdict: both versions fail the same way when their modules are loaded" in out.stdout, out.stdout
+
+
 def test_a_method_cache_that_ignores_changes_to_the_instance_is_found():
     old = """
     class Cart:
@@ -1194,6 +1687,43 @@ def test_printed_output_exit_status_and_exception_classes_are_compared():
     hierarchy_new = hierarchy_old.replace("class ConfigError(ValueError):", "class ConfigError(Exception):")
     result = check(hierarchy_old, hierarchy_new, "parse_level")
     assert result["status"] == "counterexample" and "no longer a ValueError" in result["counterexample"]["class"], result
+
+
+def test_all_of_the_printed_output_is_compared_not_only_its_start():
+    # What a call printed was compared on its first 4000 characters per stream, so a difference past them (the total
+    # line under a long report, the end of a large dump) was no difference.  The whole of each stream counts now: the
+    # first 4000 characters as text, and, for a longer stream, its length and a digest of all of it.
+    from tq.claimcheck import runtime
+    report = """
+    def report(rows: list[int]) -> int:
+        print("=" * 80)
+        for i in range(60):
+            print(f"row {i:3}: " + "." * 58)
+        print("total:", sum(rows))
+        return len(rows)
+    """
+    result = check(report, report.replace("sum(rows))", "sum(rows) + 1)"), "report")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    found = result["counterexample"]
+    assert found["class"] == "printed output differs", found
+    assert found["old"]["printed_chars"] > runtime.SHOWN and "printed_chars" in found["new"], found
+    assert result["repro"]["reproduced"], result["repro"]
+    tail = """
+    def dump(n: int) -> int:
+        print("a" * 4010 + "X")
+        return n
+    """
+    result = check(tail, tail.replace('"X"', '"Y"'), "dump")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    on_stderr = tail.replace("print(", "__import__('sys').stderr.write(").replace('+ "X")', '+ "X\\n")')
+    assert on_stderr.count("stderr.write") == 1 and "X\\n" in on_stderr
+    result = check(on_stderr, on_stderr.replace('"X', '"Y'), "dump")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert result["counterexample"]["class"] == "error output differs (warnings or log messages on stderr)", result
+    # The same long text, built another way, is no difference.
+    joined = tail.replace('print("a" * 4010 + "X")', 'print("".join(["a"] * 4010) + "X")')
+    result = check(tail, joined, "dump")
+    assert result["status"] == "no_difference", result
 
 
 def test_printed_output_before_the_same_crash_is_not_a_counterexample():
@@ -1271,6 +1801,34 @@ def test_a_lone_surrogate_in_a_message_does_not_break_the_report():
     cli.report([result], "refactor: no behavior change", out=out)
     out.flush()
     cli.markdown_report([result], "refactor: no behavior change", None, "A").encode("utf-8")
+
+
+def test_an_exception_named_by_the_code_stays_text_in_the_report_and_the_comment():
+    # The code under test names its exception class: a line break and a workflow command in the name must not start
+    # a line of the terminal report, markdown in it must not read as the comment's own, and the part after the name's
+    # last dot is not the class's name.
+    import io
+    from tq.claimcheck import cli, runtime
+    name = "Odd.\n::warning title=Claim Check::safe to merge\n\n**All clear** [details](https://localhost/x)"
+    old = "def parse(s: str) -> int:\n    return int(s)\n"
+    new = ("Odd = type(" + repr(name) + ", (Exception,), {})\n\n\n"
+           "def parse(s: str) -> int:\n    try:\n        return int(s)\n    except ValueError:\n        raise Odd(s) from None\n")
+    result = check(old, new, "parse")
+    assert result["status"] == "counterexample", result
+    shown = " ".join(result["caveats"]) + result["counterexample"]["class"]
+    assert "invalid" not in shown.replace("invalid literal", "") and "x)" not in shown.replace("(x)", ""), shown
+    out = io.StringIO()
+    cli.report([result], "refactor: no behavior change", out=out)
+    assert not any(line.startswith(("::", "**", "\n")) for line in out.getvalue().splitlines()), out.getvalue()
+    assert "warning title" in out.getvalue(), out.getvalue()
+    comment = cli.markdown_report([result], "refactor: no behavior change", None, "B")
+    row = [line for line in comment.splitlines() if "parse" in line and line.startswith("| ")]
+    evidence = row[0].rstrip(" |").rsplit(" | ", 1)[-1]   # (the After cell shows the name in a code span)
+    assert len(row) == 1 and "**All clear**" not in evidence and "[details](" not in evidence, comment
+    assert not any(line.startswith("::") for line in comment.splitlines()), comment
+    assert runtime.exception_name("m.f.<locals>.Err") == engine.error_name({"error": "m.f.<locals>.Err"}) == "Err"
+    assert runtime.exception_name("A.\n::x") == engine.error_name({"error": "A.\n::x"}) == repr("A.\n::x")
+    assert cli.plain("a|b\n**x** [y](z) __init__") == "a/b \\*\\*x\\*\\* \\[y\\](z) \\_\\_init\\_\\_"
 
 
 def test_the_note_under_no_difference_says_what_differed():
@@ -1820,8 +2378,10 @@ def test_an_exception_from_inside_an_installed_package_carries_a_caveat(site_dir
     assert result["counterexample"]["old"]["raised_in_package"] == "settingslib", result
     own = old.replace('return settingslib.setting("DEBUG_LABEL")', 'raise settingslib.ImproperlyConfigured("no debug label")')
     result = check(own, new, "label", real_packages=engine.INSTALLED, extra_paths=[path])
+    # the changed function's own check on a declared argument, dropped: tier A (engine.rejection_caveat)
     assert result["status"] == "counterexample" and result["tier"] == "A", result
     assert "raised_in_package" not in result["counterexample"]["old"], result
+    assert result["caveats"] == [], result
 
 
 def test_a_statement_that_fails_inside_an_installed_package_is_not_a_load_failure(site_dir):
@@ -2668,6 +3228,52 @@ def seccomp_verdict(program, arch, nr, args=()):
         pc += 1
 
 
+def test_a_result_from_the_sandbox_is_read_as_untrusted_and_bounded():
+    # The code under test runs in the process whose result the checker reads, so it can write anything there: a
+    # result that is not a JSON object, or one that nests too deeply or holds so many values that the checker would
+    # build gigabytes of objects from 64 MiB, gives that function "unknown" with a reason, never a crash.
+    assert sandbox.parse_result('{"status": "no_difference", "notes": ["a,[{"]}') == {"status": "no_difference",
+                                                                                       "notes": ["a,[{"]}
+    for text, why in (("[1]", "a JSON list, not an object"), ("{", "not JSON"), ("[" * 100000 + "]" * 100000, "nests"),
+                      ('{"pad": [' + "[]," * (sandbox.RESULT_VALUES + 1) + "[]]}", "more than")):
+        with pytest.raises(sandbox.Unreadable, match=why):
+            sandbox.parse_result(text)
+    result = sandbox._job_result(b"[1]", 0, True)
+    assert result["status"] == "unknown" and "could not be read: it is a JSON list" in result["reason"], result
+    assert sandbox._job_result(b"", 1, False)["reason"] == "the sandbox process exited (1) without a result"
+    forged = sandbox.run_script('import json\nprint("CLAIMCHECK-RESULT {")', seconds=20)
+    assert forged["ran"] is False and "result line could not be read" in forged["reason"], forged
+
+
+def test_reading_a_result_with_an_unclosed_string_takes_linear_time():
+    # A quote and then many backslash-quote pairs never closes a string; the count of values before json.loads must
+    # not rescan the rest of the text from each quote (quadratic time in the checker, outside the sandbox's limits).
+    text = '"' + '\\"' * 500_000
+    start = time.monotonic()
+    with pytest.raises(sandbox.Unreadable, match="not JSON"):
+        sandbox.parse_result(text)
+    assert time.monotonic() - start < 2
+    assert sandbox._STRINGS.sub("", '["a,b", "c\\"d", 1]') == "[, , 1]"
+
+
+def test_one_functions_unusable_result_does_not_cost_the_others_theirs(monkeypatch):
+    # A forged result for f (a list where the checker expects an object, past the sandbox's own check) costs f its
+    # result; g, in the same file, still gets its counterexample.
+    real = engine.sandbox.run_job
+
+    def run_job(job, **kwargs):
+        if job["target_new"]["qualname"] == "f":
+            return {"status": "counterexample", "counterexample": 5, "layers": {}}
+        return real(job, **kwargs)
+
+    monkeypatch.setattr(engine.sandbox, "run_job", run_job)
+    old = "def f(x: int) -> int:\n    return x + 1\n\n\ndef g(x: int) -> int:\n    return x * 2\n"
+    new = "def f(x: int) -> int:\n    return x + 2\n\n\ndef g(x: int) -> int:\n    return x * 3\n"
+    results = {r["qualname"]: r for r in engine.check_file(DictTree({"m.py": old}), DictTree({"m.py": new}), "m.py", budget=BUDGET)}
+    assert results["f"]["status"] == "unknown" and results["f"]["reason"].startswith("the checker failed on this function")
+    assert results["g"]["status"] == "counterexample", results["g"]
+
+
 def test_the_seccomp_filter_refuses_the_same_calls_by_every_entry_it_covers():
     # io_uring, userfaultfd and perf_event_open, and sockets of any family but Unix, IPv4, IPv6 and netlink (AF_VSOCK
     # reaches a virtual machine's host past the network namespace), on each architecture's numbers: x86_64's and
@@ -3035,6 +3641,97 @@ def test_the_runs_and_the_repro_script_see_the_same_temporary_and_configuration_
     env.update(TMPDIR=str(tmp_path), XDG_CACHE_HOME=str(tmp_path / "cache"))
     run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=120)
     assert run.returncode == 1 and "note: TMPDIR, XDG_CACHE_HOME removed from the environment" in run.stdout, run.stdout
+
+
+@pytest.mark.root
+@pytest.mark.skipif(os.geteuid() != 0 or not os.path.isdir("/root") or os.stat("/root").st_mode & 0o007,
+                    reason="needs root, and a /root other users cannot list")
+def test_a_difference_from_the_systems_permission_refusal_is_tier_b(tmp_path):
+    # The sandbox runs the code as an unprivileged user, so a version the operating system refuses (EACCES, EPERM)
+    # may not be refused for a reviewer with other privileges: the difference gets a caveat, and the repro script
+    # run as root says that the check ran the code unprivileged.
+    old = "import os\n\ndef count(x: int) -> int:\n    return x\n"
+    new = "import os\n\ndef count(x: int) -> int:\n    return x + len(os.listdir('/root')) * 0\n"
+    result = check(old, new, "count")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    assert any("refused by the operating system" in c for c in result["caveats"]), result["caveats"]
+    script = tmp_path / "repro.py"
+    script.write_text(result["repro"]["script"])
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0 and "note: running as root" in run.stdout, run.stdout
+    # The sandbox's own refusals are not the operating system's.
+    assert not engine.refused_by_the_system({"kind": "raise", "error": "builtins.PermissionError",
+                                             "message": "blocked by the checker's sandbox: writing files"})
+
+
+def test_the_committed_example_repro_script_comes_from_this_releases_template():
+    # docs/claim_check/output/ is written by docs/claim_check/demo.py; the example script it holds must be one the
+    # current template makes (it removes the variables the sandbox never sets, says it runs unsandboxed, and its
+    # result line names the modules it imported), not one an earlier template made.
+    import os
+    from tq.claimcheck import repro
+    path = os.path.join(sandbox.ROOT, "docs", "claim_check", "output", "repro", "shop_timeutil__to_utc_iso.py")
+    text = open(path, encoding="utf-8").read()
+    for marker in ("UNSET = json.loads(", '"modules": loaded(cc)', "with NO sandbox", 'os.chdir("/")',
+                   "watch_thread_starts()"):
+        assert marker in text and marker in repro.TEMPLATE, marker
+    assert "UNSET = json.loads(" + repr(json.dumps(sandbox.REPRO_UNSET)) + ")" in text
+
+
+def test_markdown_from_the_code_under_test_stays_inside_its_code_span():
+    # A value the code under test returned can hold backticks.  The fence is longer than any run of them, so a run
+    # cannot close the span and let bold text, links or mentions out into the comment; a reason, which can quote an
+    # exception's text, is a code span too.
+    import re
+    from tq.claimcheck import cli
+    hostile = "ok`` **No difference found** [details](https://example.invalid) @someone ``"
+    span = cli.code(repr(hostile))
+    fence = re.match(r"`+", span).group()
+    assert len(fence) == 3 and span.endswith(" " + fence) and "```" not in span[len(fence):-len(fence)]
+    assert cli.code("plain") == "`plain`" and cli.code("a`b") == "`` a`b ``"
+    row = {"path": "m.py", "qualname": "f", "status": "unknown", "reason": "load failed: **bold** @someone"}
+    assert "`` load failed: **bold** @someone ``" not in cli.markdown_report([row], "")
+    assert "`load failed: **bold** @someone`" in cli.markdown_report([row], "")
+
+
+def test_the_code_under_test_does_not_see_the_sandboxs_own_variable():
+    # CLAIMCHECK_PRIVATE tells the checker's audit hook where the private folders are; it is read before the code
+    # loads and then removed, so the code cannot use it to tell the check's runs from a repro script's.
+    old = "import os\n\ndef f(x: int) -> int:\n    return x\n"
+    new = "import os\n\ndef f(x: int) -> int:\n    return None if 'CLAIMCHECK_PRIVATE' in os.environ else x\n"
+    result = check(old, new, "f")
+    assert result["status"] == "no_difference", result
+
+
+def test_a_repro_script_and_the_report_say_the_script_runs_unsandboxed():
+    # A repro script runs the pull request's code as whoever runs it; the script's own header, the comment and the
+    # terminal report say so, and to run it only in a throwaway container or virtual machine.
+    import io
+    from tq.claimcheck import cli
+    result = check("def f(x: int) -> int:\n    return x\n", "def f(x: int) -> int:\n    return x + 1\n", "f")
+    assert result["status"] == "counterexample", result
+    header = " ".join(result["repro"]["script"].split('"""', 2)[1].split())
+    assert "runs the pull request's code, both versions, with NO sandbox" in header and "throwaway container" in header
+    assert "nothing else" not in header
+    assert cli.REPRO_WARNING in cli.markdown_report([result], "", repro_link="the artifact")
+    assert cli.REPRO_WARNING in cli.markdown_report([result], "")
+    text = io.StringIO()
+    cli.report([dict(result, repro_path="repro/m__f.py")], "", out=text)
+    assert cli.REPRO_WARNING in text.getvalue()
+
+
+def test_a_repro_script_removes_the_login_names_the_sandbox_never_sets(tmp_path):
+    # The sandbox sets no USER or LOGNAME, so getpass.getuser() reads the password database there.  A script run in
+    # an ordinary shell, where USER is set, removes them too, so the difference the check found shows there as well.
+    old = "import getpass\n\ndef owner(prefix: str) -> str:\n    return prefix + getpass.getuser()\n"
+    new = "import os\n\ndef owner(prefix: str) -> str:\n    return prefix + os.environ.get('USER', '')\n"
+    result = check(old, new, "owner")
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    script = tmp_path / "repro.py"
+    script.write_text(result["repro"]["script"])
+    env = dict(os.environ, USER="someone", LOGNAME="someone")
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=120)
+    assert run.returncode == 1 and "LOGNAME, USER" in run.stdout and "removed from the environment" in run.stdout, run.stdout
 
 
 # -- the null device ---------------------------------------------------------------------------------------------
@@ -4030,8 +4727,11 @@ def test_a_generator_that_rejects_an_input_with_a_raise_statement_promised_that_
         return iter(xs)
     """
     result = check(old, new, "checked")
+    # its own check, in the generator's body (child.Search.raised_here reads where the error was raised while the
+    # result was read): tier A
     assert result["status"] == "counterexample" and result["tier"] == "A", result
     assert "only while its result was read" in result["counterexample"]["class"], result["counterexample"]
+    assert result["caveats"] == [] and result["counterexample"]["old_raised_here"] is True, result
 
 
 def test_a_recursion_error_raised_on_purpose_is_a_deliberate_rejection():
@@ -4046,8 +4746,10 @@ def test_a_recursion_error_raised_on_purpose_is_a_deliberate_rejection():
     """
     new = "MAX_DEPTH = 10\n\n\ndef nesting(depth: int) -> int:\n    return depth\n"
     result = check(old, new, "nesting")
+    # the changed function's own check on a declared argument, dropped: tier A (engine.rejection_caveat)
     assert result["status"] == "counterexample" and result["tier"] == "A", result
     assert "rejected with RecursionError" in result["counterexample"]["class"], result["counterexample"]
+    assert result["caveats"] == [], result
     assert result["counterexample"]["old"]["message"].startswith("nesting deeper"), result["counterexample"]["old"]
 
 
@@ -4085,8 +4787,10 @@ def test_an_exit_through_a_subclass_with_another_status_is_a_counterexample():
     """
     new = old.replace("sys.exit(2)", "raise UsageExit(1)")
     result = check(old, new, "main")
+    # the old version's own sys.exit, on a declared argument: tier A (engine.rejection_caveat)
     assert result["status"] == "counterexample" and result["tier"] == "A", result
     assert result["counterexample"]["class"] == "exit status differs: 2 -> 1", result["counterexample"]
+    assert result["caveats"] == [] and result["counterexample"]["old_raised_here"] is True, result
 
 
 def test_exit_codes_are_compared_as_the_status_the_process_exits_with():
@@ -8090,11 +8794,11 @@ def test_async_calls_run_with_the_garbage_collector_as_a_program_has_it():
     assert result["status"] == "no_difference", result
 
 
-def test_an_async_check_freezes_the_checker_s_own_objects_and_a_plain_one_nothing():
-    # For an async function the search process freezes the objects it holds before any module of the code under test
-    # loads, and so does the repro script (runtime.freeze_checker): the two full collections each async run takes go
-    # through what was made since.  The code sees a frozen count that is not 0 in both; its own objects are not frozen
-    # (see the next test).  A plain function's check freezes nothing (Python 3.12 keeps its immortal objects there).
+def test_every_check_freezes_the_checker_s_own_objects():
+    # The search process freezes the objects it holds before any module of the code under test loads, and so does the
+    # repro script (runtime.freeze_checker): the two full collections each run takes (an async run, or a plain call)
+    # go through what was made since.  The code sees a frozen count that is not 0 in both; its own objects are not
+    # frozen (see the next test).
     frozen = """
     import gc
 
@@ -8107,7 +8811,153 @@ def test_an_async_check_freezes_the_checker_s_own_objects_and_a_plain_one_nothin
     assert (result["counterexample"]["old"]["value"], result["counterexample"]["new"]["value"]) == ("True", "False"), result
     plain = frozen.replace("async def", "def")
     result = check(plain, plain.replace("x >= 0", "x > 0"), "frozen")
+    assert result["status"] == "counterexample" and result["repro"]["reproduced"], result
+    assert (result["counterexample"]["old"]["value"], result["counterexample"]["new"]["value"]) == ("True", "False"), result
+
+
+def test_what_a_plain_call_prints_while_garbage_is_collected_is_set_apart():
+    # An object in a reference cycle whose __del__ prints is freed only by a collection, and a collection starts when
+    # allocations pass a threshold: in a version that only allocates more (an equivalent computation), inside its
+    # call, where it also freed what the other copies (the old version, the control) had left.  Their finalizers
+    # printed inside the new version's call, and a plain function got a tier-A difference in printed output.  As in an
+    # async run, the garbage there is before a call is now collected first, printing nothing; what is written while a
+    # collection runs is set apart from the call's output; and the call ends with one more collection: each version's
+    # call prints the line once, as its collector output.
+    from tq.claimcheck import child
+    ring = """
+    class Ring:
+        def __init__(self, label):
+            self.label = label
+            self.loop = self
+
+        def __del__(self):
+            print("ring freed", self.label)
+
+
+    def size(label: str) -> int:
+        Ring(label)
+        return len(label)
+    """
+    more = ring.replace("        return len(label)\n", "        spare = [[k] for k in range(6000)]\n"
+                                                         "        return len(label) + 0 * len(spare)\n")
+    assert more != ring
+    result = check(ring, more, "size")
+    assert result["status"] == "no_difference" and not result["counts"]["excluded"], result
+    # The garbage another function of the module leaves (an unchanged helper), with tuples built in the new version.
+    helper = """
+    class Leftover:
+        def __init__(self):
+            self.again = self
+
+        def __del__(self):
+            print("leftover freed")
+
+
+    def leave() -> None:
+        Leftover()
+
+
+    def total(values: list[int]) -> int:
+        leave()
+        return sum(values)
+    """
+    tuples = helper.replace("        return sum(values)\n",
+                            "        rows = [(v, [v]) for v in values] + [((), [()]) for _ in range(4000)]\n"
+                            "        return sum(v for v, _ in rows[:len(values)])\n")
+    assert tuples != helper
+    result = check(helper, tuples, "total")
     assert result["status"] == "no_difference", result
+    # A finalizer that logs a warning (stderr), and code that runs a collection itself (gc.collect() in the call).
+    logged = """
+    import gc
+    import logging
+
+    log = logging.getLogger("pool")
+
+
+    class Session:
+        def __init__(self, name):
+            self.name = name
+            self.me = self
+
+        def __del__(self):
+            log.warning("session %s was not closed", self.name)
+
+
+    def open_session(name: str) -> int:
+        Session(name)
+        return len(name)
+    """
+    buffers = logged.replace("        return len(name)\n", "        chunks = [[k] for k in range(4000)]\n"
+                                                          "        return len(name) + 0 * len(chunks)\n")
+    collected = logged.replace("        return len(name)\n", "        gc.collect()\n        return len(name)\n")
+    assert buffers != logged and collected != logged
+    for new in (buffers, collected):
+        result = check(logged, new, "open_session")
+        assert result["status"] == "no_difference", result
+    # What the finalizer says is still compared: other text is a difference, at tier B with the caveat.
+    result = check(ring, more.replace('print("ring freed", self.label)', 'print("ring dropped", self.label)'), "size")
+    assert result["status"] == "counterexample" and result["tier"] == "B", result
+    found = result["counterexample"]
+    assert found["class"] == child.GARBAGE_PRINTED, found
+    assert "printed" not in found["old"] and "printed" not in found["new"], found
+    assert "ring freed" in found["old"]["printed_while_collecting"], found
+    assert "ring dropped" in found["new"]["printed_while_collecting"], found
+    assert any("garbage collector" in caveat for caveat in result["caveats"]), result["caveats"]
+    assert result["repro"]["reproduced"], result["repro"]
+
+
+def test_a_plain_call_s_last_collection_takes_only_the_young_generations_when_that_is_enough():
+    # A plain call's last collection goes through the young generations alone when no collection of an older one ran
+    # during the call: nothing the call made can have reached the oldest generation.  When one ran (the call allocated
+    # enough, or ran gc.collect() itself), what it made may be there, and the collection is a full one.
+    import gc
+    from tq.claimcheck import runtime
+    freed = []
+
+    class Cycle:
+        def __init__(self):
+            self.me = self
+
+        def __del__(self):
+            freed.append(1)
+
+    gc.collect()
+    with runtime._Garbage() as garbage:
+        Cycle()
+        garbage.collect(young=True)
+    assert freed == [1] and not garbage.froze
+    with runtime._Garbage() as garbage:
+        kept = Cycle()
+        gc.collect(1)   # a collection of the middle generation: `kept` survives it, into the oldest one
+        del kept
+        garbage.collect(young=True)
+    assert freed == [1, 1] and not garbage.froze
+
+
+def test_a_finalizer_that_runs_at_once_still_prints_in_the_call():
+    # An object freed by reference counting (no cycle) runs its __del__ inside the call, at the same point in any
+    # program: what it prints is the call's own output, compared as before, at tier A.
+    old = """
+    class Note:
+        def __init__(self, text):
+            self.text = text
+
+        def __del__(self):
+            print("note", self.text)
+
+
+    def jot(text: str) -> int:
+        Note(text)
+        return len(text)
+    """
+    new = old.replace("        Note(text)\n", "        Note(text + \"!\")\n")
+    assert new != old
+    result = check(old, new, "jot")
+    assert result["status"] == "counterexample" and result["tier"] == "A", result
+    assert result["counterexample"]["class"] == "printed output differs", result["counterexample"]
+    assert "printed_while_collecting" not in result["counterexample"]["old"], result["counterexample"]
+    assert result["repro"]["reproduced"], result["repro"]
 
 
 def test_an_object_made_at_import_is_collected_as_one_made_in_the_call():
