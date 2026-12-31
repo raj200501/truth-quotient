@@ -559,6 +559,12 @@ One thing came up. `t"{not a in b}"` keeps the text of its expression, so `a not
 
 *31 Dec 2026.* `tests/test_debt.py` passes on Python 3.11, 3.12, 3.13 and 3.14. On old releases of Babel, pylint, rdflib and Twisted the tool gave the same 901 proved functions, and the same new code to the letter, on 3.11, 3.13 and 3.14. Of a file with `print "x"` it said that it may be for a *newer* Python; now it says that it looks like Python 2, which has to be brought to Python 3 first.
 
+## Twelve more projects
+
+*31 Dec 2026.* Nova, Neutron, Galaxy, cloud-init, Electrum, Spack, youtube-dl, Biopython, Buildbot, ERPNext, Frappe and NetworkX, as they are today: 17,267 Python files. The tool proved changes to 3,937 functions in 1,790 files, in about half a minute to 2¼ minutes for each project. `check_write.py` found nothing wrong in them, and nothing more to do in a second run. In cloud-init 173 of the functions are outside its tests, and all 6,066 tests had the same outcome before and after.
+
+All 3,937 are changes of control flow, which rest on no guess about types. The rewrite of small functions by their values, where our latest mistakes were, found nothing to do in any of the twelve; in 31 old packages it was 9 of 5,956.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
