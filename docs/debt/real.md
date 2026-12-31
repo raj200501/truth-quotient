@@ -641,6 +641,16 @@ for methods, 35%, was wrong: most of what we had planted there put another name 
 
 Of the 708 functions and methods that `tq debt` cleans in those files, 687 could be compared with the old ones, on 202,357 inputs, and none differed.
 
+## Attacking what runs code
+
+*31 Dec 2026.* `--against` runs parts of the files it judges, and a rewrite may come from a stranger. So we tried to break out of it, with some sixty functions that try to reach a file, a process, or Python's insides.
+None did. Two came further than they should: one could read the list of builtins that it is given, and `"a".encode("idna")` made Python load a file of its own library.
+Neither can now, and behind that filter there is a second wall that doesn't depend on it: Python's audit hook, which ends the process at the first file, import, process or socket. The tests open a way
+to all of Python on purpose, and see that this wall alone stops six ways to do harm, and that without it five of them leave their mark.
+
+We also had every function and method that it takes in the 17 old packages and what is installed beside them, 9,147, run into that wall if it could. Only Python itself did, for its text encodings and when a run ended in an error.
+We aren't security experts: for code from someone you don't trust at all, run the tool in a container.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

@@ -1,8 +1,9 @@
 """Run two versions of a function on small inputs, for a rewrite that neither proof covers.  An input on which they differ is a
 fact about the code; that none is found proves nothing, and is only said.
 
-This runs code from the files, so it takes only functions made of what is listed here: values, their harmless methods and a few
-builtins.  Nothing in it can reach a file, the network or another module."""
+This runs code from the files, which may be a stranger's, so it takes only functions made of what is listed here: values, their
+harmless methods and a few builtins.  Nothing in those can reach a file, the network or another module.  Should something get past
+that all the same, the process that runs it ends at the first file, import, process or socket that it asks for."""
 import ast
 import builtins
 import copy
@@ -31,7 +32,7 @@ TYPES = {"int", "bool", "str", "float", "bytes"}
 MOST = 3000
 
 RUNNER = """
-import ast, builtins, copy, json, sys
+import ast, builtins, copy, json, os, sys
 try:
     import resource
     resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
@@ -53,9 +54,13 @@ def outcome(code, args):
 def plain(v):
     return type(v) in (int, bool, str, float, bytes, type(None)) or type(v) in (list, tuple) and all(map(plain, v)) or type(v) is dict and all(plain(x) for p in v.items() for x in p)
 codes = [compile(c, "code", "exec") for c in given["code"]]
+inputs = [ast.literal_eval(text) for text in given["inputs"]]
+def wall(event, _, exit=os._exit):   # a second wall behind runnable(): Python tells of each file, import, process or socket before it happens
+    if event not in ("exec", "builtins.id"):   # deepcopy asks for the id
+        exit(1)
+sys.addaudithook(wall)
 same, first, differ = 0, None, 0
-for text in given["inputs"]:
-    args = ast.literal_eval(text)
+for text, args in zip(given["inputs"], inputs):
     (a, x, p), (b, y, q) = outcome(codes[0], args), outcome(codes[1], args)
     if a == "error" or not plain([x, p]) or b == "value" and not plain([y, q]) or " at 0x" in repr([x, y, p, q]):   # an object, or the text of one, is another each time
         continue
@@ -65,7 +70,8 @@ for text in given["inputs"]:
         first, differ = first or {"input": text, "old": f"{x!r}, with its arguments left as {p}", "new": f"{y!r}, with its arguments left as {q}"}, differ + 1
     else:
         same += 1
-print(json.dumps({**first, "differ": differ, "of": same + differ} if first else {"same": same}))
+print(json.dumps({**first, "differ": differ, "of": same + differ} if first else {"same": same}), flush=True)
+os._exit(0)   # the end of Python itself would run into the wall
 """
 
 
@@ -161,6 +167,8 @@ def runnable(module, name, node=None):
             if isinstance(n, ast.Compare) and any(isinstance(op, (ast.Is, ast.IsNot)) and not (isinstance(x, ast.Constant) and x.value is None or isinstance(x, ast.Constant) and type(x.value) is bool)
                                                   for op, x in zip(n.ops, n.comparators)):
                 raise Unsupported("`is` between values is not run")
+            if isinstance(n, ast.Name) and n.id.startswith("__") and n.id.endswith("__"):
+                raise Unsupported(f"the name {n.id} is not run")
             if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in own:
                 if n.id in module.functions:
                     todo.append(n.id)

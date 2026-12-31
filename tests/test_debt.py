@@ -2067,7 +2067,8 @@ def test_what_no_proof_covers_is_tried(old, new, why):
 
 @pytest.mark.parametrize("body", [
     "return open(s)", "return [open for open in xs] and open(s)", "return print(s)", "return s.__class__", "return s.format(k)", "import os\n    return os", "return eval(s)", "return getattr(s, 'x')",
-    "return __builtins__", "return (lambda: 1)()", "global g\n    g = 1", "return other(s)", "return CHANGED['a']", "return s is 'a'", "with s:\n        return 1", "return k.real", "while True:\n        pass",
+    "return __builtins__", "[__builtins__ for __builtins__ in [1]]\n    return __builtins__", "return '{0.__class__}'.format(k)", "return f'{k.__class__}'", "return f'{k:{open(s)}}'", "return sorted(xs, key=open)",
+    "try:\n        return 1 // 0\n    except Exception as e:\n        return e.__traceback__", "[__import__ for __import__ in xs]\n    return __import__(s)", "return 'a'.encode('idna')", "return (lambda: 1)()", "global g\n    g = 1", "return other(s)", "return CHANGED['a']", "return s is 'a'", "with s:\n        return 1", "return k.real", "while True:\n        pass",
     "return [k] * 10 ** 12",
 ])
 def test_code_that_could_do_harm_or_never_ends_is_not_tried(body):
@@ -2163,3 +2164,19 @@ def test_an_object_that_is_another_each_time_is_no_difference(body):
 def test_bytes_and_nested_lists_are_tried(head, old, new, why):
     found = tried_on(old, new, head)
     assert found["why"] == why if why else ": before " in found["why"]
+
+
+@pytest.mark.parametrize("act", ["open({mark!r}, 'w').write('x')", "__import__('os').system('touch ' + {mark!r})", "__import__('os').mkdir({mark!r})", "__import__('subprocess').run(['touch', {mark!r}])",
+                                 "__import__('socket').socket()", "__import__('pathlib').Path({mark!r}).touch()"])
+def test_the_second_wall_stands_on_its_own(tmp_path, act):
+    """What would happen if runnable() let through a way to all of Python."""
+    mark = tmp_path / "mark"
+    way = "[c for c in ().__class__.__base__.__subclasses__() if c.__name__ == '_wrap_close'][0].__init__.__globals__['__builtins__']"
+    code = f"def f():\n    b = {way}\n    b = b if type(b) is dict else b.__dict__\n    __import__, open = b['__import__'], b['open']\n    return {act.format(mark=str(mark))} and 1\n"
+    given = json.dumps({"code": [code, code], "name": "f", "inputs": ["[]"], "builtins": sorted(tried.FUNCTIONS | {"type"})})
+    walls = tried.RUNNER, tried.RUNNER.replace("sys.addaudithook(wall)", "")
+    assert walls[0] != walls[1]
+    with_wall, without = (subprocess.run([sys.executable, "-I", "-c", w], input=given, capture_output=True, text=True, timeout=60) for w in walls if not mark.exists() or pytest.fail("the mark is there"))
+    assert with_wall.returncode == 1 and with_wall.stdout == ""
+    assert mark.exists() or "socket" in act   # so the way does lead out, and only the wall stopped it
+    assert without.returncode == 0
