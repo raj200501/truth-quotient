@@ -477,6 +477,25 @@ The search of the project for a flag was done again and again for the same file.
 - **Numba 0.68.1:** STUMPY (29 functions), QuantEcon.py (45) and PyNNDescent (84), with their own tests: 553 of STUMPY's (8 of its test files), all 879 of QuantEcon's and the first 793 of PyNNDescent's have the same outcome. PyNNDescent's take too long here to run them all.
 - **By hand:** 13 functions for TorchScript and 10 for Numba with what these treat specially, such as `if x is None`, `isinstance` and `torch.jit.is_scripting()`, where one branch isn't compiled. All were tidied. What compiled before still does, and Numba's give the same results.
 
+## pyrefact, which breaks things
+
+*31 Dec 2026.* pyrefact 100 rewrites much more than Ruff does. We ran it with `--safe` on click, more-itertools, humanize, tqdm, dateutil, boltons, toolz and tablib as they are now, and `--against` judged the 821 changes: 232 proved, 129 not proved, 460 not covered.
+
+| Version | Tests of the eight |
+|---|---|
+| As they are | 10,911 |
+| With the functions that are proved, 228 | the same outcome of each but tqdm's `test_version`, which goes by how tqdm is installed |
+| All that pyrefact wrote | only humanize passes. click, dateutil, tqdm, toolz and more-itertools can't be imported or tested, boltons and tablib have 34 and 50 failures and errors |
+
+Most of what breaks them is outside of functions, such as names that other files import. But among the 129 there are real mistakes too:
+
+- `toolz.second` lost the first of two `next(seq)`, and gives the first item.
+- `(w.capitalize() or "_" for w in ..)` in boltons became `(True for w in ..)`, and `self.length or 1` in click became `True`.
+- `"\x1b[A"` in tqdm became `"\\x1b[A"`, which a terminal shows as text.
+- `reversed(list(zip(..)))` in boltons became `reversed(zip(..))`, which raises an error.
+
+Others are harmless, such as `raise ValueError(TEXT)` with a new constant. "Not proved" doesn't say which. pyrefact also moved imports out of 60 functions, and none of these was approved.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
