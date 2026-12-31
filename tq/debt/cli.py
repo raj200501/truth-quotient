@@ -121,7 +121,7 @@ class Checker:
             if signature(old.function(name)) != signature(new.function(name)):
                 raise Unsupported("the signature changed")
             mine, theirs = constants_read(old, name), constants_read(new, name)
-            free = tuple(sorted(c for c in mine & theirs if type(old.constants[c]) is type(new.constants[c]) and old.constants[c] == new.constants[c]))
+            free = tuple(sorted(c for c in mine & theirs if type(old.constants[c]) is type(new.constants[c]) is not str and old.constants[c] == new.constants[c]))
             codes = {}
             before, after = read(old, name, free, codes), read(new, name, free, codes)
             if before.params != after.params:
@@ -130,11 +130,12 @@ class Checker:
                 raise Unsupported("the two versions use strings in different places; annotate the parameters")
             if before.result != after.result:
                 raise Unsupported(f"one version returns {before.result}, the other {after.result}")
-            out["assumes"] = (before if before.only_equal == after.only_equal else after if before.only_equal else before).assumed + [f"nothing changes {c} from {m.constants[c]} while the program runs"
+            out["assumes"] = (before if before.only_equal == after.only_equal else after if before.only_equal else before).assumed + [f"nothing changes {c} from {m.constants[c]!r} while the program runs"
                                                for m, used in ((old, mine), (new, theirs)) for c in sorted(used - set(free))]
             out["assumes"] += [f"nothing makes {c} anything but {'a bool' if type(old.constants[c]) is bool else 'an int'}" for c in free]
             if called(old, name) != called(new, name):
                 out["assumes"] += [f"nothing replaces {n} while the program runs" for n in (called(old, name), called(new, name)) if n]
+            out["assumes"] = list(dict.fromkeys(out["assumes"]))
             guessed = [c.split()[0] for c in out["assumes"] if c.endswith(" is a bool (it has no annotation)")]
             leans = guessed and rules.rests_on_a_guess(old.functions[name], new.functions[name], guessed, (old, new))
             if leans:

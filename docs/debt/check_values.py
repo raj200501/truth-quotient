@@ -68,8 +68,21 @@ class Maker:
             return [f"if {test}:", *indented(self.around(lines, self.test("x", 0)))]
         return [f"if {test}:", *indented(lines)]
 
+    def short(self):
+        """A function of one line, with a check beside any(..) or all(..), or with next(.., default)"""
+        one = self.pick.choice
+        if self.pick.random() < .3:
+            line = f"next(({one(['x', 'x', 'x + 1'])} for x in xs if {self.test('x')}), {one(['k', '0', '-1', 'K', 'None'])})"
+        else:
+            checks = [one(["b", "not b", "k > 1", "k == K", "len(xs) > 1", "(k < 0 or b)"]) for _ in range(one([1, 1, 2]))]
+            word = one([" and ", " or "])
+            line = word.join([*checks, f"{one(['', 'not '])}{one(['any', 'all'])}({self.test('x')} for x in xs)"])
+        return f"K = 2\nFLAG = False\n\n\n{HEAD}    return {line}\n"
+
     def function(self):
         one = self.pick.choice
+        if self.conditional and self.pick.random() < .3:
+            return self.short()
         kind = one(["list", "count", "bool", "bool", "last", "first"])
         start = {"list": "[]", "count": one(["0", "1"]), "bool": one(["False", "True"]), "last": one(["k", "0"]), "first": "0"}[kind]
         does = {"list": [f"r.append({one(['x', 'x', 'x + 1', 'k'])})"], "count": [one(["r += 1", "r = r + 1", "r += 2"])],
@@ -162,7 +175,7 @@ def main():
     parser.add_argument("--many", type=int, default=20000)
     parser.add_argument("--pairs", type=int, default=150)
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--conditional", action="store_true", help="say some things as `a if c else b`")
+    parser.add_argument("--conditional", action="store_true", help="say some things as `a if c else b`, or in one line with any, all or next")
     args = parser.parse_args()
     Maker.conditional = args.conditional
     signal.signal(signal.SIGALRM, late)

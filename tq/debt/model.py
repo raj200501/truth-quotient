@@ -13,7 +13,7 @@ import copy
 import re
 from dataclasses import dataclass, field
 
-BUILTINS = {"len", "range", "any", "all", "sum", "list", "True", "False", "None"}
+BUILTINS = {"len", "range", "any", "all", "sum", "list", "next", "True", "False", "None"}
 OPS = {ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">=", ast.Eq: "==", ast.NotEq: "!="}
 MIRROR = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "==": "==", "!=": "!="}
 
@@ -169,7 +169,7 @@ class Module:
                 value = node.value
                 if isinstance(value, ast.UnaryOp) and isinstance(value.op, ast.USub) and isinstance(value.operand, ast.Constant):
                     value = ast.Constant(-value.operand.value) if type(value.operand.value) is int else value
-                if isinstance(value, ast.Constant) and type(value.value) in (int, bool):
+                if isinstance(value, ast.Constant) and type(value.value) in (int, bool, str):
                     self.constants[node.targets[0].id] = value.value
 
     def function(self, name):
@@ -378,8 +378,8 @@ class Reader:
         self.names = saved
         return [(kind, item, xs, inner)]
 
-    def is_call(self, node, name, kinds):
-        return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == name and len(node.args) == 1
+    def is_call(self, node, name, kinds, given=1):
+        return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == name and len(node.args) == given
                 and not node.keywords and isinstance(node.args[0], kinds))
 
     def assign(self, x, value):
@@ -411,6 +411,14 @@ class Reader:
                 def leave(e):
                     return [("if", e if name == "any" else ("not", e), [("return", ("bool", found))], [])]
                 return self.comprehension(inner.args[0], leave, tested=True) + [("return", ("bool", not found))]
+        if self.is_call(value, "next", ast.GeneratorExp, 2) and isinstance(value.args[1], (ast.Constant, ast.Name, ast.UnaryOp)):   # what the default is made of is read first
+            return self.comprehension(value.args[0], lambda e: [("return", e)]) + self.result(value.args[1])
+        if isinstance(value, ast.BoolOp):   # len(xs) == 4 and all(..): the first part itself if that decides
+            last = value.values[-1].operand if isinstance(value.values[-1], ast.UnaryOp) else value.values[-1]
+            if self.is_call(last, "any", ast.GeneratorExp) or self.is_call(last, "all", ast.GeneratorExp):
+                first = value.values[0] if len(value.values) == 2 else ast.copy_location(ast.BoolOp(value.op, value.values[:-1]), value)
+                decides = self.test(first) if isinstance(value.op, ast.Or) else ("not", self.test(first))
+                return [("if", decides, [("return", self.expr(first))], [])] + self.result(value.values[-1])
         if isinstance(value, ast.ListComp) or (isinstance(value, ast.Call) and not self.is_call(value, "len", ast.Name)):
             x = self.new("result")
             return self.assign(x, value) + [("return", ("var", x))]
@@ -434,7 +442,7 @@ class Reader:
                 return ("var", name)
             if e.id in self.module.constants:
                 value = self.module.constants[e.id]
-                return ("bool" if type(value) is bool else "num", value)
+                return ("bool" if type(value) is bool else "str" if type(value) is str else "num", value)
             no(e, f"the name {e.id}")
         if isinstance(e, ast.List) and not e.elts:
             return ("empty",)

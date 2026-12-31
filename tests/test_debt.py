@@ -2015,3 +2015,31 @@ def test_a_length_in_a_variable_for_other_ints_is_refused_before_rustc_sees_it()
     rattle.Shape(read(Module(text.format(0)), "f"))
     with pytest.raises(Unsupported, match="doesn't mix lengths"):
         rattle.Shape(read(Module(text.format(-1)), "f"))
+
+
+@pytest.mark.parametrize("short, long", [
+    ("return b and any(x > 2 for x in xs)", "if not b:\n        return b\n    for x in xs:\n        if x > 2:\n            return True\n    return False"),
+    ("return b or c or not all(x > 2 for x in xs)", "if b or c:\n        return b or c\n    for x in xs:\n        if not x > 2:\n            return True\n    return False"),
+    ("return next((x for x in xs if x > k), -1)", "for x in xs:\n        if x > k:\n            return x\n    return -1"),
+    ("return next((x for x in xs if x > k), None)", "for x in xs:\n        if x > k:\n            return x\n    return None"),
+])
+def test_one_line_is_read_as_the_loop_that_it_stands_for(short, long):
+    a, b = (read(Module(f"def f(xs: list[int], k: int, b: bool, c: bool):\n    {body}\n"), "f").body for body in (short, long))
+    assert repr(a).replace("item1", "x") == repr(b)
+
+
+@pytest.mark.parametrize("body", ["return xs and all(x > 2 for x in xs)", "return k and any(x > 2 for x in xs)", "return next((x for x in xs if x > k), xs)", "return next((x for x in xs if x > k))",
+                                  "return next((x for x in xs if x > k), xs[0])", "next = 1\n    return next((x for x in xs), next)", "return any(x > 2 for x in xs) and all(x > 1 for x in xs)",
+                                  "return b and -all(x > 2 for x in xs)", "for y in xs:\n        z = y\n    return next((x for x in xs if x > k), z)"])
+def test_a_line_that_only_looks_like_it_is_refused(body):
+    with pytest.raises(Unsupported):
+        read(Module(f"def f(xs: list[int], k: int, b: bool):\n    {body}\n"), "f")
+
+
+def test_a_named_text_is_read_as_the_text():
+    module = Module('ADMIN = "admin"\nROLE = "x"\nROLE = "y"\ndef f(r: str):\n    return r == ADMIN\ndef g(r: str):\n    return r == "admin"\ndef h(r: str):\n    return r == ROLE\n')
+    assert read(module, "f").body == read(module, "g").body
+    own = Module('ADMIN = "admin"\ndef f(r: str, ADMIN: str):\n    return r == ADMIN\n')
+    assert read(own, "f").body != read(module, "f").body
+    with pytest.raises(Unsupported, match="the name ROLE"):
+        read(module, "h")

@@ -124,14 +124,14 @@ Of Python 3.13's standard library, it finds something to tidy in 805 functions.
 
 **Values:** functions at the top of a file that take and return ints, bools, strings, lists of ints and lists of strings, or `None` for "not found", with:
 assignments, `if`, `while`, `for` over a parameter or its `range(len(..))`, `return`, `append`, comparisons, `and`/`or`/`not`, `in` a
-literal tuple, `a if c else b` as a whole answer or value, list comprehensions, `any`, `all`, `sum(1 for ..)`, `len` and `list`. Strings may only be compared with `==` and `!=`.
+literal tuple, `a if c else b` as a whole answer or value, list comprehensions, `any`, `all`, `next(.., default)`, `sum(1 for ..)`, `len` and `list`, also as `len(xs) == 4 and all(..)`, and constants of the file, texts too. Strings may only be compared with `==` and `!=`.
 
 The proof also wants at most one loop, no `break`, and no arithmetic on ints other than counting. TLC still checks the rest.
 
 In the 23 packages we tried there is little for it to do: among 40,507 functions, tests included, we counted 22 loops that `any` or `all` says better and
 14 over `range(len(xs))` that only use `xs[i]`. Nearly all are in methods, on objects whose types the code doesn't say. **The second is little of real code.** Of the 2,856 top-level functions of Python 3.13's standard library (without its tests), the reader accepts 30,
 the proof could be attempted for 24, and none of those has a loop. Calls to other functions are the most common reason. Attributes, dicts,
-I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business rules over plain values does better: of ten such functions that we wrote for a test it cleaned seven ([more](debt/real.md#ten-business-rules)).
+I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business rules over plain values does better: of twenty such functions that we wrote for two tests it cleaned thirteen ([more](debt/real.md#ten-business-rules)).
 
 ## What a proof does not say
 

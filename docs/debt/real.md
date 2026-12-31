@@ -578,6 +578,14 @@ After that it names the input for three of the four (day 30, code 501, day 7) an
 
 Not proved yet are the opposite, a flag that ends in `return False`, against `not any(..)`, and `n = 10 if big else 0` before a loop that counts on from `n`.
 
+## Ten more, not seen before
+
+*31 Dec 2026.* The first ten functions had shown us what to mend, so they say little about others. So we wrote ten more, about stock, grades, leave, access rights and PINs, each with a right and a wrong new version, before running the tool on any. It cleaned six of the ten. Of the wrong versions it approved none and gave an input for six; of the right ones it proved six.
+
+Three of the four that it missed use things that ordinary code is full of: a text with a name (`ADMIN = "admin"`), `len(digits) == 4 and all(..)`, and `next((s for s in slots if s >= size), -1)`. It reads those now, and so proves nine of the ten right versions and gives an input for nine of the ten wrong ones. That second number is again one of a test that we know. The tenth has `enumerate`, which it doesn't cover.
+
+`check_values.py --conditional` makes random functions with the new forms: of 200 pairs it proved 69, all the same to Python. Of the 82 that Python tells apart it proved none.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.
