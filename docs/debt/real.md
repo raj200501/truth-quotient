@@ -465,9 +465,17 @@ Three things were in the way. A wrong path for Rattle, given once, spoiled the w
 
 *30 Dec 2026.* mitmproxy, Wagtail, NetBox, Zulip, Frappe, Saleor, Superset, Sentry and Home Assistant as they are now: 46,677 files. It tidies 2,207 functions in 1,327 files, all of them control flow. We did not run their tests.
 
-It took no flag away and merged no copy. We looked at what it held back in the five smaller ones, and that was right: NetBox's `DEBUG = False` and Wagtail's `USE_TZ` look like switches that nobody uses, but are settings. This led to a mistake of ours. If a settings file used such a flag in a function of its own and nothing else in the project mentioned it, the tool removed the branch, as it should, and then the line of the flag. But Django reads `CSRF_COOKIE_HTTPONLY = True` by its name, and without the line cookies are less safe. No proof covered that. The line now stays, and the tool names the flag.
+It took no flag away and merged no copy. We looked at what it held back in Wagtail, NetBox and Zulip (in mitmproxy and Frappe there was nothing, and we did not look at the four largest), and that was right: NetBox's `DEBUG = False` and Wagtail's `USE_TZ` look like switches that nobody uses, but are settings. This led to a mistake of ours. If a settings file used such a flag in a function of its own and nothing else in the project mentioned it, the tool removed the branch, as it should, and then the line of the flag. But Django reads `CSRF_COOKIE_HTTPONLY = True` by its name, and without the line cookies are less safe. No proof covered that. The line now stays, and the tool names the flag.
 
 The search of the project for a flag was done again and again for the same file. Done once, Zulip takes 44 seconds and not 147, and Sentry 158 and not 332, with the same report. Home Assistant is written for Python 3.14, and an older one can't read its files with `except A, B:`; the tool now says to run it with a newer one. In Sentry it refused one good change of its own, in a `match`.
+
+## Code that is compiled from Python
+
+*31 Dec 2026.* Numba and TorchScript compile Python functions, and refuse much of what Python allows. So a change that is the same to Python could still stop a function from compiling.
+
+- **TorchVision 0.20.1, with PyTorch 2.5.1:** the tool tidies 98 functions. Of 889 functions and models 524 compile with `torch.jit.script`, among them all 121 models, and the same 524 do afterwards. 32 of the changed functions compile by themselves; others are methods, which compile as a part of a model, or don't compile before either.
+- **Numba 0.68.1:** STUMPY (29 functions), QuantEcon.py (45) and PyNNDescent (84), with their own tests: 553 of STUMPY's (8 of its test files), all 879 of QuantEcon's and the first 793 of PyNNDescent's have the same outcome. PyNNDescent's take too long here to run them all.
+- **By hand:** 13 functions for TorchScript and 10 for Numba with what these treat specially, such as `if x is None`, `isinstance` and `torch.jit.is_scripting()`, where one branch isn't compiled. All were tidied. What compiled before still does, and Numba's give the same results.
 
 ## This repository
 
