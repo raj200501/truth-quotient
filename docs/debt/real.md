@@ -574,7 +574,9 @@ Then we wrote the ten anew by hand, with four mistakes, and ran `--against`. It 
 - TLC tried at most 12 numbers, so of `code == 429`, `503`, `>= 500` and `!= 501` it left out 501, where the new version was wrong. Without a list among the parameters it now tries up to 200. Where it has to leave some out, the numbers in the code itself come first.
 - `a if c else b` was not read. Now it is, as an `if`, where it is all that a `return` or an assignment gives.
 
-After that it names the input for three of the four (day 30, code 501, day 7) and refuses the fourth, which is in the function with `*`. Of the six right ones it proves three. The other three are refused: one has `max(0, sum(items) - credit)`, and for two the proof doesn't go through.
+After that it names the input for three of the four (day 30, code 501, day 7) and refuses the fourth, which is in the function with `*`. Of the six right ones it proved three at first. For two more the proof lacked something small: a variable that gets its first value inside an `if`, and `if flag: return True`, `return False`. Now it proves five; the sixth has `max(0, sum(items) - credit)`, which it doesn't cover. On 100 random pairs with `a if c else b` it proves 23 and not 17, none of them a pair that Python tells apart.
+
+Not proved yet are the opposite, a flag that ends in `return False`, against `not any(..)`, and `n = 10 if big else 0` before a loop that counts on from `n`.
 
 ## This repository
 

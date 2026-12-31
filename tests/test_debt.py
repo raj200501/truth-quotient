@@ -1988,3 +1988,30 @@ def test_a_conditional_expression_is_read_as_an_if():
     assert a == b
     with pytest.raises(model.Unsupported):
         model.read(Module("def f(a: int, c: bool):\n    return (1 if c else a) + 1\n"), "f")
+
+
+@pytest.mark.parametrize("old, new", [
+    ("if x:\n        return True\n    return False", "return x"), ("if x:\n        return False\n    else:\n        return True", "return not x"),
+    ("if y:\n        return y\n    if x:\n        return True\n    return False", "if y:\n        return y\n    return x"), ("if x:\n        return True\n    return y", None),
+    ("if x:\n        return True\n    return True", None),
+])
+def test_a_test_that_gives_true_or_false_is_given_itself(old, new):
+    a, b = (rattle.straight(read(Module(f"def f(x: bool, y: bool):\n    {body}\n"), "f").body) for body in (old, new or old))
+    assert a == b
+    if new is None:
+        assert a == read(Module(f"def f(x: bool, y: bool):\n    {old}\n"), "f").body
+
+
+def test_a_variable_that_is_first_set_in_an_if_is_declared_above_it():
+    f = read(Module("def f(a: int, b: bool):\n    if b:\n        n = 1\n        m = 2\n        a2 = m\n    else:\n        n = a\n    return n\n"), "f")
+    body = rattle.declared(f.body, f.types)
+    assert body[0] == ("set", "n", ("num", 0)) and body[1:] == f.body   # m and a2 are used in the if alone
+    assert rattle.declared(body, f.types) == body
+
+
+def test_a_length_in_a_variable_for_other_ints_is_refused_before_rustc_sees_it():
+    """n = -1, and later n = len(out): rustc refused that, and the tool took it for a mistake of its own."""
+    text = "def f():\n    n = {}\n    v = ''\n    out = []\n    v = 'a'\n    n = len(out)\n    return ''\n"
+    rattle.Shape(read(Module(text.format(0)), "f"))
+    with pytest.raises(Unsupported, match="doesn't mix lengths"):
+        rattle.Shape(read(Module(text.format(-1)), "f"))

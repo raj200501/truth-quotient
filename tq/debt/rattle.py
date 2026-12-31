@@ -60,12 +60,43 @@ def assigned(body):
     return [s[1] for s in walk(body) if s[0] in ("set", "append")]
 
 
+def straight(body):
+    """The body with `if c: return True`, `return False` as `return c`.  A test is always a bool here."""
+    out = []
+    for i, s in enumerate(body):
+        if s[0] == "if":
+            s = ("if", s[1], straight(s[2]), straight(s[3]))
+            other = s[3] or straight(body[i + 1:])
+            for yes, no, answer in ((True, False, s[1]), (False, True, ("not", s[1]))):
+                if s[2] == [("return", ("bool", yes))] and other == [("return", ("bool", no))]:
+                    return [*out, ("return", answer)]
+        out.append(s)
+    return out
+
+
+EMPTY = {"int": ("num", 0), "count": ("num", 0), "bool": ("bool", False)}
+
+
+def declared(body, types):
+    """The body with a first value for each variable that gets one only inside an `if` and is read after it.
+    Which value makes no difference: the reader refuses a function that may read a variable before it is set."""
+    first = []
+    for i, s in enumerate(body):
+        if s[0] == "if":
+            before = {t[1] for t in body[:i] if t[0] == "set"} | {t[1] for t in first}
+            after = {e[1] for t in walk(body[i + 1:]) for p in parts(t) for e in subexpressions(p) if e[0] == "var"}
+            first += [("set", x, EMPTY[types[x]]) for x in dict.fromkeys(assigned([s])) if x not in before and x in after and types[x] in EMPTY]
+    return first + body
+
+
 class Shape:
     """A function as: early returns and first values, one loop over a list or none, and what follows."""
 
     def __init__(self, function):
         self.f, self.types, self.params = function, dict(function.types), dict(function.params)
-        body = self.settle(function.body)
+        body = declared(straight(self.settle(function.body)), self.types)
+        if any(s[0] == "set" and {self.types[s[1]], self.number(s[2])} == {"int", "count"} for s in walk(body)):
+            raise Unsupported("the proof doesn't mix lengths or counts with other ints")
         loops = [s for s in walk(body) if s[0] in ("each", "range", "while")]
         if len(loops) > 1:
             raise Unsupported("the proof covers one loop, not several")
@@ -105,6 +136,14 @@ class Shape:
                 break
             need = more
         self.state = [x for x in self.types if x in changed and x in need]
+
+    def number(self, e):
+        """"int", or "count" for a length, which Rust has another type for; None for what can be either, or isn't a number."""
+        if e[0] == "var":
+            return self.types.get(e[1])
+        if e[0] in ("add", "sub"):
+            return self.number(e[1]) or self.number(e[2])
+        return {"len": "count", "at": "int"}.get(e[0])
 
     def appended(self, body, step):
         """The loop's body with `step` at the end, on every way that gets there."""
