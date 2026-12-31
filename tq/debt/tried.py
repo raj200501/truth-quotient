@@ -132,15 +132,13 @@ def runnable(module, name):
 
 
 def kinds(node):
-    """[(whether it is a list, the type, whether it may be None)] for the parameters: "any" for one without a hint."""
+    """[(whether it is a list, the type, whether it may be None)] for the parameters: "any" for one without a hint, or with another hint."""
     out = []
     for p in node.args.args:
         text = ast.unparse(p.annotation).strip("'\"").replace("typing.", "").replace("List[", "list[") if p.annotation else ""
         bare = text[9:-1] if text.startswith("Optional[") else text.removesuffix(" | None")
         inside = bare[5:-1] if bare.startswith("list[") else bare
-        if p.annotation and inside not in TYPES:
-            raise Unsupported(f"{p.arg} has no plain type")
-        out.append((bare != inside, inside or "any", bare != text))
+        out.append((bare != inside, inside, bare != text) if inside in TYPES else (False, "any", False))
     return out
 
 
@@ -162,6 +160,7 @@ def inputs(kinds, codes):
                     for k in keys if pick.random() < most}
         dicts = [record(n % 2) for n in range(60)]
         values["any"] += [d for n, d in enumerate(dicts) if d not in dicts[:n]] + [[record(0) for _ in range(pick.randint(1, 3))] for _ in range(20)]
+        values["any"] += [{k: v} for k in keys[:15] for v in keys[:15] if k != v]   # headers["content-type"] == "application/json"
     choices = []
     for many, kind, none in kinds:
         one = values[kind]
@@ -180,12 +179,12 @@ def inputs(kinds, codes):
 
 def tried(old, new, name):
     """{"input", "old", "new"} for an input on which two modules' functions differ, {"same": how many were the same}, or None.
-    With "guessed" if a parameter has no type hint: then the function may never be called with such an input."""
+    With "guessed" if the type of a parameter is a guess: then the function may never be called with such an input."""
     try:
         a, b = old.function(name), new.function(name)
-        given = kinds(a)
-        if [p.arg for p in a.args.args] != [p.arg for p in b.args.args] or given != kinds(b):
+        if [p.arg for p in a.args.args] != [p.arg for p in b.args.args]:
             return None
+        given = [y if x[1] == "any" else x for x, y in zip(kinds(a), kinds(b))]   # hints are often what is new
         (one, mine), (two, theirs) = runnable(old, name), runnable(new, name)
         rows = inputs(given, (one, two))
         run = subprocess.run([sys.executable, "-I", "-c", RUNNER], input=json.dumps({"code": [one, two], "name": name, "inputs": rows, "builtins": sorted(FUNCTIONS)}), capture_output=True, text=True, timeout=20)

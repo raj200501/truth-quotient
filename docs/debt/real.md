@@ -603,11 +603,23 @@ to the lengths around each number in the code up to 200, and gives an input for 
 
 *31 Dec 2026.* [`check_tried.py`](check_tried.py) runs the functions of real code on small inputs: those of 13,664 files, 17 old packages and what is installed beside them for the tests, numpy and pip
 among it. When only functions with plain type hints were tried, that was 69 of them. Old code has no hints, so now it guesses types there, and takes
-2,085 of the 26,730 that have parameters. Most others use something that isn't run, such as objects, modules or files.
+2,198 of the 26,730 that have parameters. Most others use something that isn't run, such as objects, modules or files.
 
 - None of them ever differed from itself.
-- Of 5,322 copies with a mistake in them it gives an input for 4,185. For 741 it finds no difference, and some have none, such as one with another type hint. The other 396 can't be tried, or not to any end.
-- `tq debt` cleans 203 of them. Of those, 185 could be compared with the old ones, on 81,757 inputs, and none differed. That check owes nothing to the provers.
+- Of 5,617 copies with a mistake in them it gives an input for 4,246. For 958 it finds no difference, and some have none, such as one with another type hint. The other 413 can't be tried, or not to any end.
+- `tq debt` cleans 205 of them. Of those, 187 could be compared with the old ones, on 82,932 inputs, and none differed. That check owes nothing to the provers.
+
+## Trying changes that people made
+
+*31 Dec 2026.* We ran `--against` on two releases, years apart, of 17 published packages, such as click, Jinja2, networkx, packaging, requests and urllib3. Where no proof covered a
+function that had changed, it could try few: most have methods, decorators, `*args`, objects or modules in them. 1,835 functions at the top of a file had changed. In 136 both versions had the
+same parameters and were made of what it runs, 70 of those tables of numbers in idna.
+
+- It said "different" 72 times: for idna's tables, which moved from Unicode 11 to 15, and for `make_default_short_help` in click and `_normalize_string` in packaging. It gave a hint for
+  `remove_quotes` in sqlparse. In the packages themselves the last three give what it says.
+- For twelve it found no difference. We read those. Eleven are the same as far as we can see. The twelfth, `get_encoding_from_headers` in requests, now gives `utf-8` for `application/json`. It
+  had tried headers with that key, and that text elsewhere, but not together. Now it tries each text in the code under each key in the code, and finds it.
+- At first it gave up when the type hints of the two versions differed, though hints are just what a newer version adds. Now it goes by the version that has them.
 
 ## This repository
 

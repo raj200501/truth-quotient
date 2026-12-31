@@ -2075,14 +2075,16 @@ def test_code_that_could_do_harm_or_never_ends_is_not_tried(body):
     assert tried_on("return 1", body, top="CHANGED = {'a': 1}\nCHANGED.update(a=2)\n\n") is None or "10 ** 12" in body
 
 
-@pytest.mark.parametrize("head", ["def f(xs: dict, s: str, k: int):", "@cache\ndef f(xs: list[int], s: str, k: int):", "def f(xs: list[int], s: str, k: int, *a):"])
-def test_a_function_with_types_that_are_not_known_is_not_tried(head):
+@pytest.mark.parametrize("head", ["@cache\ndef f(xs: list[int], s: str, k: int):", "def f(xs: list[int], s: str, k: int, *a):"])
+def test_a_function_that_more_happens_to_is_not_tried(head):
     assert tried_on("return sum(xs)", "return 0", head) is None
 
 
 @pytest.mark.parametrize("head, old, new, why", [
     ("def f(xs):", "return sum(xs)", "return sum(xs[1:])", None),
     ("def f(data):", "return data['state'] == 'on' and data['id'] == 1", "return data['state'] == 'on'", None),
+    ("def f(h):", "c = h.get('content-type')\n    return 'latin' if c and 'text' in c else None",
+     "c = h.get('content-type')\n    return 'latin' if c and 'text' in c else 'utf-8' if c and 'application/json' in c else None", "f({'content-type': 'application/json'}): before None, after 'utf-8'"),
     ("def f(items, name):", "return [i['id'] for i in items if i['name'] == name]", "return [i['id'] for i in items if i['name'] != name]", None),
     ("def f(name):", "return name.startswith('INV-')", "return name.startswith('INV')", "f('INV'): before False, after True"),
     ("def f(d, k):", "return d.get(k, 0)", "return d.get(k, 0) or None", None),
@@ -2103,3 +2105,9 @@ def test_a_difference_on_a_guessed_type_is_no_verdict(tmp_path):
     record, = cli.against(str(a), str(b), ["f"], cli.Checker("", None), lambda r: None)
     assert record["verdict"] == "not proved" and "They differ on f('aa')" not in record["why"]
     assert "They differ on f(" in record["why"] and record["why"].endswith("see whether it is ever called so")
+
+
+@pytest.mark.parametrize("one, two, guessed", [("x", "x: int", False), ("x: int", "x", False), ("x", "x", True), ("x: Sequence[int]", "x: Sequence[int]", True), ("x: int", "x: Any", False), ("x: 'str'", "x: str", False)])
+def test_a_hint_of_either_version_will_do(one, two, guessed):
+    old, new = Module(f"def f({one}):\n    return x == 1\n"), Module(f"def f({two}):\n    return x != 1\n")
+    assert tried.tried(old, new, "f")["guessed"] == guessed
