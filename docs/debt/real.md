@@ -502,7 +502,7 @@ Others are harmless, such as `raise ValueError(TEXT)` with a new constant. "Not 
 
 - When a small function is written anew, its comments end up above its statements. For `# noqa` or `# pragma: no cover` that is the wrong place, and `# pylint: disable` holds for the rest of the function there. Our count of 4,472 such comments, above, was of control flow, where each stays at its line. See the next section.
 - `check_values.py` called one verdict wrong that was right. The tool had named the input `[-2]`, which the script had not tried. Now it runs the input that the tool names.
-- One of pylint's test functions needed two runs, one for an unused variable and one for an `else`.
+- One of pylint's test functions needed two runs, one for an unused variable and one for an `else`. Now one run does both: each step has its own proof, and the report gives what both assume.
 
 ## What a rewrite does to the rest of a function
 

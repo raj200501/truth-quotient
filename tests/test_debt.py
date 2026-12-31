@@ -1862,7 +1862,8 @@ def test_only_the_lines_that_change_are_written(tmp_path):
     now, records, _ = clean(text, tmp_path)
     assert records["f"]["verdict"] == "proved"
     want = text.replace("    seen = 0  # nobody reads it\n\n", "    # nobody reads it\n\n").replace('    elif_ = s == "\\x1b"\n', "") \
-        .replace('on == True and s == "a" "b" and x == 0o755 and s != r"c\\d"', """on and s == 'ab' and (x == 0o755) and (s != r"c\\d")""")
+        .replace('on == True and s == "a" "b" and x == 0o755 and s != r"c\\d"', """on and s == 'ab' and (x == 0o755) and (s != r"c\\d")""") \
+        .replace('    else:\n        # neither\n        if x > 0b11:\n            return "x"\n', '    # neither\n    if x > 0b11:\n        return "x"\n')   # tidied in the same run
     assert now == want
 
 
@@ -1871,3 +1872,10 @@ def test_an_unusual_layout_is_written_anew(tmp_path):
     four = text.replace("\n  ", "\n    ")
     assert clean(four, tmp_path)[0] == "def f(x: bool, y: int):\n    # why\n    if x:\n        return 16\n    return y\n"
     assert clean(four.replace("0x10", "0x10  # noqa"), tmp_path)[0].count("if x == True") == 1
+
+
+def test_a_function_is_rewritten_and_tidied_in_one_run(tmp_path):
+    text = "def f(x: bool, y: int):\n    if x == True:\n        return y\n    else:\n        return 0\n"
+    now, records, _ = clean(text, tmp_path)
+    assert now == "def f(x: bool, y: int):\n    if x:\n        return y\n    return 0\n" and list(records) == ["f"]
+    assert records["f"]["verdict"] == "proved" and len(records["f"]["debt"]) == 2 and clean(now, tmp_path)[0] == now

@@ -602,7 +602,13 @@ def clean(path, text, only, checker, say, width=100, skip=()):
         say(record)
         if record["verdict"] == "proved":
             now = rules.rewritten(now, Module(now).functions[name], body)
-    now, more = tidied(now, only, {r["function"] for r in records if r["verdict"] not in ("clean", "not covered")}, checker, say, width, skip)
+    now, more = tidied(now, only, {r["function"] for r in records if r["verdict"] in ("different", "not proved")}, checker, say, width, skip)
+    values = {r["function"]: r for r in records if r["verdict"] == "proved"}
+    for r in more:   # the same as before by its values, and that the same by its control flow
+        first = values.get(r["function"])
+        if first and r["verdict"] == "proved":
+            r.update(debt=first["debt"] + r["debt"], bounded="; then ".join(x["bounded"] for x in (first, r) if x.get("bounded")), assumes=list(dict.fromkeys([*first.get("assumes", ()), *r.get("assumes", ())])))
+    more = [r for r in more if r["verdict"] == "proved" or r["function"] not in values]
     done = {r["function"] for r in more}
     records = [r for r in records if r["function"] not in done] + more
     # A flag that nothing mentions any more.  Only a private one: a framework may read the others by name, as Django does its settings.
