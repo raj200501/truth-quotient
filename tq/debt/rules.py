@@ -2,6 +2,7 @@
 import ast
 import copy
 import io
+import re
 import tokenize
 
 from .model import names_in, source_lines, without_docstring
@@ -285,14 +286,21 @@ def body_text(body):
     return ["    " + line if line else line for line in text.split("\n")]
 
 
+# Comments that a linter, type checker, formatter or coverage tool reads, for the line that they are on.
+FOR_TOOLS = re.compile(r"#[:!]?\s*(noqa|nopep8|type:|pyright:|mypy:|ty:|pyre-|pytype:|pragma|pylint:|ruff:|flake8[:=]|nosec|nosem|NOSONAR|noinspection|fmt:|yapf:|isort:|autopep8:|lint-|skipcq|codespell:|doctest:|cython:)", re.I)
+
+
 def rewritten(text, node, body):
-    """The file with the function's statements replaced.  Its header, docstring and comments stay."""
+    """The file with the function's statements replaced.  Its header, docstring and comments stay.
+    None if that can't be done: the comments end up above the statements, where one for a tool means something else or nothing."""
     lines = source_lines(text)
     first = without_docstring(node.body)[0]
     if first.lineno == node.lineno or (node.body[0] is not first and node.body[0].end_lineno == first.lineno) or first.col_offset != 4:
         return None
     replaced = lines[first.lineno - 1:node.end_lineno]
     comments = [t.string for t in tokenize.generate_tokens(io.StringIO("if 1:\n" + "".join(replaced)).readline) if t.type == tokenize.COMMENT]
+    if any(FOR_TOOLS.search(c) for c in comments):
+        return None
     new = ["    " + c for c in comments] + body_text(body)
     return "".join(lines[:first.lineno - 1]) + "\n".join(new) + "\n" + "".join(lines[node.end_lineno:])
 

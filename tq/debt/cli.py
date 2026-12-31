@@ -594,7 +594,7 @@ def clean(path, text, only, checker, say, width=100, skip=()):
         # Checked against the file as it is, and put into the file as changed so far.
         changed = rules.rewritten(text, node, body)
         if changed is None:
-            records.append({"function": name, "verdict": "not covered", "why": "the layout of its first line", "debt": did})
+            records.append({"function": name, "verdict": "not covered", "why": "the layout of its first line, or a comment in it for a tool, such as # noqa, which has to stay at its line", "debt": did})
             say(records[-1])
             continue
         record = {**checker.check(old, Module(changed), name), "debt": did}

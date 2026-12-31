@@ -1820,3 +1820,15 @@ def test_a_project_is_searched_once_for_the_same_names(tmp_path, monkeypatch):
     cli.KNOWN.clear()
     assert [cli.mentioned_elsewhere("m.py", n) for n in (["A", "B"], ["A"], ["B", "C"])] == [{"A"}, {"A"}, set()] and asked == [["A", "B"], ["C"]]
     cli.KNOWN.clear()
+
+
+@pytest.mark.parametrize("comment, stays", [("# noqa: E712", True), ("# type: ignore", True), ("#pragma: no cover", True), ("# pylint: disable=R1705", True), ("# x  # nosec", True), ("# fmt: skip", True),
+                                            ("# the type of it", False), ("# just words", False)])
+def test_a_function_with_a_comment_for_a_tool_is_not_written_anew(tmp_path, comment, stays):
+    """The comments go above the statements: # noqa does nothing there, and # pylint: disable holds for all of the function."""
+    text = f"def f(x: bool, y: int):\n    if x == True:  {comment}\n        return y\n    return 0\n"
+    now, records, _ = clean(text, tmp_path)
+    assert (now == text) == stays and records["f"]["verdict"] == ("not covered" if stays else "proved")
+    on_header = text.replace(f"  {comment}", "").replace("int):", f"int):  {comment}")
+    now, _, _ = clean(on_header, tmp_path)
+    assert now.startswith(f"def f(x: bool, y: int):  {comment}\n    if x:\n")

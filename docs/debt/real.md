@@ -496,6 +496,14 @@ Most of what breaks them is outside of functions, such as names that other files
 
 Others are harmless, such as `raise ValueError(TEXT)` with a new constant. "Not proved" doesn't say which. pyrefact also moved imports out of 60 functions, and none of these was approved.
 
+## All attacks on the final code
+
+*31 Dec 2026.* The tool changed a good deal in two days, so we ran the check scripts again: `check.py`, `check_flags.py` (93 cases), `check_against.py --self-test`, `check_values.py`, `check_wild.py`, `check_lookalikes.py`, `check_flow.py`, and `check_write.py` on Babel, rdflib and pylint. None found a change that was approved and is wrong. Three things came up:
+
+- When a small function is written anew, its comments end up above its statements. For `# noqa` or `# pragma: no cover` that is the wrong place, and `# pylint: disable` holds for the rest of the function there. Our count of 4,472 such comments, above, was of control flow, where each stays at its line. A function with one in its body is now not written anew.
+- `check_values.py` called one verdict wrong that was right. The tool had named the input `[-2]`, which the script had not tried. Now it runs the input that the tool names.
+- One of pylint's test functions needed two runs, one for an unused variable and one for an `else`.
+
 ## This repository
 
 *29 Dec 2026.* Its 243 Python files have 91,132 lines. Apart from `legacy_orders.py`, which is messy on purpose for the demo, `tq debt` finds one thing to tidy that it can prove: `not (.. in ..)` in `tq/claimcheck/slicer.py`. That is applied, and all tests give the same as before. Five more functions are left alone, as a line would get longer than 100.

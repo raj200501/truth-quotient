@@ -9,6 +9,7 @@
 import argparse
 import ast
 import collections
+import copy
 import os
 import pathlib
 import random
@@ -115,6 +116,17 @@ def late(*_):
     raise TimeoutError
 
 
+def named(why, old, new):
+    """Whether the input that the tool names tells the two apart in plain Python too: ours may not have tried it."""
+    call = why.split(": before ")[0]
+    if not call.startswith("f(") or ", with K = " in why:
+        return False
+    signal.signal(signal.SIGALRM, late)
+    args = ast.literal_eval(f"({call[2:-1]},)")
+    a, b = (outcome(m.text, copy.deepcopy(args)) for m in (old, new))
+    return a != b or type(a) is not type(b)
+
+
 def judge(old, new):
     """An input that tells them apart in plain Python, or None.  Only for the main thread, which gets the signal."""
     signal.signal(signal.SIGALRM, late)
@@ -191,6 +203,8 @@ def main():
         judged = [judge(*job) for job in jobs]
         with ThreadPoolExecutor(3) as pool:
             for (old, new), got, given in zip(jobs, pool.map(lambda job: checker.check(*job, "f"), jobs), judged):
+                if got["verdict"] == "different" and given is None and named(got["why"], old, new):
+                    given = got["why"]
                 verdicts[got["verdict"], "told apart by Python" if given is not None else "the same to Python"] += 1
                 if (got["verdict"] == "proved" and given is not None) or (got["verdict"] == "different" and given is None and "still running" not in got["why"]
                         and ", with K = " not in got["why"]):   # it says so: only once somebody changes the constant

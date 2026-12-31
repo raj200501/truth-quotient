@@ -150,6 +150,7 @@ I/O and exceptions are out too ([`reach.py`](debt/reach.py)). Code of business r
 - Python files that are data, such as the samples that a linter's tests read, have other line numbers and other findings after `--write`. Leave such folders out: the tool can't tell them from code.
 - With 8 files or more it works in several processes, one for each processor. If one is killed, as when memory runs out, the rest is done one by one. `TQ_ONE_PROCESS=1` turns this off.
 - A file that can't be read, as one for Python 2, or written is counted in the last line and is in the JSON report, as "not read" or "not written", and the exit code is 2.
+- A small function that is written anew keeps its comments, but above its statements. One with a comment for a tool in its body, such as `# noqa` or `# type: ignore`, isn't written anew, as that has to stay at its line.
 - It doesn't format code. Run your formatter after `--write`: what has moved to the left may now fit on one line.
 - An `else` stays after `if sys.version_info ..`, `if sys.platform ..` and `if TYPE_CHECKING`, and if both branches define the same function: type checkers go by it.
 - It is about results. Speed, tracebacks, and what a debugger or a monkeypatch sees may change. A deduplicated function now
