@@ -106,3 +106,65 @@ FAILS  taskiq-redis, RedisStreamBroker, a worker may crash: Kept holds, Once hol
          time goes on
          worker 2 sends XREADGROUP GROUP taskiq worker1 COUNT 100 STREAMS taskiq >
 holds  taskiq-redis, RedisStreamBroker, a worker may stall, and go on: Kept holds, Once holds, Found holds (393 states)
+
+$ python docs/debt/check_queues.py FOLDER saq      # saq 0.26.5, redis 8.2.1; takes some minutes
+FAILS  saq, 3 workers, nothing fails: Kept holds, Once fails (67,386 states)
+       Once:
+         worker 1 sends LMOVE saq:q:queued saq:q:active LEFT RIGHT
+         worker 1 sends GET saq:job:q:job1
+         worker 2 sends script 0e353634
+         worker 1 sends SET saq:job:q:job1 {"function": "job", "queue": "q", "key": 
+         worker 1 sends PUBLISH saq:job:q:job1 Status.ACTIVE
+         worker 1 does the job
+         worker 2 sends LREM saq:q:queued 0 saq:job:q:job1 and ZREM saq:q:incomplete saq:job:q:job1 and LREM saq:q:active 0 saq:job:q:job1 and SET saq:job:q:job1 {"function": "job", "queue": "q", "key":  and SETEX saq:abort:job1 5 swept and PUBLISH saq:job:q:job1 Status.ABORTING
+         worker 2 sends GET saq:job:q:job1
+         worker 2 sends GET saq:job:q:job1
+         worker 2 sends LREM saq:q:active 1 saq:job:q:job1 and LREM saq:q:queued 1 saq:job:q:job1 and ZADD saq:q:incomplete 0 saq:job:q:job1 and RPUSH saq:q:queued saq:job:q:job1 and SET saq:job:q:job1 {"function": "job", "queue": "q", "key": 
+         worker 2 sends PUBLISH saq:job:q:job1 Status.QUEUED
+         worker 2 sends LMOVE saq:q:queued saq:q:active LEFT RIGHT
+         worker 2 sends GET saq:job:q:job1
+         worker 2 sends SET saq:job:q:job1 {"function": "job", "queue": "q", "key": 
+         worker 2 sends PUBLISH saq:job:q:job1 Status.ACTIVE
+         worker 2 does the job
+FAILS  saq, 3 workers, a worker may crash: Kept fails, Once fails (558,719 states)
+       Kept:
+         worker 1 sends LMOVE saq:q:queued saq:q:active LEFT RIGHT
+         worker 1 crashes
+         worker 2 sends script 0e353634
+         worker 2 sends LREM saq:q:queued 0 saq:job:q:job1 and ZREM saq:q:incomplete saq:job:q:job1 and LREM saq:q:active 0 saq:job:q:job1 and SET saq:job:q:job1 {"function": "job", "queue": "q", "key":  and SETEX saq:abort:job1 5 swept and PUBLISH saq:job:q:job1 Status.ABORTING
+         worker 2 crashes
+       Once:
+         worker 1 sends LMOVE saq:q:queued saq:q:active LEFT RIGHT
+         worker 1 sends GET saq:job:q:job1
+         worker 2 sends script 0e353634
+         worker 1 sends SET saq:job:q:job1 {"function": "job", "queue": "q", "key": 
+         worker 1 sends PUBLISH saq:job:q:job1 Status.ACTIVE
+         worker 1 does the job
+         worker 2 sends LREM saq:q:queued 0 saq:job:q:job1 and ZREM saq:q:incomplete saq:job:q:job1 and LREM saq:q:active 0 saq:job:q:job1 and SET saq:job:q:job1 {"function": "job", "queue": "q", "key":  and SETEX saq:abort:job1 5 swept and PUBLISH saq:job:q:job1 Status.ABORTING
+         worker 2 sends GET saq:job:q:job1
+         worker 2 sends GET saq:job:q:job1
+         worker 2 sends LREM saq:q:active 1 saq:job:q:job1 and LREM saq:q:queued 1 saq:job:q:job1 and ZADD saq:q:incomplete 0 saq:job:q:job1 and RPUSH saq:q:queued saq:job:q:job1 and SET saq:job:q:job1 {"function": "job", "queue": "q", "key": 
+         worker 2 sends PUBLISH saq:job:q:job1 Status.QUEUED
+         worker 2 sends LMOVE saq:q:queued saq:q:active LEFT RIGHT
+         worker 2 sends GET saq:job:q:job1
+         worker 2 sends SET saq:job:q:job1 {"function": "job", "queue": "q", "key": 
+         worker 2 sends PUBLISH saq:job:q:job1 Status.ACTIVE
+         worker 2 does the job
+FAILS  saq, 3 workers, a worker may stall, and go on: Kept holds, Once fails (10,269,917 states)
+       Once:
+         worker 1 sends LMOVE saq:q:queued saq:q:active LEFT RIGHT
+         worker 1 sends GET saq:job:q:job1
+         worker 2 sends script 0e353634
+         worker 1 sends SET saq:job:q:job1 {"function": "job", "queue": "q", "key": 
+         worker 1 sends PUBLISH saq:job:q:job1 Status.ACTIVE
+         worker 1 does the job
+         worker 2 sends LREM saq:q:queued 0 saq:job:q:job1 and ZREM saq:q:incomplete saq:job:q:job1 and LREM saq:q:active 0 saq:job:q:job1 and SET saq:job:q:job1 {"function": "job", "queue": "q", "key":  and SETEX saq:abort:job1 5 swept and PUBLISH saq:job:q:job1 Status.ABORTING
+         worker 2 sends GET saq:job:q:job1
+         worker 2 sends GET saq:job:q:job1
+         worker 2 sends LREM saq:q:active 1 saq:job:q:job1 and LREM saq:q:queued 1 saq:job:q:job1 and ZADD saq:q:incomplete 0 saq:job:q:job1 and RPUSH saq:q:queued saq:job:q:job1 and SET saq:job:q:job1 {"function": "job", "queue": "q", "key": 
+         worker 2 sends PUBLISH saq:job:q:job1 Status.QUEUED
+         worker 2 sends LMOVE saq:q:queued saq:q:active LEFT RIGHT
+         worker 2 sends GET saq:job:q:job1
+         worker 2 sends SET saq:job:q:job1 {"function": "job", "queue": "q", "key": 
+         worker 2 sends PUBLISH saq:job:q:job1 Status.ACTIVE
+         worker 2 does the job

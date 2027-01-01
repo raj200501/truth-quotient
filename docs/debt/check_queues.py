@@ -1,8 +1,8 @@
 """Job queues from PyPI on a real Redis server, under TLC: is a job lost, or done twice, if a worker crashes or stalls?
 
-  python docs/debt/check_queues.py FOLDER [dramatiq] [huey] [rq] [celery], or arq, or taskiq      needs $TQ_TLA_JAR and redis-server
+  python docs/debt/check_queues.py FOLDER [dramatiq] [huey] [rq] [celery], or arq, or taskiq, or saq      needs $TQ_TLA_JAR and redis-server
 
-FOLDER has dramatiq, huey, rq with croniter and what that needs (in rq_needs), celery with what that needs (in celery_needs), arq, redis, and redis5 (below 6, for arq), unpacked; taskiq with taskiq-redis and what that needs is in taskiq and taskiq_needs.  Two workers take one job from a queue, by the library's own code.  Every command that they send,
+FOLDER has dramatiq, huey, rq with croniter and what that needs (in rq_needs), celery with what that needs (in celery_needs), arq, saq, redis, and redis5 (below 6, for arq), unpacked; taskiq with taskiq-redis and what that needs is in taskiq and taskiq_needs.  Two workers take one job from a queue, by the library's own code.  Every command that they send,
 scripts too, is run by a real Redis server, once for every content of the server that comes up, and TLC gets that as a table.  So neither
 the library nor Redis is written down by hand, but only how a worker uses its library (take, work, acknowledge), and time: it goes on in one step, which is longer
 than what the library waits before it takes a worker for dead.
@@ -429,6 +429,111 @@ class Arq:
         return b"arq:job:job1" in has and any(m == b"job1" for m, _ in has.get(b"arq:queue", ()))
 
 
+class Saq:
+    """saq.  The first worker takes one job; the others clean up first, as every worker of saq does once a minute, and then take one.  Who waits for a job to
+    end, for five seconds at most, looks once more here, and then goes on"""
+    workers, crashes = 3, 2
+
+    def __init__(self, redis):
+        import asyncio
+        import redis.asyncio
+        import saq
+        import saq.queue.redis as module
+        self.asyncio, self.saq, self.me, library = asyncio, saq, threading.local(), self
+        self.name = "saq, 3 workers"
+        late = lambda: getattr(getattr(self.me, "worker", None), "late", 0)   # noqa: E731
+        for part in (saq.job, saq.worker, saq.queue.base, module, saq.utils):
+            for name, scale in (("now", 1000), ("now_seconds", 1)):
+                if hasattr(part, name):
+                    setattr(part, name, lambda scale=scale: (10 ** 9 + 7200 * late()) * scale)
+        logging.disable(logging.CRITICAL)
+        warnings.filterwarnings("ignore", "coroutine .* was never awaited")
+
+        class Pipe(redis.asyncio.client.Pipeline):
+            async def execute(self, raise_on_error=True):
+                self.watches = False
+                return transaction(self, redis)
+
+        class Client(redis.asyncio.Redis):
+            async def execute_command(self, *args, **options):
+                worker = library.me.worker
+                if args[0] == "BLMOVE":   # it doesn't wait, and asks no more if there is nothing
+                    args = ("LMOVE", *args[1:-1])
+                answer = worker.ask("one", command(args, options))
+                if answer and args[0] in ("LMOVE", "EVALSHA"):   # it has a job, to do it or to clean it up
+                    worker.holding = 1
+                return answer
+
+            def pipeline(self, transaction=True, shard_hint=None):
+                pipe = Pipe(self.connection_pool, self.response_callbacks, transaction, shard_hint)
+                pipe.worker = library.me.worker
+                return pipe
+
+        class Queue(module.RedisQueue):
+            async def listen(self, keys, callback, timeout=10, poll_interval=0.5):
+                job = await self.job(list(keys)[0])
+                if not job or not callback(job.key, job.status):
+                    raise TimeoutError
+        self.Client, self.Queue = Client, Queue
+
+    def scripts(self, raw):
+        import inspect
+        source = inspect.getsource(self.saq.queue.redis.RedisQueue.sweep)
+        return [types.SimpleNamespace(script=eval(source[source.index('"""'):source.index('"""', source.index('"""') + 3) + 3]))]
+
+    def queue(self):
+        queue = self.Queue(self.Client(), name="q")
+        queue._version = (7, 0, 15)
+        return queue
+
+    def run(self, work):
+        loop = self.asyncio.new_event_loop()
+        try:
+            return loop.run_until_complete(work)
+        finally:
+            loop.close()
+
+    def fill(self, raw):
+        async def job():
+            queue = self.queue()
+            job = self.saq.Job("job", key="job1", queue=queue, status="queued", queued=10 ** 12)
+            return job.id, queue.serialize(job), queue._queued, queue._incomplete
+        self.me.worker = None
+        name, text, queued, incomplete = self.run(job())
+        raw.set(name, text)
+        raw.zadd(incomplete, {name: 0})
+        raw.rpush(queued, name)
+        self.names = name.encode(), queued.encode(), self.run(self.active())
+
+    async def active(self):
+        return self.queue()._active.encode()
+
+    def work(self, worker):
+        self.me.worker = worker
+
+        async def job(ctx):
+            worker.ask("work")
+            worker.ask("clock")
+
+        async def rounds():
+            queue = self.queue()
+            w = self.saq.Worker(queue, functions=[("job", job)], id=f"w{worker.me}")
+            for _ in range(1):
+                worker.ask("clock")
+                if worker.me:
+                    await queue.sweep()
+                    worker.holding = 0
+                await w.process()
+                worker.holding = 0
+        self.run(rounds())
+
+    def kept(self, content):
+        has = {k: v for k, _, v, _ in content}
+        name, queued, active = self.names
+        status = has.get(name, b"")
+        return name in has.get(queued, ()) or name in has.get(active, ()) or any(b'"status": "%s"' % s in status for s in (b"aborted", b"failed"))
+
+
 class Taskiq:
     """taskiq's broker on a stream of Redis, by its own listen()"""
     name, finds = "taskiq-redis, RedisStreamBroker", True
@@ -636,7 +741,7 @@ def search(table, can):
                 continue
             if request[0] == "again" and not out:
                 continue   # nobody has crashed
-            if "Crash" in can and not out:
+            if "Crash" in can and len(out) < getattr(table.library, "crashes", 1):
                 new.append(((i, "crashes"), (content, at, out | {i}, done, late)))
             if request[0] == "again":
                 new.append(((i, "is given the task of the one that crashed"), (content, put(at, i, table.go(at[i], table.say(min(out)))), out, done, late)))
@@ -695,7 +800,7 @@ Turn(w) == /\\ w \\in Up /\\ UNCHANGED <<out, late>>
                 [] Kind[at[w]] = "redis" -> LET got == Does[content][Ask[at[w]]] IN content' = got[1] /\\ Goes(w, got[2]) /\\ UNCHANGED done
                 [] Kind[at[w]] = "again" -> out # {{}} /\\ Goes(w, IF 1 \\in out THEN {table.say(0)} ELSE {table.say(1)}) /\\ UNCHANGED <<content, done>>
                 [] Kind[at[w]] = "end" -> FALSE /\\ UNCHANGED <<content, at, done>>
-Crashes(w) == Crash /\\ out = {{}} /\\ Kind[at[w]] \\notin {{"end", "again"}} /\\ out' = {{w}} /\\ UNCHANGED <<content, at, done, late>>
+Crashes(w) == Crash /\\ w \\notin out /\\ Cardinality(out) < {getattr(table.library, 'crashes', 1)} /\\ Kind[at[w]] \\notin {{"end", "again"}} /\\ out' = out \\union {{w}} /\\ UNCHANGED <<content, at, done, late>>
 Held == {{w \\in Up : Holds[at[w]]}}
 Passes1 == ~late /\\ (Stall \\/ ({'out # {}' if getattr(table.library, 'beats', False) else 'TRUE'} /\\ \\A w \\in Up : ~Busy[at[w]])) /\\ late' = TRUE /\\ content' = Passes[content] /\\ UNCHANGED <<at, out, done>>
 Next == Passes1 \\/ \\E w \\in Workers : Turn(w) \\/ Crashes(w)
@@ -737,7 +842,7 @@ def words(step):
 
 
 def main():
-    for package in ("dramatiq", "huey", "rq", "rq_needs", "celery_needs", "celery", "arq", *(("buildbot_needs", "torch_needs", "taskiq_needs", "taskiq") if sys.argv[2:] == ["taskiq"] else ()), "redis" if sys.argv[2:] != ["arq"] else "redis5"):
+    for package in ("dramatiq", "huey", "rq", "rq_needs", "celery_needs", "celery", "arq", "saq", *(("buildbot_needs", "torch_needs", "taskiq_needs", "taskiq") if sys.argv[2:] == ["taskiq"] else ()), "redis" if sys.argv[2:] != ["arq"] else "redis5"):
         sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), package))
     import redis
     wrong, only = 0, sys.argv[2:]   # arq alone, as it asks for a redis-py below 6
@@ -748,9 +853,9 @@ def main():
             while not os.path.exists(socket):
                 time.sleep(.05)
             server = Redis(redis, socket)
-            libraries = [Arq(redis)] if only == ["arq"] else [Dramatiq(redis), Huey(redis, False), Huey(redis, True), Rq(redis, ['q']), Rq(redis, ['q', 'other']), Chord(redis)] if only != ["taskiq"] else [Taskiq(redis)]
-            for library in (*libraries[:3], libraries[-1]) if len(libraries) > 1 else libraries if only == ["taskiq"] else ():   # the scripts are there, as on a server that is in use
-                for thing in library.broker(server.raw, 0).scripts.values() if isinstance(library, Dramatiq) else library.scripts(server.raw) if isinstance(library, (Chord, Taskiq)) else [getattr(library.storage(server.raw), n) for n in ("_reserve", "_sweep")]:
+            libraries = [Arq(redis)] if only == ["arq"] else [Dramatiq(redis), Huey(redis, False), Huey(redis, True), Rq(redis, ['q']), Rq(redis, ['q', 'other']), Chord(redis)] if only not in (["taskiq"], ["saq"]) else [Taskiq(redis) if only == ["taskiq"] else Saq(redis)]
+            for library in (*libraries[:3], libraries[-1]) if len(libraries) > 1 else libraries if only in (["taskiq"], ["saq"]) else ():   # the scripts are there, as on a server that is in use
+                for thing in library.broker(server.raw, 0).scripts.values() if isinstance(library, Dramatiq) else library.scripts(server.raw) if isinstance(library, (Chord, Taskiq, Saq)) else [getattr(library.storage(server.raw), n) for n in ("_reserve", "_sweep")]:
                     SCRIPTS[server.raw.script_load(thing.script)] = next((w for w, sign in (("'part is done'", "SISMEMBER"), ("'tidy up'", "done_expires"), ("'is the claim still mine'", "EXISTS")) if isinstance(library, Chord) and sign in thing.script), None)
             for library, (when, can) in itertools.product(libraries, CASES):
                 if only and not any(library.name.startswith(o) for o in only):
