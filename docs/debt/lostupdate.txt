@@ -1,0 +1,12 @@
+$ python bug_reports/concurrency_lost_update.py HOST PORT USER DBNAME      # django-concurrency 2.8.1, PostgreSQL 16
+django-concurrency: 30 times, two people save the same row (A, then stale B). B's stale save refused: 30 of 30
+a plain model, no version field (same test): last save wins silently, final text = 'B' (A's change is lost)
+
+$ tq debt docs/debt/lostupdate_rule.py --against docs/debt/lostupdate_never.py      # without what it assumes
+proved       lost_update
+             TLC: the same on all 9 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    lost_update_plain: lost_update_plain(0, 1): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
