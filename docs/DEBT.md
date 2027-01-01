@@ -159,6 +159,10 @@ every order.  If nobody is slow and no server fails, both are right: two clients
 
 The first two were run again with real Redis servers ([check_locks_server.py](debt/check_locks_server.py)), and happened.  They weren't reported.  There is no Rattle proof here.
 
+**pottery 3.0.1** does better ([check_pottery.py](debt/check_pottery.py)).  Its lock asks all servers at once, and goes on when most have answered; here any command that is under way may be the next to be done, also one
+that nobody waits for any more.  With two clients and three servers, two never work at the same time, also if clients are slow, or if one server is down.  Its `NextID` never
+gives a number twice, and only bigger ones than before, also if one server is down.  Both go wrong if a server restarts and has forgotten what it had, so the servers have to keep it on disk.
+
 **Raft in raftos 0.2.6** ([raft.txt](debt/raft.txt)), by which machines choose a leader.  Raft rests on there being at most one leader in a term.  [check_raftos.py](debt/check_raftos.py)
 runs raftos' own nodes, and TLC tries every order of messages and timers with two elections.  With three nodes that don't fail it holds.  It fails
 

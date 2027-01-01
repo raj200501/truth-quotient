@@ -46,3 +46,36 @@ $ python docs/debt/check_locks_server.py FOLDER      # with Redis, and redis 8.2
 python-redis-lock: the lock is free, and the one who waits still waits, 8 seconds later
 redlock-py, 3 of 3 servers up: locked
 redlock-py, 2 of 3 servers up: MultipleRedlockException, and its key is still on 2 servers
+
+$ python docs/debt/check_pottery.py FOLDER      # pottery 3.0.1
+holds  pottery Redlock, 3 servers, 2 clients, all goes well: One holds, Awake holds, Served holds (14,695 states)
+holds  pottery Redlock, 3 servers, 2 clients, clients may be slow: One holds, Awake holds, Served holds (3,364,701 states)
+holds  pottery Redlock, 3 servers, 2 clients, one server may go down: One holds, Awake holds, Served holds (150,373 states)
+FAILS  pottery Redlock, 3 servers, 2 clients, one server may restart and forget: One fails, Awake holds, Served holds (81,623 states)
+       One:
+         client 1 looks at the clock
+         client 1 gets the key on server 1
+         client 1 gets the key on server 2
+         client 1 looks at the clock
+         client 2 looks at the clock
+         client 2 gets the key on server 3
+         restarts with nothing: server 1
+         client 2 gets the key on server 1
+         client 2 looks at the clock
+holds  pottery NextID, 3 servers, 2 and 1 by 2 clients, all goes well: Unique holds, Grow holds (534,973 states)
+holds  pottery NextID, 3 servers, 1 and 1 by 2 clients, one server may go down: Unique holds, Grow holds (7,479 states)
+FAILS  pottery NextID, 3 servers, 1 and 1 by 2 clients, one server may restart and forget: Unique fails, Grow holds (4,659 states)
+       Unique:
+         client 1 asks for a number
+         client 1 reads 0 on server 1
+         client 1 reads 0 on server 2
+         client 1 sets server 1 to 1
+         client 1 sets server 2 to 1
+         client 1 has number 1
+         client 2 asks for a number
+         client 2 reads 0 on server 3
+         server 1 restarts with nothing
+         client 2 reads 0 on server 1
+         client 2 sets server 1 to 1
+         client 2 sets server 3 to 1
+         client 2 has number 1
