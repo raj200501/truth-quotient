@@ -1,0 +1,11 @@
+$ python docs/debt/check_stampede.py FOLDER      # django-cache-memoize 0.2.1, Redis
+FAILS  django-cache-memoize, a slow function called by two: Once fails, Fresh holds (21 states)
+       Once:
+         request 1 sends GET :1:a277bdadb356239e6bf366376b250669
+         request 1 runs the function
+         request 2 sends GET :1:a277bdadb356239e6bf366376b250669
+         request 2 runs the function
+
+$ python docs/debt/cashews_real.py      # cashews 7.6.0 on a real Redis server (the script is bug_reports/cashews_early_stampede.py)
+cashews.early: 30 requests in the recompute window returned [1]; the function ran 1 time(s)
+cashews.locked + cache: 30 at a time, cold cache: the function ran 1 time(s)
