@@ -1,0 +1,53 @@
+$ python docs/debt/check_sql.py FOLDER ...      # dj-wallet 0.1.0, django-oscar 4.2.1, django-shop 1.2.4, PostgreSQL 16
+holds  dj-wallet: two withdraw 10 from a wallet with 10: Enough holds, Adds holds, Locks holds (8 orders, 29 states)
+holds  dj-wallet: one pending withdrawal of 10 is confirmed twice, with 30 there: Enough holds, Adds holds, Locks holds (10 orders, 41 states)
+holds  dj-wallet: one transfer is refunded twice: Enough holds, Adds holds, Locks holds (20 orders, 131 states)
+holds  dj-wallet: two transfers, one each way: Enough holds, Adds holds, Locks holds (14 orders, 155 states)
+FAILS  dj-wallet: two refunds, of transfers each way: Enough holds, Adds holds, Locks fails (30 orders, 127 states)
+       Locks: the two wait for each other
+         1: SELECT .. FROM dj_wallet_transfer WHERE id = %s LIMIT 21 FOR UPDATE
+         1: SELECT .. FROM dj_wallet_wallet WHERE id = %s LIMIT 21 FOR UPDATE
+         2: SELECT .. FROM dj_wallet_transfer WHERE id = %s LIMIT 21 FOR UPDATE
+         2: SELECT .. FROM dj_wallet_wallet WHERE id = %s LIMIT 21 FOR UPDATE
+         1: SELECT .. FROM dj_wallet_wallet WHERE id = %s LIMIT 21 FOR UPDATE
+         2: SELECT .. FROM dj_wallet_wallet WHERE id = %s LIMIT 21 FOR UPDATE
+FAILS  django-oscar: two customers buy the last one: Enough fails, Adds holds, Locks holds (14 orders, 53 states)
+       Enough: there was 1, -1 is stored, and 2 given away
+         1: SELECT .. FROM basket_basket WHERE id = %s LIMIT 21
+         1: UPDATE partner_stockrecord SET num_allocated = (COALESCE(num_allocated, %s) + %s) WHERE id = %s
+         2: SELECT .. FROM basket_basket WHERE id = %s LIMIT 21
+         1: COMMIT
+         2: UPDATE partner_stockrecord SET num_allocated = (COALESCE(num_allocated, %s) + %s) WHERE id = %s
+         2: COMMIT
+FAILS  django-shop: two customers buy one each, with 1 there: Enough fails, Adds fails, Locks holds (14 orders, 53 states)
+       Enough: there was 1, 0 is stored, and 2 given away
+         1: SELECT .. FROM shop_product WHERE id = %s LIMIT 21
+         1: UPDATE shop_product SET quantity = %s WHERE id = %s
+         2: SELECT .. FROM shop_product WHERE id = %s LIMIT 21
+         1: COMMIT
+         2: UPDATE shop_product SET quantity = %s WHERE id = %s
+         2: COMMIT
+       Adds: there was 1, 0 is stored, and 2 given away
+         1: SELECT .. FROM shop_product WHERE id = %s LIMIT 21
+         1: UPDATE shop_product SET quantity = %s WHERE id = %s
+         2: SELECT .. FROM shop_product WHERE id = %s LIMIT 21
+         1: COMMIT
+         2: UPDATE shop_product SET quantity = %s WHERE id = %s
+         2: COMMIT
+FAILS  django-shop: two customers buy one each, with 5 there: Enough holds, Adds fails, Locks holds (14 orders, 57 states)
+       Adds: there was 5, 4 is stored, and 2 given away
+         1: SELECT .. FROM shop_product WHERE id = %s LIMIT 21
+         1: UPDATE shop_product SET quantity = %s WHERE id = %s
+         2: SELECT .. FROM shop_product WHERE id = %s LIMIT 21
+         1: COMMIT
+         2: UPDATE shop_product SET quantity = %s WHERE id = %s
+         2: COMMIT
+
+$ tq debt docs/debt/stock_rule.py --against docs/debt/stock_never.py      # without what it assumes
+different    oversold: oversold(0, -1, -1, 0): before True, after False
+proved       oversold_fixed
+             TLC: the same on all 81 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different

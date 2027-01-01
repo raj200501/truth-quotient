@@ -312,6 +312,10 @@ Reading the code for this showed another fault, which neither was asked about: a
 Rattle proves the rule by which a request takes over from one that crashed ([orphan_rule.py](debt/orphan_rule.py)).  django-idempotency-key 1.3.0 carries out both of two requests that come at the same time, which a real run confirmed: 100 payments in place of 50.
 asgi-idempotency-header 0.2.0 makes none twice, but after an error or a crash it refuses the key for ever.
 
+**The last one in stock, and money in wallets** ([stock.txt](debt/stock.txt)).  [check_sql.py](debt/check_sql.py) runs two transactions of a library on a real PostgreSQL server in every order of their steps, so that the locks and what each one sees are PostgreSQL's own, and TLC goes through what came of it.
+In dj-wallet 0.1.0 no money is lost or given away twice, in withdrawals, confirmations, refunds and transfers, but two refunds of transfers each way wait for each other.  In django-oscar 4.2.1 two customers can both buy the last one (in a real run all ten who tried did), and in django-shop 1.2.4 the count in stock is wrong too.
+Rattle proves that looking at what is left in the same step as taking it is enough ([stock_rule.py](debt/stock_rule.py)).
+
 **Locks on files** ([files.txt](debt/files.txt)).  [check_files.py](debt/check_files.py) runs the library's own code on a real folder, for two programs that each try twice to get the lock, stops them before the operations on files that another one could notice,
 and tries every order; TLC goes through the same steps and has to find as many states.  `FileLock` and `SoftFileLock` of filelock 4.7.0, and `Lock`, `TemporaryFileLock` and `PidFileLock` of portalocker 4.5.0, hold: never do two programs have the lock,
 also if one crashes, or if a third one crashed while it had the lock and both want to take it over, and none is left behind if nothing crashes.  With one check of portalocker's `TemporaryFileLock` taken out, or with filelock not putting back the file of another program that it took away, two get in, and that is found.
