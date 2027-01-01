@@ -118,8 +118,9 @@ state that can come up with three nodes, and TLC tries every order in which the 
   all have the same number of nodes.
 - No two nodes have one rank in the other cases either.
 - If a node leaves a finished round before a slower one has read it, the slower one counts the nodes without it but keeps its old rank: it gets
-  rank 1 of 1, or one node has 2 nodes and another 3.  A node leaves when it asks for the next round, or when it looks dead.
-  For the first of these, the steps were run again through PyTorch's classes with one thread for each node, and the same happened.
+  rank 1 of 1, or one node has 2 nodes and another 3.  A node leaves when it asks for the next round, or when it crashed and its last heartbeat is 15 seconds old.
+  Both were run again through PyTorch's classes, with one thread for each node and one clock for all, and the same happened.  (For rank
+  1 of 1 the time to wait for more nodes was set to almost nothing; PyTorch's default is 30 seconds.)
   The slower node has to miss the finished round for that long; it normally looks about once a second.
   What PyTorch does after that wasn't looked at, nor was it reported.
 - Rattle proves that the order of its node names (`_NodeDesc.__lt__`, by which 2.5.1 gives out ranks) has no ties and no circles.

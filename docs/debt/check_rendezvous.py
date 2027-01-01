@@ -179,12 +179,17 @@ SameSize == \\A i, j \\in Has : Round[got[i]] = Round[got[j]] => Size[got[i]] = 
 """
 
 
-def replay(machine, steps, last_call):
+def replay(machine, steps, last_call, pause=0.0):
     """{node: (rank, number of nodes)} after these turns, by PyTorch's classes with one thread for each node and a real compare-and-set on
-    the bytes.  No table and no TLC.  None if the steps need a clock that runs differently."""
-    if any(dead or late for _, _, _, dead, late in steps):
-        return None
-    m, store = machine.m, [None]
+    the bytes.  No table and no TLC.  All nodes have one clock: a turn takes a second, and `pause` seconds go by after a crash."""
+    m, store, clock = machine.m, [None], [machine.now]
+
+    class Clock(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0]
+        utcnow = now
+    m.datetime = Clock
     settings = m.RendezvousSettings("run", machine.settings.min_nodes, machine.settings.max_nodes, m.RendezvousTimeout(last_call=last_call), datetime.timedelta(seconds=5), 3)
     got, ends = {}, threading.Event()
 
@@ -230,13 +235,21 @@ def replay(machine, steps, last_call):
         n.go.release()   # the first exit has nothing to do, which the model leaves out
         n.rests.acquire()
     for what, i, *_ in steps:
-        if what != "crash":
+        if what == "crash":
+            clock[0] += datetime.timedelta(seconds=pause)
+        else:
+            clock[0] += datetime.timedelta(seconds=1)
             nodes[i].go.release()
             nodes[i].rests.acquire()
+    m.datetime = datetime.datetime
+    for what, i, *_ in steps:
+        if what == "crash":
+            got.pop(machine.nodes[i], None)
+    world = {n.addr: (rank, size) for n, (_, rank, size) in got.items()}
     ends.set()
     for n in nodes:
         n.go.release()
-    return {n.addr: (rank, size) for n, (_, rank, size) in got.items()}
+    return world
 
 
 RULES = {"InRange": "every rank is below the number of nodes", "OneRankEach": "no two nodes have one rank", "SameSize": "all have the same number of nodes"}
@@ -277,13 +290,15 @@ def main():
             print(f"{'holds' if steps is None else 'FAILS':<6} {meaning}, if {words} ({states:,} states)")
             for what, i, landed, dead, late in steps or ():
                 print(f"{'':<8}node{i} {what}" + (", its change is in" if landed else "") + (f", takes {['node%d' % d for d in dead]} for dead" if dead else "") + (", late" if late else ""))
-            if steps and not any(dead or late for *_, dead, late in steps):
-                for last_call in (datetime.timedelta(microseconds=1), datetime.timedelta(seconds=30)):
-                    world = replay(machine, steps, last_call)
+            if steps and "Suspect" not in on:   # that one takes a node that stops for a while, and then goes on
+                pauses = [p / 2 for p in range(31)] if "Crash" in on else [0]
+                for last_call, pause in itertools.product((datetime.timedelta(microseconds=1), datetime.timedelta(seconds=30)), pauses):
+                    world = replay(machine, steps, last_call, pause)
                     bad = {"InRange": any(r >= n for r, n in world.values()), "OneRankEach": len({r for r, _ in world.values()}) < len(world), "SameSize": len({n for _, n in world.values()}) > 1}
                     if bad[rule]:
                         break
-                print(f"{'':<8}{'The same happens' if bad[rule] else 'NOT SO'} in PyTorch's classes themselves: " + ", ".join(f"{n} gets rank {r} of {size}" for n, (r, size) in sorted(world.items())))
+                print(f"{'':<8}{'The same happens' if bad[rule] else 'NOT SO'} in PyTorch's classes themselves: " + ", ".join(f"{n} gets rank {r} of {size}" for n, (r, size) in sorted(world.items()))
+                      + (f"  (node{next(i for w, i, *_ in steps if w == 'crash')} crashed {pause:g} seconds earlier than the next turn)" if "Crash" in on else ""))
             sys.stdout.flush()
 
 

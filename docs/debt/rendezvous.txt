@@ -10,6 +10,7 @@ FAILS  every rank is below the number of nodes, if a node may crash (375 states)
         node1 turn
         node1 turn, its change is in
         node1 turn, its change is in, takes ['node0'] for dead
+        The same happens in PyTorch's classes themselves: node1 gets rank 1 of 1  (node0 crashed 11.5 seconds earlier than the next turn)
 holds  no two nodes have one rank, if a node may crash (7,422 states)
 FAILS  all have the same number of nodes, if a node may crash (1,839 states)
         node0 turn
@@ -20,6 +21,7 @@ FAILS  all have the same number of nodes, if a node may crash (1,839 states)
         node2 turn
         node2 turn, its change is in
         node1 turn, takes ['node0'] for dead
+        The same happens in PyTorch's classes themselves: node1 gets rank 1 of 2, node2 gets rank 2 of 3  (node0 crashed 9.5 seconds earlier than the next turn)
 holds  every rank is below the number of nodes, if a node may time out (2,503 states)
 holds  no two nodes have one rank, if a node may time out (2,503 states)
 holds  all have the same number of nodes, if a node may time out (2,503 states)
@@ -75,6 +77,7 @@ FAILS  every rank is below the number of nodes, if a node may crash (375 states)
         node1 turn
         node1 turn, its change is in
         node1 turn, its change is in, takes ['node0'] for dead
+        The same happens in PyTorch's classes themselves: node1 gets rank 1 of 1  (node0 crashed 11.5 seconds earlier than the next turn)
 holds  no two nodes have one rank, if a node may crash (7,422 states)
 FAILS  all have the same number of nodes, if a node may crash (1,839 states)
         node0 turn
@@ -85,6 +88,7 @@ FAILS  all have the same number of nodes, if a node may crash (1,839 states)
         node2 turn
         node2 turn, its change is in
         node1 turn, takes ['node0'] for dead
+        The same happens in PyTorch's classes themselves: node1 gets rank 1 of 2, node2 gets rank 2 of 3  (node0 crashed 9.5 seconds earlier than the next turn)
 holds  every rank is below the number of nodes, if a node may time out (2,503 states)
 holds  no two nodes have one rank, if a node may time out (2,503 states)
 holds  all have the same number of nodes, if a node may time out (2,503 states)
