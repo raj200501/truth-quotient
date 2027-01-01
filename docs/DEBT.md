@@ -228,6 +228,10 @@ and then gives back its own requests, and not those of the other: `unclaimBuildR
 is started again.  If the right ones were given back (`--fixed`), no request would be lost, and one whose master crashed or stalled might be built twice.  The round of a master is written by hand, it wasn't run with two real masters,
 and it wasn't reported.
 
+**dogpile.cache 1.5.0** ([dogpile.txt](debt/dogpile.txt)) lets only one program at a time make a value that is missing or has expired, with its lock on a Redis server ([check_dogpile.py](debt/check_dogpile.py)).  A missing value is made once.
+One that has expired can be made again right after another program made it, as it isn't looked at again once the lock is there; if it is, each is made once in every order (`--fixed`).  If making it takes longer than `lock_timeout`, two can do it at the same time, and the first gets an error in place of its value.
+The second making and the error happened too on a real server.
+
 **Locks on files** ([files.txt](debt/files.txt)).  [check_files.py](debt/check_files.py) runs the library's own code on a real folder, for two programs that each try twice to get the lock, stops them before the operations on files that another one could notice,
 and tries every order; TLC goes through the same steps and has to find as many states.  `FileLock` and `SoftFileLock` of filelock 4.7.0, and `Lock`, `TemporaryFileLock` and `PidFileLock` of portalocker 4.5.0, hold: never do two programs have the lock,
 also if one crashes, or if a third one crashed while it had the lock and both want to take it over, and none is left behind if nothing crashes.  With one check of portalocker's `TemporaryFileLock` taken out, or with filelock not putting back the file of another program that it took away, two get in, and that is found.

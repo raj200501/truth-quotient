@@ -1,0 +1,65 @@
+$ python docs/debt/check_dogpile.py FOLDER      # dogpile.cache 1.5.0, redis 8.2.1
+holds  dogpile.cache, 2 programs, no value yet, nothing fails: Once holds, Alone holds (86 states)
+FAILS  dogpile.cache, 2 programs, the value has expired, nothing fails: Once fails, Alone holds (47 states)
+       Once:
+         program 1 sends GET x
+         program 1 sends SET _lockx lock0 NX PX 3600000
+         program 1 makes the value
+         program 2 sends GET x
+         program 1 sends SET x {"ct": 1000000000, "v": 2} and the new value
+         program 1 sends script 'release the lock if it is mine'
+         program 2 sends SET _lockx lock1 NX PX 3600000
+         program 2 makes the value
+FAILS  dogpile.cache, 3 programs, the value has expired, nothing fails: Once fails, Alone holds (306 states)
+       Once:
+         program 1 sends GET x
+         program 1 sends SET _lockx lock0 NX PX 3600000
+         program 1 makes the value
+         program 2 sends GET x
+         program 1 sends SET x {"ct": 1000000000, "v": 2} and the new value
+         program 1 sends script 'release the lock if it is mine'
+         program 2 sends SET _lockx lock1 NX PX 3600000
+         program 2 makes the value
+FAILS  dogpile.cache, 2 programs, no value yet, a program may take longer than lock_timeout: Once fails, Alone fails (512 states)
+       Alone:
+         program 1 sends GET x
+         program 1 sends SET _lockx lock0 NX PX 3600000
+         program 1 sends GET x
+         program 2 sends GET x
+         time goes on
+         program 2 sends SET _lockx lock1 NX PX 3600000
+         program 2 sends GET x
+       Once:
+         program 1 sends GET x
+         program 1 sends SET _lockx lock0 NX PX 3600000
+         program 1 sends GET x
+         program 1 makes the value
+         program 2 sends GET x
+         time goes on
+         program 2 sends SET _lockx lock1 NX PX 3600000
+         program 2 sends GET x
+         program 2 makes the value
+
+$ python docs/debt/check_dogpile.py FOLDER --fixed      # it reads again after it got the lock
+holds  dogpile.cache, 2 programs, no value yet, nothing fails: Once holds, Alone holds (86 states)
+holds  dogpile.cache, 2 programs, the value has expired, nothing fails: Once holds, Alone holds (50 states)
+holds  dogpile.cache, 3 programs, the value has expired, nothing fails: Once holds, Alone holds (299 states)
+FAILS  dogpile.cache, 2 programs, no value yet, a program may take longer than lock_timeout: Once fails, Alone fails (512 states)
+       Alone:
+         program 1 sends GET x
+         program 1 sends SET _lockx lock0 NX PX 3600000
+         program 1 sends GET x
+         program 2 sends GET x
+         time goes on
+         program 2 sends SET _lockx lock1 NX PX 3600000
+         program 2 sends GET x
+       Once:
+         program 1 sends GET x
+         program 1 sends SET _lockx lock0 NX PX 3600000
+         program 1 sends GET x
+         program 1 makes the value
+         program 2 sends GET x
+         time goes on
+         program 2 sends SET _lockx lock1 NX PX 3600000
+         program 2 sends GET x
+         program 2 makes the value

@@ -866,7 +866,7 @@ def search(table, can):
             kept[content] = table.library.kept(table.contents[content])
         up = [i for i in everyone if i not in out]
         held = [i for i in up if table.places[at[i]][3]] if not sends else [i for i in up if table.request(at[i])[0] not in ("end", "raised", "again") or table.request(at[i])[0] == "again" and out]
-        bad = {"Kept": not done and not held and not kept[content], "Once": done > 1,
+        bad = {"Kept": not done and not held and not kept[content], "Once": done > 1, "Alone": getattr(table.library, "alone", False) and len(held) > 1,
                "Found": getattr(table.library, "finds", False) and not done and not held and bool(up) and all(table.request(at[i])[0] == "end" for i in up) and any(table.places[at[i]][5] for i in up)}
         for rule in bad:
             if bad[rule] and rule not in found:
@@ -888,6 +888,8 @@ def search(table, can):
                 new.append(((i, "is given the task of the one that crashed"), (content, put(at, i, table.go(at[i], table.say(min(out)))), out, done, late)))
             elif request[0] == "clock":
                 new.append(((i, None), (content, put(at, i, table.go(at[i], table.say(int(late)))), out, done, late)))
+            elif request[0] == "pause":   # so that the job takes some time
+                new.append(((i, request), (content, put(at, i, table.go(at[i], table.say(None))), out, done, late)))
             elif request[0] == "work":
                 new.append(((i, "does the job"), (content, put(at, i, table.go(at[i], table.say(None))), out, min(done + 1, 2), late)))
             else:
@@ -906,7 +908,7 @@ def module(table):
     requests = {}
     for p in range(1, len(table.places)):
         requests.setdefault(table.request(p), len(requests) + 1)
-    kinds = {r: {"end": "end", "raised": "end", "clock": "clock", "work": "work", "again": "again"}.get(r[0], "redis") for r in requests}
+    kinds = {r: {"end": "end", "raised": "end", "clock": "clock", "work": "work", "pause": "pause", "again": "again"}.get(r[0], "redis") for r in requests}
     ways = {p: {} for p in range(1, len(table.places))}
     for (p, a), q in table.goes.items():
         ways[p][a] = q
@@ -938,6 +940,7 @@ Goes(w, answer) == at' = [at EXCEPT ![w] = Way[at[w]][answer]]
 Turn(w) == /\\ w \\in Up /\\ UNCHANGED <<out, late>>
            /\\ CASE Kind[at[w]] = "clock" -> Goes(w, IF late THEN {table.say(1)} ELSE {table.say(0)}) /\\ UNCHANGED <<content, done>>
                 [] Kind[at[w]] = "work" -> Goes(w, {n}) /\\ done' = (IF done < 2 THEN done + 1 ELSE 2) /\\ UNCHANGED content
+                [] Kind[at[w]] = "pause" -> Goes(w, {n}) /\\ UNCHANGED <<content, done>>
                 [] Kind[at[w]] = "redis" -> LET got == Does[content][Ask[at[w]]] IN content' = got[1] /\\ Goes(w, got[2]) /\\ UNCHANGED done
                 [] Kind[at[w]] = "again" -> out # {{}} /\\ Goes(w, IF 1 \\in out THEN {table.say(0)} ELSE {table.say(1)}) /\\ UNCHANGED <<content, done>>
                 [] Kind[at[w]] = "end" -> FALSE /\\ UNCHANGED <<content, at, done>>
@@ -948,6 +951,7 @@ Next == Passes1 \\/ \\E w \\in Workers : Turn(w) \\/ Crashes(w)
 Spec == Init /\\ [][Next]_vars
 Kept == done > 0 \\/ {'InRedis[content] \\/ Held # {}' if not getattr(table.library, "sends", False) else '(\\E w \\in Up : Kind[at[w]] \\notin {"end", "again"} \\/ (Kind[at[w]] = "again" /\\ out # {}))'}
 Once == done < 2
+Alone == Cardinality(Held) < 2
 Found == ~(done = 0 /\\ Held = {{}} /\\ Up # {{}} /\\ (\\A w \\in Up : Kind[at[w]] = "end") /\\ \\E w \\in Up : SawLate[at[w]])
 ====
 """
