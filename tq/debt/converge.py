@@ -21,7 +21,6 @@ Updates may arrive late, twice, in any order, or through another replica.
 Exit status: 0 proved, 1 replicas can differ, 2 the tool could not run, 3 not proved or not covered."""
 import argparse
 import ast
-import collections
 import copy
 import itertools
 import keyword
@@ -52,6 +51,43 @@ def python(e, names):
     raise Unsupported(f"{kind} in a function that decides between updates")
 
 
+class Alike(ast.NodeTransformer):
+    """`isinstance(other, Timestamp)` in a method of Timestamp, as both updates are one: True, and what is left of the code then"""
+    def __init__(self, me, other, owner):
+        self.me, self.other, self.owner, self.used = me, other, owner, False
+
+    def own(self, e):
+        return ast.unparse(e) in (self.owner, f"{self.me}.__class__", f"type({self.me})") or isinstance(e, ast.Tuple) and any(self.own(x) for x in e.elts)
+
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        if isinstance(node.func, ast.Name) and node.func.id == "isinstance" and len(node.args) == 2 and not node.keywords and ast.unparse(node.args[0]) == self.other and self.own(node.args[1]):
+            self.used = True
+            return ast.copy_location(ast.Constant(True), node)
+        return node
+
+    def visit_UnaryOp(self, node):
+        self.generic_visit(node)
+        known = isinstance(node.op, ast.Not) and isinstance(node.operand, ast.Constant) and isinstance(node.operand.value, bool)
+        return ast.copy_location(ast.Constant(not node.operand.value), node) if known else node
+
+    def block(self, body):
+        out = []
+        for s in body:
+            s = self.visit(s)
+            if isinstance(s, ast.If) and isinstance(s.test, ast.Constant) and isinstance(s.test.value, bool):
+                out += s.body if s.test.value else s.orelse
+            else:
+                out.append(s)
+            if out and isinstance(out[-1], ast.Return):
+                break
+        return out
+
+    def visit_If(self, node):
+        node.test, node.body, node.orelse = self.visit(node.test), self.block(node.body) or [ast.Pass()], self.block(node.orelse)
+        return node
+
+
 class Parts(ast.NodeTransformer):
     """self.clock, self[0] and the same of the other update as parameters"""
     def __init__(self, owners, parts):
@@ -74,6 +110,16 @@ class Parts(ast.NodeTransformer):
                 raise Unsupported(f"it uses {ast.unparse(node)}, which --parts doesn't name")
             return self.part(node, node.value.id, at)
         return self.generic_visit(node)
+
+    def visit_Call(self, node):
+        """self.name.__lt__(other.name) is self.name < other.name, as the two are of one type"""
+        self.generic_visit(node)
+        f, signs = node.func, {"__lt__": ast.Lt, "__le__": ast.LtE, "__gt__": ast.Gt, "__ge__": ast.GtE, "__eq__": ast.Eq, "__ne__": ast.NotEq}
+        if isinstance(f, ast.Attribute) and f.attr in signs and isinstance(f.value, ast.Name) and len(node.args) == 1 and not node.keywords and isinstance(node.args[0], ast.Name):
+            a, b = f.value.id, node.args[0].id
+            if any({a, b} == {o + p for o in self.owners.values()} for p in self.parts):
+                return ast.copy_location(ast.Compare(f.value, [signs[f.attr]()], [node.args[0]]), node)
+        return node
 
     def visit_Name(self, node):
         if node.id in self.owners:
@@ -123,7 +169,7 @@ def ordered(text, name):
 
 
 def method(text, name, parts):
-    """(a module with the method as a function of the parts of both updates, its name there, the method as it is)"""
+    """(a module with the method as a function of the parts of both updates, its name there, the method as it is but for a look whether the other one is of its class)"""
     owner, called = name.split(".", 1)
     found = [f for c in ast.walk(ast.parse(text)) if isinstance(c, ast.ClassDef) and c.name == owner
              for f in c.body if isinstance(f, ast.FunctionDef) and f.name == called]
@@ -137,7 +183,11 @@ def method(text, name, parts):
         x.annotation = None
     node.returns = None
     names = [p for p, _ in parts]
-    original = ast.unparse(node)
+    if not any(isinstance(n, ast.Name) and n.id == "isinstance" and not isinstance(n.ctx, ast.Load) or getattr(n, "name", None) == "isinstance" for n in ast.walk(ast.parse(text))):
+        alike = Alike(a.args[0].arg, a.args[1].arg, owner)
+        node.body = alike.block(node.body)
+        node.alike = alike.used
+    original = ast.unparse(node) + (f"\n# both updates are a {owner}\n" if getattr(node, "alike", False) else "")
     owners = {a.args[0].arg: "my_", a.args[1].arg: "other_"}
     used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
     if used & {o + p for o in owners.values() for p in names}:
@@ -403,8 +453,16 @@ def real(rule):
     exec(compile(code, "code", "exec"), space)
     if not rule.original:
         return space[rule.name]
-    update, called = collections.namedtuple("Update", rule.part_names), space[rule.called]
-    return lambda *parts: called(update(*parts[:rule.parts]), update(*parts[rule.parts:]))
+    called = space[rule.called]
+
+    class Update(tuple):   # its parts are there by name, also by one like _clock, and by number
+        pass
+
+    def update(parts):
+        u = Update(parts)
+        u.__dict__.update(zip(rule.part_names, parts))
+        return u
+    return lambda *parts: called(update(parts[:rule.parts]), update(parts[rule.parts:]))
 
 
 def agrees(rule):
@@ -463,6 +521,8 @@ def converge(text, name, checker, jar, parts=()):
     except Unsupported as error:
         return {**out, "verdict": "not covered", "why": str(error)}
     out["assumes"] = [re.sub(r"^(my|other)_(\w+) is (.*) \(as its annotation says\)", r"\1_\2 is \3 (as its class or --parts says)", a) for a in rule.assumes] if rule.original else rule.assumes
+    if rule.original and "\n# both updates are a " in rule.original:
+        out["assumes"] = [rule.original.rsplit("\n# ", 1)[1].strip(), *out["assumes"]]
     agrees(rule)
     found = explore(jar, rule)
     checker.keep(name, {("Converge.tla",): found["module"], ("Converge.cfg",): found["config"]})
@@ -506,7 +566,7 @@ def main(argv=None):
     parser.add_argument("--root", default=env("TQ_BAZEL_ROOT"), metavar="DIR", help="Bazel's output root ($TQ_BAZEL_ROOT)")
     args = parser.parse_args(argv)
     parts = [tuple(p.strip().split(":", 1)) for p in (args.parts or "").split(",") if p.strip()]
-    if any(len(p) != 2 or not p[0].isidentifier() or p[0].startswith("_") or keyword.iskeyword(p[0]) or p[1] not in ("int", "bool", "str", "float") for p in parts) \
+    if any(len(p) != 2 or not p[0].isidentifier() or p[0].startswith("__") or keyword.iskeyword(p[0]) or p[1] not in ("int", "bool", "str", "float") for p in parts) \
             or len({p[0] for p in parts}) != len(parts):
         parser.error("--parts is like clock:int,host:str,deleted:bool")
     lacks = cli.missing(args)

@@ -98,6 +98,49 @@ def test_a_method_of_a_library_is_read_from_its_file(jar):
     assert lt(1, 3, "a", 2, 1, "b") and lt(2, 1, "b", 0, 2, "c") and lt(0, 2, "c", 1, 3, "a")
 
 
+STAMP = '''class Stamp:
+    def __gt__(self, other):
+        if isinstance(other, Stamp):
+            return (self._time, self.inc) > (other._time, other.inc)
+        return NotImplemented
+
+    def __lt__(self, other):
+        if not isinstance(other, self.__class__):
+            return NotImplemented
+        if self._time != other._time:
+            return self._time < other._time
+        return self.inc.__lt__(other.inc)
+'''   # as MongoDB's bson.Timestamp, and what other libraries have
+TWO = [("_time", "int"), ("inc", "int")]
+
+
+@pytest.mark.parametrize("name", ["__gt__", "__lt__"])
+def test_a_look_at_the_class_of_the_other_one(name, jar):
+    checker = Trusting()
+    r = converge.converge(STAMP, f"Stamp.{name}", checker, jar, TWO)
+    assert r["verdict"] == "converges" and "both updates are a Stamp" in r["assumes"] and len(checker.seen) == 3
+    space = {}
+    exec(STAMP, space)
+
+    def stamp(time, inc):
+        s = space["Stamp"]()
+        s._time, s.inc = time, inc
+        return s
+    ours = converge.real(of(STAMP, TWO, f"Stamp.{name}"))
+    for a, b, c, d in [(a, b, c, d) for a in range(3) for b in range(3) for c in range(3) for d in range(3)]:
+        assert ours(a, b, c, d) == getattr(stamp(a, b), name)(stamp(c, d))
+
+
+@pytest.mark.parametrize("old, new", [("isinstance(other, Stamp)", "isinstance(other, Other)"), ("isinstance(other, Stamp)", "isinstance(self, Stamp)"), ("class Stamp:", "def isinstance(a, b):\n    return False\n\n\nclass Stamp:")])
+def test_any_other_look_at_a_class_is_not_covered(old, new):
+    assert old in STAMP and converge.converge(STAMP.replace(old, new), "Stamp.__gt__", Trusting(), "/no.jar", TWO)["verdict"] == "not covered"
+
+
+def test_a_typo_that_compares_an_update_with_itself(jar):   # as SniEndPoint of cassandra-driver has it
+    r = converge.converge(STAMP.replace("(other._time, other.inc)", "(other._time, self.inc)"), "Stamp.__gt__", Trusting(), jar, TWO)
+    assert r["verdict"] == "diverges"
+
+
 NODE = "from dataclasses import dataclass\n\n\n@dataclass(eq=True, order=True, frozen=True)\nclass Node:\n    addr: str\n    pid: int\n"   # as PyTorch's _NodeDesc
 
 

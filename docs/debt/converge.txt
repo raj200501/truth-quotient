@@ -94,3 +94,35 @@ converges    _NodeDesc.__lt__
              assumes: other_local_id is an int (as its class or --parts says)
              assumes: my_addr, my_pid, my_local_id are all there is to an update: two that are equal in those carry the same value
              assumes: ints fit in 64 bits
+
+$ tq converge .. --parts ..      # comparisons of pymongo 4.20.3, cassandra-driver 3.30.1, apache-beam 2.79.0, ray 2.61.0 and confluent-kafka 2.16.2; without what each assumes
+converges    Timestamp.__gt__
+             TLC: two replicas always agree, in all 46,656 states with three updates of [0, 1, 2]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
+converges    DefaultEndPoint.__lt__
+             TLC: two replicas always agree, in all 46,656 states with three updates of [0, 1, 2]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
+converges    QueueTicket.__lt__
+             TLC: two replicas always agree, in all 46,656 states with three updates of [0, 1, 2]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
+converges    OngoingRequest.__lt__
+             TLC: two replicas always agree, in all 46,656 states with three updates of [0, 1, 2]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
+diverges     SniEndPoint.__lt__: two replicas get the same updates and differ
+             replica 1 gets ('a', 0, 'a') and has ('a', 0, 'a')
+             replica 1 gets ('a', 0, 'b') and has ('a', 0, 'a')
+             replica 2 gets ('a', 0, 'b') and has ('a', 0, 'b')
+             replica 2 gets ('a', 0, 'a') and has ('a', 0, 'b')
+diverges     ConfigResource.__lt__: two replicas get the same updates and differ
+             replica 1 gets (0, 'b') and has (0, 'b')
+             replica 1 gets (1, 'a') and has (1, 'a')
+             replica 2 gets (1, 'a') and has (1, 'a')
+             replica 2 gets (0, 'b') and has (0, 'b')

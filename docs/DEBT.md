@@ -235,6 +235,10 @@ The second making and the error happened too on a real server.
 **The rate limiter limits 5.8.0** ([limits.txt](debt/limits.txt)) lets programs that ask at the same time go over the limit, with its sliding window on memcached ([check_limits.py](debt/check_limits.py)): when it checks again after it counted itself in, `min` stands where `max` should, so the last window isn't counted.
 On a real server ten got in where there was place for one.  With `max` none goes over in any order of two or three programs (`--fixed`), and one always gets in.  Its fixed window on memcached and on Redis, and its moving window on Redis, hold; its sliding window on Redis was not looked at.
 
+**Which one comes first, in well-known libraries** (at the end of [converge.txt](debt/converge.txt)).  TLC finds no fault in how MongoDB's `bson.Timestamp`, `DefaultEndPoint` of cassandra-driver, `QueueTicket` of Apache Beam and a request of Ray's autoscaler are compared, and Rattle proves for every value
+that of two different ones exactly one comes first, and never three in a circle.  Two others are wrong: `SniEndPoint` of cassandra-driver and scylla-driver compares a name with itself, and two `ConfigResource`s of confluent-kafka can each come before the other, so that sorting gives another result by the order that they came in.
+A method may begin with `if isinstance(other, Timestamp)`; that both are one is then assumed, and said.
+
 **Migrations of a database** ([migrations.txt](debt/migrations.txt)).  With yoyo-migrations 9.0.0 on PostgreSQL ([check_yoyo.py](debt/check_yoyo.py)), two programs never apply the same migration if nothing fails.
 If one fails inside `with backend.lock():` and the same program tries again with the same backend, it goes on without the lock, and the migration can be applied twice, as a flag isn't taken back after the error.  That happened too on a real server; if the flag is taken back, both hold (`--fixed`).
 What happens if a program crashes was not looked at.
