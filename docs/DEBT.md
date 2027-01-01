@@ -169,6 +169,9 @@ its time runs out in between, that is the lock of somebody else, and a third cli
 that nobody waits for any more.  With two clients and three servers, two never work at the same time, also if clients are slow, or if one server is down.  Its `NextID` never
 gives a number twice, and only bigger ones than before, also if one server is down.  Both go wrong if a server restarts and has forgotten what it had, so the servers have to keep it on disk.
 
+**aioredlock 0.7.3** ([check_aioredlock.py](debt/check_aioredlock.py)) is right as well with two clients and three servers, also if clients are slow or one server is down, and wrong if a server restarts and has forgotten what it had.
+Its lock without a timeout, which it lengthens in the background, was not looked at.
+
 **The locks of kazoo 2.11.0** ([check_kazoo.py](debt/check_kazoo.py)), ZooKeeper's client, are right in all that was tried: three clients, with its lock for one alone, or its locks for readers and writers,
 also if an answer of the server is lost, a session expires, or one gives up waiting.  Nobody works beside a writer, and nobody waits for nothing.  Four mistakes that were put into kazoo's code are all found.
 Its leader election is the same lock.  ZooKeeper is a stand-in there, and who loses its session while it works isn't counted, as it has to stop by itself.

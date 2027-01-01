@@ -324,6 +324,10 @@ def search(table, servers, can, expires, polls=False):
                     go(1 if op == "delete" else 0, keys=put(keys, server - 1, 0), word=word or op == "unlock")
                 else:
                     go(0 if op == "delete" else 1)
+            elif op == "take":   # free or its own
+                go(1, keys=put(keys, server - 1, mine)) if keys[server - 1] in (0, mine) else go(0)
+            elif op == "drop":   # its own or gone
+                go(1, keys=put(keys, server - 1, 0)) if keys[server - 1] in (0, mine) else go(0)
             elif op == "erase":   # whoever has it
                 go(int(bool(keys[server - 1])), keys=put(keys, server - 1, 0), down=down | {98} if keys[server - 1] not in (0, mine) else down)   # 98: the key of another one is gone
             elif op == "get":
@@ -357,7 +361,7 @@ def search(table, servers, can, expires, polls=False):
 def module(table, servers, expires, polls=False):
     n = len(table.start)
     words = {op for p in range(1, len(table.places) + 1) for op in [table.request(p)[0]]}
-    assert words <= {"set", "delete", "erase", "unlock", "get", "wait", "clock", "work", "pick", "end", "raised"}
+    assert words <= {"set", "delete", "erase", "take", "drop", "unlock", "get", "wait", "clock", "work", "pick", "end", "raised"}
     ways = {p: [] for p in range(1, len(table.places) + 1)}
     for (p, answer), q in sorted(table.steps.items()):
         ways[p].append(f"<<{answer}, {q}>>")
@@ -383,6 +387,8 @@ Does(c, p) == LET q == Ask[p] IN LET k == q[2] IN
      ELSE CASE q[1] = "set" -> IF keys[k] # 0 THEN Goes(c, p, 0) /\\ UNCHANGED <<keys, word, slow>> ELSE Goes(c, p, 1) /\\ keys' = [keys EXCEPT ![k] = c] /\\ UNCHANGED <<word, slow>>
             [] q[1] = "delete" -> IF keys[k] = c THEN Goes(c, p, 1) /\\ keys' = [keys EXCEPT ![k] = 0] /\\ UNCHANGED <<word, slow>> ELSE Goes(c, p, 0) /\\ UNCHANGED <<keys, word, slow>>
             [] q[1] = "unlock" -> IF keys[k] = c THEN Goes(c, p, 0) /\\ keys' = [keys EXCEPT ![k] = 0] /\\ word' = TRUE /\\ UNCHANGED slow ELSE Goes(c, p, 1) /\\ UNCHANGED <<keys, word, slow>>
+            [] q[1] \\in {{"take", "drop"}} -> IF keys[k] \\in {{0, c}} THEN Goes(c, p, 1) /\\ keys' = [keys EXCEPT ![k] = IF q[1] = "take" THEN c ELSE 0] /\\ UNCHANGED <<word, slow>>
+                                          ELSE Goes(c, p, 0) /\\ UNCHANGED <<keys, word, slow>>
             [] q[1] = "erase" -> Goes(c, p, IF keys[k] = 0 THEN 0 ELSE 1) /\\ keys' = [keys EXCEPT ![k] = 0] /\\ UNCHANGED <<word, slow>>
             [] q[1] = "get" -> Goes(c, p, keys[k]) /\\ UNCHANGED <<keys, word, slow>>
             [] q[1] = "wait" -> /\\ UNCHANGED <<keys, slow>>
@@ -436,7 +442,7 @@ def words(step):
     who, on = f"client {i + 1} ", f" on server {server}"
     if answer == 9:
         return f"{who}asks server {server}, which is down"
-    return who + {"set": f"{'gets' if answer else 'does not get'} the key{on}", "delete": f"{'deletes' if answer else 'has no'} key{on}", "erase": f"deletes the key{on}, whoever has it", "unlock": "gives the lock back" if not answer else "finds that the lock is not its own",
+    return who + {"set": f"{'gets' if answer else 'does not get'} the key{on}", "delete": f"{'deletes' if answer else 'has no'} key{on}", "take": f"{'gets' if answer else 'does not get'} the key{on}", "drop": f"{'gives back' if answer else 'has no'} key{on}", "erase": f"deletes the key{on}, whoever has it", "unlock": "gives the lock back" if not answer else "finds that the lock is not its own",
                   "get": f"reads who has the lock: {f'client {answer}' if answer else 'nobody'}", "wait": "is told that the lock is free" if answer else "waited long enough",
                   "pick": "", "clock": "looks at the clock" + (": too late" if answer else ""), "work": "has worked"}.get(op, op + (on if server else ""))
 

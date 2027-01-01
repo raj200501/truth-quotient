@@ -186,3 +186,21 @@ FAILS  kazoo Lock, Lock, Lock, nothing fails: One holds, Awake fails (848 states
          client 3 makes a node
          client 3 asks which nodes there are
          client 3 watches node 1 of client 2
+
+$ python docs/debt/check_aioredlock.py FOLDER      # aioredlock 0.7.3
+holds  aioredlock, 3 servers, 2 clients, all goes well: One holds, Awake holds, Served holds (4,814 states)
+holds  aioredlock, 3 servers, 2 clients, clients may be slow: One holds, Awake holds, Served holds (353,617 states)
+holds  aioredlock, 3 servers, 2 clients, one server may go down: One holds, Awake holds, Served holds (40,106 states)
+FAILS  aioredlock, 3 servers, 2 clients, one server may restart and forget: One fails, Awake holds, Served holds (20,089 states)
+       One:
+         client 1 looks at the clock
+         client 1 gets the key on server 1
+         client 1 gets the key on server 2
+         client 2 looks at the clock
+         client 2 does not get the key on server 1
+         client 2 gets the key on server 3
+         client 1 does not get the key on server 3
+         client 1 looks at the clock
+         restarts with nothing: server 2
+         client 2 gets the key on server 2
+         client 2 looks at the clock
