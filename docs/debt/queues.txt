@@ -95,3 +95,14 @@ FAILS  arq, a worker may stall, and go on: Kept holds, Once fails (6,232 states)
          worker 2 sends PSETEX arq:in-progress:job1 310000 1
          worker 2 sends GET arq:job:job1 and INCRBY arq:retry:job1 1 and EXPIRE arq:retry:job1 88400
          worker 2 does the job
+
+$ python docs/debt/check_queues.py FOLDER taskiq      # taskiq-redis 1.2.4, taskiq 0.13.0, redis 8.2.1
+holds  taskiq-redis, RedisStreamBroker, nothing fails: Kept holds, Once holds, Found holds (218 states)
+FAILS  taskiq-redis, RedisStreamBroker, a worker may crash: Kept holds, Once holds, Found fails (634 states)
+       Found:
+         worker 1 sends XREADGROUP GROUP taskiq worker0 COUNT 100 STREAMS taskiq >
+         worker 1 crashes
+         worker 2 sends XREADGROUP GROUP taskiq worker1 COUNT 100 STREAMS taskiq >
+         time goes on
+         worker 2 sends XREADGROUP GROUP taskiq worker1 COUNT 100 STREAMS taskiq >
+holds  taskiq-redis, RedisStreamBroker, a worker may stall, and go on: Kept holds, Once holds, Found holds (393 states)
