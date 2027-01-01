@@ -126,6 +126,13 @@ state that can come up with three nodes, and TLC tries every order in which the 
 - Rattle proves that the order of its node names (`_NodeDesc.__lt__`, by which 2.5.1 gives out ranks) has no ties and no circles.
   The protocol itself has no Rattle proof: it is tried for three nodes.
 
+**PyTorch's rendezvous on etcd** (2.5.1 and 2.16.0) does the same job with a shared store, keys that expire, and a lease for each node.
+[check_etcd_rendezvous.py](debt/check_etcd_rendezvous.py) runs PyTorch's own method, stops it at every call to etcd, and gives TLC what each answer leads to.
+In the same round every rank is below the number of nodes, no two nodes have one rank, and all have the same number of nodes: with two nodes and two
+rounds also if nodes crash, ask for the next round, or lose a lease while they live; with three nodes and one round so far only if none
+of that happens ([etcd_rendezvous.txt](debt/etcd_rendezvous.txt)).  A search in Python finds the same number of states as TLC each time, and
+three mistakes that were put into PyTorch's code are all found.  It says nothing about whether the nodes ever finish, and there is no Rattle proof here.
+
 What `tq converge` does not say:
 
 - It is about the rule alone: not about locks, leader election, lost messages, or the code that sends, stores and calls the rule.
