@@ -1,0 +1,11 @@
+$ python bug_reports/pq_jobqueue.py HOST PORT USER DBNAME      # pq 1.9.1, PostgreSQL 16
+pq: 500 jobs, 10 workers draining at once. taken in all: 500; distinct jobs taken: 500; any taken twice: 0
+
+$ tq debt docs/debt/claim_job_rule.py --against docs/debt/claim_job_never.py      # without what it assumes
+different    both_take: both_take(False): before True, after False
+proved       both_take_locked
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
