@@ -264,6 +264,8 @@ If the leader's requests get no answer, it never gives up, as they have no timeo
 On a real server it then also keeps letting in too many, as both put their place back.  In walrus 0.9.8, two programs that ask `rate_limit` at the same time can go over the limit; `rate_limit_lua` holds against that, but forgets too early, as its key lasts by the count and not by the time.
 And a lock of walrus with a `ttl` below one second can wait without end.  These last two were seen on a real server, without TLC.
 token-throttler 1.5.1 lets two at once go over the limit as well.  The token bucket of throttled-py 3.5.0, its default, doesn't limit at all on Redis if `burst` is less than half the rate per second, as its key is then deleted at once.
+With pyrate-limiter 4.6.0 a request doesn't count another one that came first but read a later time, so two can go over the limit, and more if the clocks of two servers differ.
+The circuit breaker pybreaker 1.4.1, shared by way of Redis, lets every server try a service that failed once the time is over, and not only one.  These happened too on a real server.
 
 **Locks on files** ([files.txt](debt/files.txt)).  [check_files.py](debt/check_files.py) runs the library's own code on a real folder, for two programs that each try twice to get the lock, stops them before the operations on files that another one could notice,
 and tries every order; TLC goes through the same steps and has to find as many states.  `FileLock` and `SoftFileLock` of filelock 4.7.0, and `Lock`, `TemporaryFileLock` and `PidFileLock` of portalocker 4.5.0, hold: never do two programs have the lock,

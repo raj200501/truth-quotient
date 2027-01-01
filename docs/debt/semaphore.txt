@@ -1,4 +1,4 @@
-$ python docs/debt/check_semaphore.py FOLDER      # redis-rate-limiters 0.5.0, walrus 0.9.8, token-throttler 1.5.1, throttled-py 3.5.0, redis 8.2.1
+$ python docs/debt/check_semaphore.py FOLDER      # redis-rate-limiters 0.5.0, walrus 0.9.8, token-throttler 1.5.1, throttled-py 3.5.0, pyrate-limiter 4.6.0, pybreaker 1.4.1, redis 8.2.1
 holds  redis-rate-limiters, a semaphore for one, 3 programs, all are quick: Alone holds (1,477 states)
 FAILS  redis-rate-limiters, a semaphore for one, 3 programs, one may take longer than expiry: Alone fails (19,271 states)
          program 1 sends script 'semaphore.lua'
@@ -28,4 +28,28 @@ FAILS  throttled-py, token_bucket, 3 per second, burst 1, 2 programs, all are qu
          program 1 sends script 'token bucket'
          program 1 may, and does it
          program 2 sends script 'token bucket'
+         program 2 may, and does it
+holds  pyrate-limiter, RedisBucket, 2 programs, all are quick, and no time goes by: Once holds (16 states)
+FAILS  pyrate-limiter, RedisBucket, 2 programs, all are quick: Once fails (69 states)
+         time goes on
+         program 2 sends script 'put item'
+         program 1 sends script 'put item'
+         program 1 may, and does it
+         program 2 may, and does it
+FAILS  pybreaker, CircuitRedisStorage, 2 programs, all are quick: Once fails (1,499 states)
+         program 1 sends SETNX pybreaker:fail_counter 0
+         program 1 sends SETNX pybreaker:success_counter 0
+         program 1 sends SETNX pybreaker:state closed
+         program 1 sends GET pybreaker:state
+         program 1 sends GET pybreaker:state
+         program 1 sends GET pybreaker:opened_at
+         program 1 sends SET pybreaker:success_counter 0
+         program 1 sends SET pybreaker:state half-open
+         program 1 sends GET pybreaker:state
+         program 1 may, and does it
+         program 2 sends SETNX pybreaker:fail_counter 0
+         program 2 sends SETNX pybreaker:success_counter 0
+         program 2 sends SETNX pybreaker:state closed
+         program 2 sends GET pybreaker:state
+         program 2 sends GET pybreaker:state
          program 2 may, and does it

@@ -1,11 +1,11 @@
-"""The semaphore of redis-rate-limiters and the rate limits of walrus, token-throttler and throttled-py (from PyPI), with a Redis server, under TLC: do more get in than may?
+"""The semaphore of redis-rate-limiters and the rate limits of walrus, token-throttler, throttled-py and pyrate-limiter, and the circuit breaker pybreaker (from PyPI), with a Redis server, under TLC: do more get in than may?
 
   python docs/debt/check_semaphore.py FOLDER      needs $TQ_TLA_JAR and redis-server
 
-FOLDER has redis-rate-limiters, walrus, token-throttler, throttled-py and redis, and typing_extensions (in streaq_needs), unpacked.  Steps, table and search are those of check_queues.py; here "the job" is what a program does if it may.
+FOLDER has redis-rate-limiters, walrus, token-throttler, throttled-py, pyrate-limiter, pybreaker and redis, and typing_extensions (in streaq_needs), unpacked.  Steps, table and search are those of check_queues.py; here "the job" is what a program does if it may.
 The semaphore has room for one.  The limit has room for one more.  The rules:
   Alone  never are two in at the same time (the semaphore)
-  Once   no more than one may (the limits)"""
+  Once   no more than one may (the limits), or tries the service (the breaker)"""
 import os
 import subprocess
 import sys
@@ -152,8 +152,74 @@ class Throttled:
         return True
 
 
+class Pyrate:
+    """pyrate-limiter, with a limit of one.  Time may go on by a millisecond at any moment, and is read before the server is asked"""
+    name, alone, beats, workers, rule = "pyrate-limiter, RedisBucket, 2 programs", False, True, 2, "Once"
+
+    def __init__(self, redis):
+        import pyrate_limiter.buckets.redis_bucket as module
+        from pyrate_limiter import Rate, RateItem
+        module.time_ns = lambda: (10 ** 9 + ME.worker.ask("clock")) * 10 ** 6
+        module.id_generator = lambda: f"p{ME.worker.me + 1}"
+        self.module, self.Rate, self.Item, self.Client = module, Rate, RateItem, through(redis.Redis, redis)
+
+    def fill(self, raw):
+        pass
+
+    def work(self, worker):
+        ME.worker = worker
+        bucket = self.module.RedisBucket([self.Rate(1, 60000)], self.Client(), "x", self.hash)
+        if bucket.put(self.Item("x", bucket.now())):
+            worker.ask("work")
+
+    def kept(self, content):
+        return True
+
+
+class Breaker:
+    """pybreaker, whose circuit is open, and whose time is over.  Every call fails, and the next trial may only be after another time"""
+    alone, beats, rule = False, True, "Once"
+
+    def __init__(self, redis, workers):
+        import datetime
+        import pybreaker
+        self.library, self.workers, self.Client, self.old = pybreaker, workers, check_queues.clients(redis), datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc)
+        self.name = f"pybreaker, CircuitRedisStorage, {workers} programs"
+        real = datetime.datetime
+
+        class Frozen(real):
+            @classmethod
+            def now(cls, tz=None):
+                return real(2021, 1, 1, tzinfo=tz)
+        pybreaker.datetime = Frozen
+
+    def storage(self, client):
+        return self.library.CircuitRedisStorage("closed", client)
+
+    def fill(self, raw):
+        storage = self.storage(raw)
+        storage.opened_at, storage.state = self.old, "open"
+
+    def work(self, worker):
+        ME.worker = worker
+        client = self.Client()
+        client.worker = worker
+        breaker = self.library.CircuitBreaker(fail_max=1, reset_timeout=60, state_storage=self.storage(client))
+
+        def service():
+            worker.ask("work")
+            raise OSError("the service is down")
+        try:
+            breaker.call(service)
+        except (OSError, self.library.CircuitBreakerError):
+            pass
+
+    def kept(self, content):
+        return True
+
+
 def main():
-    for package in ("streaq_needs", "throttled-py", "token-throttler", "walrus", "redis-rate-limiters", "redis"):
+    for package in ("pybreaker", "pyrate-limiter", "streaq_needs", "throttled-py", "token-throttler", "walrus", "redis-rate-limiters", "redis"):
         sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), package))
     import glob
     import redis
@@ -170,8 +236,12 @@ def main():
                     check_queues.SCRIPTS[server.raw.script_load(f.read())] = f"'{os.path.basename(path)}'"
             from throttled.rate_limiter.token_bucket import RedisLimitAtomicAction
             check_queues.SCRIPTS[server.raw.script_load(RedisLimitAtomicAction.SCRIPTS)] = "'token bucket'"
+            pyrate = Pyrate(redis)
+            pyrate.hash = server.raw.script_load(pyrate.module.LuaScript.PUT_ITEM)
+            check_queues.SCRIPTS[pyrate.hash] = "'put item'"
             for library, (when, can) in [(Semaphore(redis), ("all are quick", ())), (Semaphore(redis), ("one may take longer than expiry", ("Stall",))),
-                                         (Limit(redis, False), ("all are quick", ())), (Limit(redis, True), ("all are quick", ())), (Throttler(redis), ("all are quick", ())), (Throttled(redis), ("all are quick", ()))]:
+                                         (Limit(redis, False), ("all are quick", ())), (Limit(redis, True), ("all are quick", ())), (Throttler(redis), ("all are quick", ())), (Throttled(redis), ("all are quick", ())),
+                                         (pyrate, ("all are quick, and no time goes by", ())), (pyrate, ("all are quick", ("Stall",))), (Breaker(redis, 2), ("all are quick", ()))]:
                 table = check_queues.Table(library, server, library.workers)
                 states, found = check_queues.search(table, can)
                 raised = {p[2][1] for p in table.places[1:] if p[2][0] == "raised"}
