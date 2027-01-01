@@ -1,0 +1,13 @@
+$ python bug_reports/jsonlines_torn_tail.py      # jsonlines 4.0.0
+jsonlines: 100 complete records + a torn tail. records read before hitting the torn line: 100; error raised on the torn line: True
+jsonlines with skip_invalid=True: records recovered, torn tail skipped: 100
+a single-JSON-blob format on the same torn file: failed entirely (0 records recovered)
+
+$ tq debt docs/debt/journal_rule.py --against docs/debt/journal_never.py      # without what it assumes
+different    loses_earlier_blob: loses_earlier_blob(True): before True, after False
+proved       loses_earlier_framed
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
