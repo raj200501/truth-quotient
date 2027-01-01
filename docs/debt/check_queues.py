@@ -1,8 +1,8 @@
 """Job queues from PyPI on a real Redis server, under TLC: is a job lost, or done twice, if a worker crashes or stalls?
 
-  python docs/debt/check_queues.py FOLDER [dramatiq] [huey] [rq] [celery], or arq, or taskiq, or saq      needs $TQ_TLA_JAR and redis-server
+  python docs/debt/check_queues.py FOLDER [dramatiq] [huey] [rq] [celery], or arq, or taskiq, or saq, or streaq      needs $TQ_TLA_JAR and redis-server
 
-FOLDER has dramatiq, huey, rq with croniter and what that needs (in rq_needs), celery with what that needs (in celery_needs), arq, saq, redis, and redis5 (below 6, for arq), unpacked; taskiq with taskiq-redis and what that needs is in taskiq and taskiq_needs.  Two workers take one job from a queue, by the library's own code.  Every command that they send,
+FOLDER has dramatiq, huey, rq with croniter and what that needs (in rq_needs), celery with what that needs (in celery_needs), arq, saq, streaq, redis, and redis5 (below 6, for arq), unpacked; taskiq with taskiq-redis and what that needs is in taskiq and taskiq_needs.  Two workers take one job from a queue, by the library's own code.  Every command that they send,
 scripts too, is run by a real Redis server, once for every content of the server that comes up, and TLC gets that as a table.  So neither
 the library nor Redis is written down by hand, but only how a worker uses its library (take, work, acknowledge), and time: it goes on in one step, which is longer
 than what the library waits before it takes a worker for dead.
@@ -13,6 +13,7 @@ than what the library waits before it takes a worker for dead.
 
 celery is asked something else: a chord is a job that is sent when all of a group are done.  Two workers finish one of the group each, and a third one is given what
 a crashed worker had, as with acks_late.  "The job" is then the one that is to be sent: Kept says that it is sent in the end, and Once that it isn't sent twice."""
+import ast
 import collections
 import itertools
 import logging
@@ -127,7 +128,7 @@ class Redis:
                 for i, message in value[0]:
                     self.raw.xadd(key, dict(message), id=i)
                 for name, last, waits in value[1]:
-                    self.raw.xgroup_create(key, name, id=last)
+                    self.raw.xgroup_create(key, name, id=last, mkstream=True)
                     for i, consumer, old in waits:
                         self.raw.xclaim(key, name, consumer, 0, [i], idle=10 * SOON * 1000 if old or due else 0, force=True)
             elif kind == b"list":
@@ -534,6 +535,146 @@ class Saq:
         return name in has.get(queued, ()) or name in has.get(active, ()) or any(b'"status": "%s"' % s in status for s in (b"aborted", b"failed"))
 
 
+class Streaq:
+    """streaq, by its own run_task() and its own way to read, as it is with a Redis server before version 8.  Its client of Redis is another one, so the few commands that it needs are made here"""
+    name, beats = "streaq", True
+
+    def __init__(self, redis):
+        import asyncio
+        import inspect
+        import streaq
+        import streaq.types
+        import streaq.worker as module
+        self.asyncio, self.streaq, self.types, self.me, library = asyncio, streaq, streaq.types, threading.local(), self
+        module.now_ms = lambda: 10 ** 12   # only for what is shown of a job
+        logging.disable(logging.CRITICAL)
+        warnings.filterwarnings("ignore")
+
+        def text(x):
+            return x.decode("latin1") if isinstance(x, bytes) else [text(y) for y in x] if isinstance(x, (list, tuple)) else x
+
+        class Later:
+            value = None
+
+            def __await__(self):
+                return self.value
+                yield
+
+            def transform(self, callback):
+                self.value = callback.transform(self.value)
+                return self
+
+            def route(self, _):
+                return self
+
+        class Client:
+            def __init__(self, waits=None, whole=False):
+                self.waits, self.whole = waits, whole
+
+            def send(self, *args):
+                later = Later()
+                args = tuple(a.encode("latin1") if isinstance(a, str) and not a.isascii() else a for a in args)
+                if self.waits is None:
+                    later.value = text(library.me.worker.ask("one", command(args, {})))
+                else:
+                    self.waits.append((args, later))
+                return later
+
+            def pipeline(self, transaction=True):
+                return Client([], transaction)
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, kind, *_):
+                waits, self.waits = self.waits, None
+                if kind or not waits:
+                    return
+                if self.whole:
+                    for (_, later), answer in zip(waits, library.me.worker.ask("all", None, *(command(a, {}) for a, _ in waits))):
+                        later.value = text(answer)
+                else:   # others may come in between
+                    for args, later in waits:
+                        later.value = self.send(*args).value
+
+            def set(self, key, value, px=None, ex=None):
+                return self.send("SET", key, value, *(("PX", px) if px else ("EX", int(getattr(ex, "total_seconds", lambda: ex)())) if ex else ()))
+
+            def xclaim(self, key, group, me, least, ids, justid=False, idle=None):
+                return self.send("XCLAIM", key, group, me, least, *ids, *(("IDLE", idle) if idle is not None else ()), *(("JUSTID",) if justid else ()))
+
+            async def xreadgroup(self, group, me, streams, block=None, count=None):   # it looks once more, and doesn't wait
+                answer = text(library.me.worker.ask("one", command(("XREADGROUP", "GROUP", group, me, "COUNT", count, "STREAMS", *streams, *streams.values()), {})))
+                answer = answer.items() if isinstance(answer, dict) else answer
+                return library.types.ReadStreamsCallback().transform([[k, [[i, [y for x in (m.items() if isinstance(m, dict) else [m]) for y in x]] for i, m in v]] for k, v in answer]) if answer else None
+            mget = lambda self, keys: self.send("MGET", *keys)   # noqa: E731
+            delete = lambda self, keys: self.send("DEL", *keys)   # noqa: E731
+            srem = lambda self, key, members: self.send("SREM", key, *members)   # noqa: E731
+            publish = lambda self, key, value: self.send("PUBLISH", key, value)   # noqa: E731
+            zadd = lambda self, key, scores: self.send("ZADD", key, *(x for m, s in scores.items() for x in (s, m)))   # noqa: E731
+            xack = lambda self, key, group, ids: self.send("XACK", key, group, *ids)   # noqa: E731
+            xdel = lambda self, key, ids: self.send("XDEL", key, *ids)   # noqa: E731
+        real = streaq.types.Streaq
+
+        class Functions:
+            def __init__(self, client):
+                self.client = client
+
+            def __getattr__(self, name):
+                shape = list(inspect.signature(inspect.unwrap(getattr(real, name))).parameters.values())[1:]
+                keys = sum("KeyT" in str(p.annotation) for p in shape)
+                return lambda *args: self.client.send("FCALL", name + streaq.types._postfix, keys, *args)
+        module.Streaq = Functions
+        self.Client, self.Functions = Client, Functions
+
+    def scripts(self, raw):
+        raw.function_load(self.types._code, replace=True)
+        return []
+
+    def worker(self, me):
+        w = self.streaq.Worker(id=f"worker{me}", idle_timeout=SOON, serializer=repr, deserializer=ast.literal_eval)
+        w._redis = self.Client()
+        w._lib, w._initialized = self.Functions(w._redis), True
+        return w
+
+    def fill(self, raw):
+        w = self.worker(0)
+        raw.xgroup_create(w._stream_key + "normal", "workers", id="0", mkstream=True)
+        raw.xadd(w._stream_key + "normal", {"task_id": "job1", "enqueue_time": 1}, id="1-1")
+        raw.set(w._task_key + "job1", self.run(w.serialize({"f": "job", "a": (), "k": {}, "t": 1})))
+        self.stream = (w._stream_key + "normal").encode()
+
+    def run(self, work):
+        loop = self.asyncio.new_event_loop()
+        try:
+            return loop.run_until_complete(work)
+        finally:
+            loop.close()
+
+    def work(self, worker):
+        self.me.worker = worker
+        w = self.worker(worker.me)
+
+        async def job():
+            worker.holding = 1
+            worker.ask("work")
+        w.task(name="job")(job)
+
+        async def rounds():
+            for _ in range(2):
+                entries = await w._read_streams_legacy(1) or await w._read_streams_legacy(1, block=True)
+                for stream, messages in (entries or {}).items():
+                    for i, message, *_ in messages:
+                        await w.run_task({**message, "message_id": i, "priority": "normal"})
+                        worker.holding = 0
+        self.run(rounds())
+
+    def kept(self, content):
+        stream = {k: v for k, _, v, _ in content}[self.stream]
+        (name, last, waits), = stream[1]
+        return bool(stream[0]) and (bool(waits) or last != b"1-1")
+
+
 class Taskiq:
     """taskiq's broker on a stream of Redis, by its own listen()"""
     name, finds = "taskiq-redis, RedisStreamBroker", True
@@ -842,7 +983,7 @@ def words(step):
 
 
 def main():
-    for package in ("dramatiq", "huey", "rq", "rq_needs", "celery_needs", "celery", "arq", "saq", *(("buildbot_needs", "torch_needs", "taskiq_needs", "taskiq") if sys.argv[2:] == ["taskiq"] else ()), "redis" if sys.argv[2:] != ["arq"] else "redis5"):
+    for package in ("dramatiq", "huey", "rq", "rq_needs", "celery_needs", "celery", "arq", "saq", *(("streaq_needs", "streaq") if sys.argv[2:] == ["streaq"] else ()), *(("buildbot_needs", "torch_needs", "taskiq_needs", "taskiq") if sys.argv[2:] == ["taskiq"] else ()), "redis" if sys.argv[2:] != ["arq"] else "redis5"):
         sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), package))
     import redis
     wrong, only = 0, sys.argv[2:]   # arq alone, as it asks for a redis-py below 6
@@ -853,9 +994,9 @@ def main():
             while not os.path.exists(socket):
                 time.sleep(.05)
             server = Redis(redis, socket)
-            libraries = [Arq(redis)] if only == ["arq"] else [Dramatiq(redis), Huey(redis, False), Huey(redis, True), Rq(redis, ['q']), Rq(redis, ['q', 'other']), Chord(redis)] if only not in (["taskiq"], ["saq"]) else [Taskiq(redis) if only == ["taskiq"] else Saq(redis)]
-            for library in (*libraries[:3], libraries[-1]) if len(libraries) > 1 else libraries if only in (["taskiq"], ["saq"]) else ():   # the scripts are there, as on a server that is in use
-                for thing in library.broker(server.raw, 0).scripts.values() if isinstance(library, Dramatiq) else library.scripts(server.raw) if isinstance(library, (Chord, Taskiq, Saq)) else [getattr(library.storage(server.raw), n) for n in ("_reserve", "_sweep")]:
+            libraries = [Arq(redis)] if only == ["arq"] else [Dramatiq(redis), Huey(redis, False), Huey(redis, True), Rq(redis, ['q']), Rq(redis, ['q', 'other']), Chord(redis)] if only not in (["taskiq"], ["saq"], ["streaq"]) else [{'taskiq': Taskiq, 'saq': Saq, 'streaq': Streaq}[only[0]](redis)]
+            for library in (*libraries[:3], libraries[-1]) if len(libraries) > 1 else libraries if only in (["taskiq"], ["saq"], ["streaq"]) else ():   # the scripts are there, as on a server that is in use
+                for thing in library.broker(server.raw, 0).scripts.values() if isinstance(library, Dramatiq) else library.scripts(server.raw) if isinstance(library, (Chord, Taskiq, Saq, Streaq)) else [getattr(library.storage(server.raw), n) for n in ("_reserve", "_sweep")]:
                     SCRIPTS[server.raw.script_load(thing.script)] = next((w for w, sign in (("'part is done'", "SISMEMBER"), ("'tidy up'", "done_expires"), ("'is the claim still mine'", "EXISTS")) if isinstance(library, Chord) and sign in thing.script), None)
             for library, (when, can) in itertools.product(libraries, CASES):
                 if only and not any(library.name.startswith(o) for o in only):
@@ -863,6 +1004,7 @@ def main():
                 SENDS[:] = [1] if getattr(library, "sends", False) else []
                 table = Table(library, server, getattr(library, "workers", 2))
                 states, found = search(table, can)
+                assert {"work", "end"} <= {table.request(p)[0] for p in range(1, len(table.places))}, f"{library.name}: nothing was ever done, but {[p[2] for p in table.places[1:] if p[2][0] == 'raised']}"
                 text, rules = module(table), ("Kept", "Once", *(("Found",) if getattr(library, "finds", False) else ()))
                 there, broken = tlc(os.environ["TQ_TLA_JAR"], text, can, [r for r in rules if r not in found])
                 if broken or there != states or any(tlc(os.environ["TQ_TLA_JAR"], text, can, [r])[1] != r for r in found):

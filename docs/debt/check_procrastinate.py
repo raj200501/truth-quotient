@@ -6,12 +6,12 @@ FOLDER has procrastinate, unpacked, and what it needs in procrastinate_needs, rq
 once for every content that comes up.  Both workers are registered.  In each round a worker gives a sign of life, removes the workers that gave none for 30 seconds, as every worker does when it starts, puts the jobs of workers that gave none for 30 seconds back, as procrastinate's documentation
 has it in a task of one's own, takes a job, does it, and says so.  The rules are those of check_queues.py."""
 import asyncio
+import contextlib
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import types
 
 import check_queues
@@ -121,45 +121,55 @@ def words(step):
     return check_queues.words(step)
 
 
+@contextlib.contextmanager
+def server(port=17041):
+    folder = tempfile.mkdtemp(prefix="postgres")
+    shutil.chown(folder, "postgres")
+    run = lambda *command: subprocess.run(["runuser", "-u", "postgres", "--", *command], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd="/")   # noqa: E731
+    try:
+        run(BIN + "initdb", "-D", folder + "/db", "-A", "trust", "-E", "UTF8", "--locale=C")
+        run(BIN + "pg_ctl", "-D", folder + "/db", "-w", "-l", folder + "/log", "-o", f"-p {port} -k {folder} -c fsync=off -c listen_addresses=127.0.0.1", "start")
+        yield port
+    finally:
+        subprocess.run(["runuser", "-u", "postgres", "--", BIN + "pg_ctl", "-D", folder + "/db", "-m", "immediate", "stop"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd="/")
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def check(library, database, words):
+    """How many cases are wrong, as TLC and the search in Python disagree"""
+    wrong = 0
+    for when, can in CASES:
+        table = check_queues.Table(library, database)
+        states, found = check_queues.search(table, can)
+        raised = {p[2][1] for p in table.places[1:] if p[2][0] == "raised"}
+        assert {"work", "end"} <= {p[2][0] for p in table.places[1:]}, f"nothing was ever done, but {raised}"
+        text = check_queues.module(table)
+        there, broken = check_queues.tlc(os.environ["TQ_TLA_JAR"], text, can, [r for r in RULES if r not in found])
+        if broken or there != states or any(check_queues.tlc(os.environ["TQ_TLA_JAR"], text, can, [r])[1] != r for r in found):
+            wrong += 1
+            print(f"TLC AND THE SEARCH IN PYTHON DISAGREE: {broken}, {there} and {states} states")
+        print(f"{'FAILS' if found else 'holds'}  {library.name}, {when}: " + ", ".join(f"{r} {'fails' if r in found else 'holds'}" for r in RULES) + f" ({states:,} states)" + (f"  raised: {raised}" if raised else ""))
+        for rule, steps in found.items():
+            print(f"       {rule}:")
+            for step in steps:
+                if step[1]:
+                    print(f"         {words(step)}")
+        sys.stdout.flush()
+    return wrong
+
+
 def main():
     for package in ("rq_needs", "buildbot_needs", "procrastinate_needs", "procrastinate"):
         sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), package))
     import psycopg
     import psycopg.rows
     from procrastinate import schema
-    folder, port, wrong = tempfile.mkdtemp(prefix="postgres"), 17041, 0
-    shutil.chown(folder, "postgres")
-    run = lambda *command: subprocess.run(["runuser", "-u", "postgres", "--", *command], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd="/")   # noqa: E731
-    try:
-        run(BIN + "initdb", "-D", folder + "/db", "-A", "trust")
-        run(BIN + "pg_ctl", "-D", folder + "/db", "-w", "-l", folder + "/log", "-o", f"-p {port} -k {folder} -c fsync=off -c listen_addresses=127.0.0.1", "start")
+    with server() as port:
         database = Database(psycopg, port)
         database.conn.execute(schema.SchemaManager.get_schema().replace("%%", "%").encode())
         library = Procrastinate(psycopg)
         library.database = database
-        for when, can in CASES:
-            began = time.time()
-            table = check_queues.Table(library, database)
-            states, found = check_queues.search(table, can)
-            raised = {p[2][1] for p in table.places[1:] if p[2][0] == "raised"}
-            assert {"work", "end"} <= {p[2][0] for p in table.places[1:]}, f"nothing was ever done, but {raised}"
-            text = check_queues.module(table)
-            there, broken = check_queues.tlc(os.environ["TQ_TLA_JAR"], text, can, [r for r in RULES if r not in found])
-            if broken or there != states or any(check_queues.tlc(os.environ["TQ_TLA_JAR"], text, can, [r])[1] != r for r in found):
-                wrong += 1
-                print(f"TLC AND THE SEARCH IN PYTHON DISAGREE: {broken}, {there} and {states} states")
-            print(f"{'FAILS' if found else 'holds'}  {library.name}, {when}: " + ", ".join(f"{r} {'fails' if r in found else 'holds'}" for r in RULES) + f" ({states:,} states)" + (f"  raised: {raised}" if raised else ""))
-            print(f"{time.time() - began:.0f} s, {len(table.does)} queries", file=sys.stderr)
-            for rule, steps in found.items():
-                print(f"       {rule}:")
-                for step in steps:
-                    if step[1]:
-                        print(f"         {words(step)}")
-            sys.stdout.flush()
-    finally:
-        subprocess.run(["runuser", "-u", "postgres", "--", BIN + "pg_ctl", "-D", folder + "/db", "-m", "immediate", "stop"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd="/")
-        shutil.rmtree(folder, ignore_errors=True)
-    return bool(wrong)
+        return bool(check(library, database, words))
 
 
 if __name__ == "__main__":

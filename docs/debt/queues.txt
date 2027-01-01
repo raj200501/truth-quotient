@@ -200,3 +200,47 @@ FAILS  procrastinate, 2 workers, a worker may stall, and go on: Kept holds, Once
          worker 2: retry_job
          worker 2: fetch_job
          worker 2 does the job
+
+$ python docs/debt/check_queues.py FOLDER streaq      # streaq 8.0.0, Redis server 7.0.15
+holds  streaq, nothing fails: Kept holds, Once holds (71 states)
+FAILS  streaq, a worker may crash: Kept holds, Once fails (431 states)
+       Once:
+         worker 1 sends FCALL read_streams_81645139 1 streaq:v8:default:queues: work
+         worker 1 sends MGET streaq:v8:default:task:data:job1 streaq:v8:default:task
+         worker 1 sends FCALL claim_task_81645139 4 streaq:v8:default:queues:normal 
+         worker 1 does the job
+         worker 1 crashes
+         time goes on
+         worker 2 sends FCALL read_streams_81645139 1 streaq:v8:default:queues: work
+         worker 2 sends MGET streaq:v8:default:task:data:job1 streaq:v8:default:task
+         worker 2 sends FCALL claim_task_81645139 4 streaq:v8:default:queues:normal 
+         worker 2 does the job
+FAILS  streaq, a worker may stall, and go on: Kept holds, Once fails (514 states)
+       Once:
+         worker 1 sends FCALL read_streams_81645139 1 streaq:v8:default:queues: work
+         worker 1 sends MGET streaq:v8:default:task:data:job1 streaq:v8:default:task
+         worker 1 sends FCALL claim_task_81645139 4 streaq:v8:default:queues:normal 
+         worker 1 does the job
+         time goes on
+         worker 2 sends FCALL read_streams_81645139 1 streaq:v8:default:queues: work
+         worker 2 sends MGET streaq:v8:default:task:data:job1 streaq:v8:default:task
+         worker 2 sends FCALL claim_task_81645139 4 streaq:v8:default:queues:normal 
+         worker 2 does the job
+
+$ python docs/debt/check_pgqueuer.py FOLDER      # pgqueuer 2.5.0, PostgreSQL 16
+holds  pgqueuer, 2 workers, nothing fails: Kept holds, Once holds (25 states)
+FAILS  pgqueuer, 2 workers, a worker may crash: Kept holds, Once fails (73 states)
+       Once:
+         worker 1 asks for a job
+         worker 1 does the job
+         worker 1 crashes
+         time goes on
+         worker 2 asks for a job
+         worker 2 does the job
+FAILS  pgqueuer, 2 workers, a worker may stall, and go on: Kept holds, Once fails (114 states)
+       Once:
+         worker 1 asks for a job
+         worker 1 does the job
+         time goes on
+         worker 2 asks for a job
+         worker 2 does the job
