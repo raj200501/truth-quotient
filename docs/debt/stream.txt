@@ -1,0 +1,12 @@
+$ python bug_reports/redis_stream_group.py      # redis-py 8.2.1, Redis streams consumer group
+redis streams consumer group: 200 messages; A acked 120 then crashed; B reclaimed 80 pending.
+  distinct messages processed: 200 of 200; processed twice: 0; still pending: 0
+
+$ tq debt docs/debt/stream_rule.py --against docs/debt/stream_never.py      # without what it assumes
+proved       loses_on_crash
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    loses_on_crash_ack_first: loses_on_crash_ack_first(True): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
