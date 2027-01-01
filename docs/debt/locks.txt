@@ -1,4 +1,4 @@
-$ python docs/debt/check_locks.py FOLDER      # redlock-py 1.0.8, python-redis-lock 4.0.1, redis 8.2.1, sherlock 0.5.1
+$ python docs/debt/check_locks.py FOLDER      # redlock-py 1.0.8, python-redis-lock 4.0.1, redis 8.2.1, sherlock 0.5.1, etcd3 0.12.0 with tenacity 6.1.0
 holds  redlock-py, 3 servers, 2 clients, all goes well: One holds, Awake holds, Served holds (819 states)
 holds  redlock-py, 3 servers, 2 clients, clients may be slow: One holds, Awake holds, Served holds (89,599 states)
 FAILS  redlock-py, 3 servers, 2 clients, one server may go down: One holds, Awake holds, Served fails (7,829 states)
@@ -85,6 +85,20 @@ FAILS  sherlock on Memcached, 3 clients, clients may be slow: One fails, Awake h
          client 1 has its key expire on server 1
          client 2 gets the key on server 1
          client 1 deletes the key on server 1, whoever has it
+FAILS  etcd3, acquire(timeout=None), 2 clients, all goes well: One holds, Awake fails, Served holds (26 states)
+       Awake:
+         client 1 gets the key on server 1
+         client 1 has worked
+         client 2 does not get the key on server 1
+         client 1 deletes key on server 1
+         client 2 begins to watch the key
+FAILS  etcd3, with lock:, 2 clients, all goes well: One fails, Awake holds, Served holds (48 states)
+       One:
+         client 1 gets the key on server 1
+         client 2 does not get the key on server 1
+         client 2 begins to watch the key
+         client 2 waited long enough
+         client 2 does not get the key on server 1
 
 $ python docs/debt/check_locks_server.py FOLDER      # with Redis, and redis 8.2.1
 python-redis-lock: the lock is free, and the one who waits still waits, 8 seconds later

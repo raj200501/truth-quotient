@@ -172,6 +172,9 @@ gives a number twice, and only bigger ones than before, also if one server is do
 **aioredlock 0.7.3** ([check_aioredlock.py](debt/check_aioredlock.py)) is right as well with two clients and three servers, also if clients are slow or one server is down, and wrong if a server restarts and has forgotten what it had.
 Its lock without a timeout, which it lengthens in the background, was not looked at.
 
+**etcd3 0.12.0** has a lock that goes wrong although nothing fails: `with lock:` runs what is in it without the lock if that wasn't free within ten seconds, and who waits without a timeout can miss that the lock was given back, and waits forever.
+With tenacity 7 or newer, which it accepts, it can't wait for a lock at all.  All three happened too on a real etcd server.
+
 **The locks of kazoo 2.11.0** ([check_kazoo.py](debt/check_kazoo.py)), ZooKeeper's client, are right in all that was tried: three clients, with its lock for one alone, or its locks for readers and writers,
 also if an answer of the server is lost, a session expires, or one gives up waiting.  Nobody works beside a writer, and nobody waits for nothing.  Four mistakes that were put into kazoo's code are all found.
 Its leader election is the same lock.  ZooKeeper is a stand-in there, and who loses its session while it works isn't counted, as it has to stop by itself.
