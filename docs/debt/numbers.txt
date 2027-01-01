@@ -1,0 +1,38 @@
+$ python docs/debt/check_numbers.py FOLDER ...      # django-sequences 3.1, django-invoicing 15.2.2, django-ordered-model 3.7.4, django-autosequence 0.8.0, django-treebeard 7.0.3, PostgreSQL 16
+holds  django-sequences, the first two: Apart holds, Calm holds, Locks holds (6 orders, 31 states)
+holds  django-sequences, two more: Apart holds, Calm holds, Locks holds (6 orders, 31 states)
+holds  django-invoicing, two invoices that are saved by themselves: Apart holds, Calm holds, Locks holds (8 orders, 53 states)
+holds  django-invoicing, each in a transaction of the program: Apart holds, Calm holds, Locks holds (8 orders, 53 states)
+FAILS  django-ordered-model, two items: Apart fails, Calm holds, Locks holds (20 orders, 69 states)
+       Apart: 2 rows with 1 different numbers, and 0 errors
+         1: SELECT .. FROM shop_item
+         1: INSERT INTO shop_item (order) VALUES (%s) RETURNING id
+         2: SELECT .. FROM shop_item
+         1: COMMIT
+         2: INSERT INTO shop_item (order) VALUES (%s) RETURNING id
+         2: COMMIT
+FAILS  django-autosequence, two tickets of one shop: Apart fails, Calm holds, Locks holds (20 orders, 69 states)
+       Apart: 2 rows with 1 different numbers, and 0 errors
+         1: SELECT .. FROM shop_ticket WHERE shop = %s
+         1: INSERT INTO shop_ticket (shop, number) VALUES (%s, %s) RETURNING id
+         2: SELECT .. FROM shop_ticket WHERE shop = %s
+         1: COMMIT
+         2: INSERT INTO shop_ticket (shop, number) VALUES (%s, %s) RETURNING id
+         2: COMMIT
+FAILS  django-treebeard, two roots: Apart holds, Calm fails, Locks holds (14 orders, 45 states)
+       Calm: 1 rows with 1 different numbers, and 1 errors
+         1: SELECT .. FROM shop_node WHERE depth = %s ORDER BY path DESC LIMIT 1
+         1: INSERT INTO shop_node (path, depth, numchild) VALUES (%s, %s, %s) RETURNING id
+         2: SELECT .. FROM shop_node WHERE depth = %s ORDER BY path DESC LIMIT 1
+         1: COMMIT
+         2: INSERT INTO shop_node (path, depth, numchild) VALUES (%s, %s, %s) RETURNING id
+holds  django-treebeard, two children of one node: Apart holds, Calm holds, Locks holds (36 orders, 273 states)
+
+$ tq debt docs/debt/number_rule.py --against docs/debt/number_never.py      # without what it assumes
+different    twice: twice(-1, 0, 1): before True, after False
+proved       twice_fixed
+             TLC: the same on all 27 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
