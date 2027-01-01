@@ -1,15 +1,22 @@
-$ python docs/debt/check_files.py FOLDER 'filelock, FileLock' 'portalocker, Lock' 'portalocker, TemporaryFileLock' 'portalocker, PidFileLock'      # filelock 4.7.0, portalocker 4.5.0
-holds  filelock, FileLock, 2 programs, nothing crashes: One holds, Someone holds, Gone holds (2,059 states)
-holds  filelock, FileLock, 2 programs, a program may crash: One holds, Someone holds, Gone holds (2,253 states)
-holds  portalocker, Lock, 2 programs, nothing crashes: One holds, Someone holds, Gone holds (377 states)
-holds  portalocker, Lock, 2 programs, a program may crash: One holds, Someone holds, Gone holds (453 states)
-holds  portalocker, TemporaryFileLock, 2 programs, nothing crashes: One holds, Someone holds, Gone holds (3,345 states)
-holds  portalocker, TemporaryFileLock, 2 programs, a program may crash: One holds, Someone holds, Gone holds (4,335 states)
-holds  portalocker, PidFileLock, 2 programs, nothing crashes: One holds, Someone holds, Gone holds (4,809 states)
-holds  portalocker, PidFileLock, 2 programs, a program may crash: One holds, Someone holds, Gone holds (7,617 states)
+$ python docs/debt/check_files.py FOLDER      # filelock 4.7.0, portalocker 4.5.0; takes some minutes
+holds  filelock, FileLock, 2 programs, nothing crashes: One holds, Someone holds, Gone holds (1,259 states)
+holds  filelock, FileLock, 2 programs, a program may crash: One holds, Someone holds, Gone holds (1,401 states)
+holds  filelock, FileLock, 2 programs, a third one crashed while it had the lock: One holds, Someone holds, Gone holds (535 states)
+holds  portalocker, Lock, 2 programs, nothing crashes: One holds, Someone holds, Gone holds (329 states)
+holds  portalocker, Lock, 2 programs, a program may crash: One holds, Someone holds, Gone holds (397 states)
+holds  portalocker, Lock, 2 programs, a third one crashed while it had the lock: One holds, Someone holds, Gone holds (173 states)
+holds  portalocker, TemporaryFileLock, 2 programs, nothing crashes: One holds, Someone holds, Gone holds (1,811 states)
+holds  portalocker, TemporaryFileLock, 2 programs, a program may crash: One holds, Someone holds, Gone holds (2,253 states)
+holds  portalocker, TemporaryFileLock, 2 programs, a third one crashed while it had the lock: One holds, Someone holds, Gone holds (1,455 states)
+holds  portalocker, PidFileLock, 2 programs, nothing crashes: One holds, Someone holds, Gone holds (2,639 states)
+holds  portalocker, PidFileLock, 2 programs, a program may crash: One holds, Someone holds, Gone holds (4,049 states)
+holds  portalocker, PidFileLock, 2 programs, a third one crashed while it had the lock: One holds, Someone holds, Gone holds (2,123 states)
+holds  filelock, SoftFileLock, 2 programs, nothing crashes: One holds, Someone holds, Gone holds (82,103 states)
+holds  filelock, SoftFileLock, 2 programs, a program may crash: One holds, Someone holds, Gone holds (109,253 states)
+holds  filelock, SoftFileLock, 2 programs, a third one crashed while it had the lock: One holds, Someone holds, Gone holds (154,579 states)
 
 $ python docs/debt/check_files.py FOLDER 'portalocker, TemporaryFileLock' --no-crash --plant      # without one of its checks, to see that this is found
-FAILS  portalocker, TemporaryFileLock, 2 programs, nothing crashes: One fails, Someone holds, Gone holds (1,133 states)
+FAILS  portalocker, TemporaryFileLock, 2 programs, nothing crashes: One fails, Someone holds, Gone holds (817 states)
        One:
          program 2: open x a
          program 2: lock 0
@@ -20,3 +27,58 @@ FAILS  portalocker, TemporaryFileLock, 2 programs, nothing crashes: One fails, S
          program 2: open x a
          program 2: lock 0
          program 1: lock 0
+
+$ python docs/debt/check_files.py FOLDER 'filelock, SoftFileLock' --left --plant      # it doesn't put back what it took away from another one
+FAILS  filelock, SoftFileLock, 2 programs, a third one crashed while it had the lock: One fails, Someone holds, Gone holds (99,439 states)
+       One:
+         program 2: mkdir . 511 -> File exists
+         program 2: stat .
+         program 2: lstat x
+         program 2: open x 131777 420 -> File exists
+         program 2: open x 2228224 0
+         program 2: fstat 0
+         program 2: lstat x
+         program 2: open x 133120 0
+         program 2: fstat 1
+         program 2: read 1 1025
+         program 2: asks if it still runs: program 3
+         program 2: lstat x
+         program 2: scandir .
+         program 2: open x.break.1001.00000000000000000000000000000211 131265 420
+         program 2: fstat 1
+         program 2: write 1 b'1001\nvm\n7\n'
+         program 2: lstat x
+         program 1: mkdir . 511 -> File exists
+         program 1: stat .
+         program 1: lstat x
+         program 1: open x 131777 420 -> File exists
+         program 1: open x 2228224 0
+         program 1: fstat 0
+         program 1: lstat x
+         program 1: open x 133120 0
+         program 1: fstat 1
+         program 1: read 1 1025
+         program 1: asks if it still runs: program 3
+         program 1: lstat x
+         program 1: scandir .
+         program 1: open x.break.1000.00000000000000000000000000000111 131265 420
+         program 1: fstat 1
+         program 1: write 1 b'1000\nvm\n7\n'
+         program 1: lstat x
+         program 2: exchange x.break.1001.00000000000000000000000000000211 x
+         program 2: lstat x.break.1001.00000000000000000000000000000211
+         program 2: unlink x.break.1001.00000000000000000000000000000211
+         program 1: exchange x.break.1000.00000000000000000000000000000111 x
+         program 1: lstat x.break.1000.00000000000000000000000000000111
+         program 1: unlink x.break.1000.00000000000000000000000000000111
+         program 1: fstat 1
+         program 1: lstat x
+         program 1: unlink x
+         program 1: lstat x.break.1000.00000000000000000000000000000111
+         program 1: lstat x
+         program 1: mkdir . 511 -> File exists
+         program 1: stat .
+         program 1: lstat x -> No such file or directory
+         program 1: open x 131777 420
+         program 1: fstat 0
+         program 1: write 0 b'1000\nvm\n7\n'

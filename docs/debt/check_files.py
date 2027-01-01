@@ -1,14 +1,15 @@
 """Locks on files (filelock, portalocker, from PyPI) under TLC: do two programs ever have one at the same time?
 
-  python docs/debt/check_files.py FOLDER [NAME...] [--crash | --no-crash] [--plant]      needs $TQ_TLA_JAR and Linux
+  python docs/debt/check_files.py FOLDER [NAME...] [--crash | --no-crash | --left] [--plant]      needs $TQ_TLA_JAR and Linux
 
-FOLDER has filelock and portalocker, unpacked.  Each worker is a thread that stands for a program, with a process id of its own.  It runs the library's own code on a real folder, and stops before each operation on a file; every order
+FOLDER has filelock and portalocker, unpacked.  Each worker is a coroutine (greenlet, in files_needs) that stands for a program, with a process id of its own.  It runs the library's own code on a real folder, and stops before each operation on a file; every order
 of them is tried, by doing it all again from an empty folder.  A worker that crashes does nothing more, and the system closes its files, which ends a lock by flock but leaves what was written.
 
 What each operation did to the folder, by where the workers were, is the table that TLC gets.  It has to find as many states as the search here.  The rules:
   One      never do two have the lock
   Someone  not all go away without it, if nothing crashed
   Gone     when all are done and nothing crashed, no lock is left behind"""
+import _thread
 import builtins
 import collections
 import fcntl
@@ -29,6 +30,7 @@ ROOT = tempfile.mkdtemp(prefix="tq-files-", dir="/dev/shm")
 REAL = {name: getattr(os, name) for name in ("open", "close", "stat", "lstat", "fstat", "read", "write", "unlink", "remove", "rename", "replace", "link", "utime", "ftruncate", "scandir", "fsync", "fchmod", "mkdir", "rmdir", "getpid")}
 FLOCK, OPEN = fcntl.flock, builtins.open
 ME = threading.local()
+KNOWN = {}   # what a worker went through, by what it went through before and the last thing, so that it is a number
 
 
 def everything():
@@ -56,14 +58,20 @@ class Worker:
     def __init__(self, world, me, work):
         self.world, self.me, self.work = world, me, work
         self.way, self.at, self.halted, self.holding, self.worked, self.count, self.fds, self.slow = [], None, False, 0, 0, collections.Counter(), {}, 0
+        self.tries, self.past = 0, KNOWN.setdefault(me, len(KNOWN))
         self.files = []   # those of open(), which close themselves
-        self.go, self.rests = threading.Semaphore(0), threading.Semaphore(0)
-        self.thread = threading.Thread(target=self.run, daemon=True)
-        self.thread.start()
-        self.rests.acquire()
+        self.main, self.thread = greenlet.getcurrent(), greenlet.greenlet(self.run)
+        self.on()
+
+    def on(self):
+        """Goes on until the next stop"""
+        ME.worker = self
+        try:
+            self.thread.switch()
+        finally:
+            ME.worker = None
 
     def run(self):
-        ME.worker = self
         try:
             self.work(self)
             self.at = ("end",)
@@ -71,9 +79,6 @@ class Worker:
             return
         except BaseException as error:
             self.at = ("raised", f"{type(error).__name__}: {error}".replace(ROOT, ""))
-        finally:
-            ME.worker = None
-        self.rests.release()
 
     def step(self, do, *what, quiet=False):
         """Stops, and then does one thing; what came of it is a part of where the worker is"""
@@ -81,8 +86,7 @@ class Worker:
             raise Halt
         self.at = tuple(name(x) for x in what)
         if not quiet:
-            self.rests.release()
-            self.go.acquire()
+            self.main.switch()
         if self.halted:
             raise Halt
         ME.worker = None
@@ -90,22 +94,33 @@ class Worker:
             try:
                 out = do()
             except OSError as error:
-                self.way.append((self.at, "error", error.errno))
+                self.went(self.at, "error", error.errno)
                 raise
-            self.world.see(self)
-            self.way.append((self.at, self.world.plain(out, self)))
+            if what[0] in ("open", "mkdir"):
+                self.world.see(self)
+            self.went(self.at, self.world.plain(out, self))
             return out
         finally:
             ME.worker = self
 
+    def new(self):
+        """With a new lock nothing of before matters"""
+        self.tries += 1
+        self.count.clear()
+        self.slow = 0
+        self.past = KNOWN.setdefault((self.me, "try", self.tries), len(KNOWN))
+
+    def went(self, *event):
+        self.way.append(event)
+        self.past = KNOWN.setdefault((self.past, event), len(KNOWN))
+
     def place(self):
-        return tuple(self.way), self.at, self.holding, self.worked, self.me
+        return self.past, self.at, self.holding, self.worked, self.me
 
     def halt(self):
         if not self.halted and self.at[0] not in ("end", "raised"):
             self.halted = True
-            self.go.release()
-            self.thread.join()
+            self.on()
         for file in list(self.files):
             file.close()
         for fd in set(self.fds) - {file.number for file in self.files}:
@@ -121,23 +136,28 @@ class World:
         for entry in os.listdir(ROOT):
             path = os.path.join(ROOT, entry)
             shutil.rmtree(path) if os.path.isdir(path) else REAL["unlink"](path)
-        self.inodes, self.locks = {}, {}
+        self.inodes, self.locks, self.written = {}, {}, collections.Counter()
         self.workers = []
         for i in range(number):
             self.workers.append(Worker(self, i, work))
+        if number == 3:   # the third one has the lock, and crashes, before the others begin
+            last = self.workers[2]
+            while last.at[0] != "has the lock":
+                self.move(("step", 2))
+            self.move(("crash", 2))
 
     def see(self, worker):
         """New files get a name by who made them"""
         for entry in everything():
             ino = REAL["lstat"](os.path.join(ROOT, entry)).st_ino
             if ino not in self.inodes:
-                self.inodes[ino] = f"{worker.me}.{len(worker.way)}"
+                self.inodes[ino] = f"made by {worker.me} at {worker.past}"
 
     def plain(self, out, worker):
         if isinstance(out, os.stat_result):
             if stat.S_ISDIR(out.st_mode):
                 return "a folder"
-            return ("stat", self.inodes.get(out.st_ino, "?"), out.st_nlink, out.st_size)
+            return ("stat", self.inodes.get(out.st_ino, "?"), out.st_nlink, out.st_size, self.written[out.st_ino])
         if isinstance(out, list):
             return tuple(e.name for e in out)
         return out if isinstance(out, (bytes, int, str, bool, type(None))) else type(out).__name__
@@ -151,18 +171,18 @@ class World:
                 files[entry] = (self.inodes.get(st.st_ino, "?"), "a folder")
                 continue
             with OPEN(path, "rb") as f:
-                files[entry] = (self.inodes.get(st.st_ino, "?"), st.st_nlink, f.read())
+                files[entry] = (self.inodes.get(st.st_ino, "?"), st.st_nlink, f.read(), self.written[st.st_ino])
         opened = {}
         for w in self.workers:
             for number, fd in enumerate(w.fds):
                 st = REAL["fstat"](fd)
                 if stat.S_ISREG(st.st_mode):
                     with OPEN(f"/proc/self/fd/{fd}", "rb") as f:
-                        opened[w.me, number] = (self.inodes.get(st.st_ino, "?"), st.st_nlink, f.read())
+                        opened[w.me, number] = (self.inodes.get(st.st_ino, "?"), st.st_nlink, f.read(), self.written[st.st_ino])
                 else:
                     opened[w.me, number] = "a folder"
         locked = tuple(sorted((w.me, list(w.fds).index(fd)) for w in self.workers for fd in w.fds if (id(w), fd) in self.locks))
-        return tuple(files.items()), tuple(sorted(opened.items())), locked
+        return tuple(files.items()), tuple(sorted(opened.items())), (locked, tuple(w.me for w in self.workers if w.halted))
 
     def state(self):
         return tuple(None if w.halted else w.place() for w in self.workers), self.folder()
@@ -176,8 +196,7 @@ class World:
             w.halt()
             w.halted = True
         else:
-            w.go.release()
-            w.rests.acquire()
+            w.on()
 
     def end(self):
         for w in self.workers:
@@ -209,6 +228,15 @@ def install():
         w.fds[fd] = True
         return Number(fd)
 
+    def looked(w, out, args):
+        """The time of the last change is how often it was written to, as the clock of the system may or may not have gone on"""
+        times = w.world.written[out.st_ino]
+        return os.stat_result(tuple(out), {n: getattr(out, n) for n in ("st_atime", "st_ctime", "st_atime_ns", "st_ctime_ns", "st_blksize", "st_blocks", "st_rdev")} | {"st_mtime": float(times), "st_mtime_ns": times * 10 ** 9})
+
+    def wrote(w, out, args):
+        w.world.written[REAL["fstat"](args[0]).st_ino if isinstance(args[0], int) else REAL["stat"](args[0]).st_ino] += 1
+        return out
+
     def closed(w, out, args):
         w.fds.pop(args[0], None)
         w.world.locks.pop((id(w), args[0]), None)
@@ -228,7 +256,7 @@ def install():
             real_scandir = real
             os.scandir = scandir
         else:
-            setattr(os, key, wrapped(key, real, {"open": opened, "close": closed}.get(key)))
+            setattr(os, key, wrapped(key, real, {"open": opened, "close": closed, "stat": looked, "lstat": looked, "fstat": looked, "write": wrote, "ftruncate": wrote, "utime": wrote}.get(key)))
 
     for known in (os.supports_dir_fd, os.supports_fd, os.supports_follow_symlinks):   # the libraries ask whether a function can do that
         known |= {getattr(os, key) for key, real in REAL.items() if real in known}
@@ -247,6 +275,9 @@ def install():
                 w.world.locks[id(w), fd] = True
         return w.step(do, "unlock" if how & fcntl.LOCK_UN else "lock", list(w.fds).index(fd))
     fcntl.flock = flock
+
+    ident = _thread.get_ident
+    threading.get_ident = lambda: ident() + 1 + ME.worker.me if getattr(ME, "worker", None) else ident()
 
     def open_file(file, mode="r", *args, **kwargs):
         w = getattr(ME, "worker", None)
@@ -269,7 +300,7 @@ def install():
         if w is None:
             return token(n)
         w.count["token"] += 1
-        return f"{w.me + 1:x}{w.count['token']:x}".rjust(2 * n, "0")
+        return f"{w.me + 1:x}{w.tries:x}{w.count['token']:x}".rjust(2 * n, "0")
     secrets.token_hex = token_hex
     urandom = os.urandom
 
@@ -278,11 +309,16 @@ def install():
         if w is None:
             return urandom(n)
         w.count["token"] += 1
-        return bytes([w.me, w.count["token"]]).rjust(n, b"\0")
+        return bytes([w.me, w.tries, w.count["token"]]).rjust(n, b"\0")
     os.urandom = chance
     time.monotonic = lambda: 1000.0 + ME.worker.slow if getattr(ME, "worker", None) else clock["monotonic"]()
     time.perf_counter = lambda: 1000.0 + ME.worker.slow if getattr(ME, "worker", None) else clock["perf_counter"]()
-    time.sleep = lambda s: None if getattr(ME, "worker", None) else clock["sleep"](s)
+
+    def sleep(seconds):
+        if getattr(ME, "worker", None) is None:
+            return clock["sleep"](seconds)
+        ME.worker.slow += max(seconds, .7)   # a sleep may take longer than asked, and so a wait with a limit has few rounds
+    time.sleep = sleep
 
 
 class Number(int):
@@ -327,10 +363,13 @@ World.plain_inner = World.plain
 World.plain = lambda self, out, w: "fd" if isinstance(out, Number) else World.plain_inner(self, out, w)
 
 
-def tries(acquire, release, failed, pause, rounds=2):
+def tries(acquire, release, failed, pause, rounds=2, same=False):
     """Tries to get the lock without waiting, as often as there are rounds, also after it had it; `pause` seconds go by if it isn't free"""
     def work(worker):
         for _ in range(rounds):
+            if not same:
+                worker.new()
+                worker.lock = None
             try:
                 acquire(worker)
             except failed:
@@ -344,20 +383,27 @@ def tries(acquire, release, failed, pause, rounds=2):
 
 
 def libraries():
+    global greenlet
+    import greenlet
     import filelock
     import filelock._filesystem as files
     import portalocker
     path = os.path.join(ROOT, "x")
-    if "--plant" in sys.argv:   # to see that a mistake is found: it doesn't look whether the file that it locked is still the one with that name
+    if "--plant" in sys.argv:   # to see that a mistake is found: portalocker doesn't look whether the file that it locked is still the one with that name
         portalocker.utils._fh_matches_path = lambda *_: True
 
     def stale(pid, *_):
-        return ME.worker.world.workers[pid - 1000].halted if 1000 <= pid < 1010 else True
+        if not 1000 <= pid < 1010:
+            return True
+        w = ME.worker
+        return w.step(lambda: w.world.workers[pid - 1000].halted, "asks if it still runs:", f"program {pid - 999}", quiet=pid - 1000 == w.me)
     assert filelock.StrictSoftFileLock and filelock.SoftFileLock
     exchange = files.exchange_names
     instead = {"owner_is_stale": stale, "process_start_token": lambda pid: 7,
                "exchange_names": lambda a, b: ME.worker.step(lambda: exchange(a, b), "exchange", str(a), str(b)) if getattr(ME, "worker", None) else exchange(a, b)}
     assert files.exchange_supported()
+    if "--plant" in sys.argv:   # it doesn't put back the file of another one that it took away
+        instead["exchange_back"] = lambda *_, **__: True
     for module in [m for n, m in sys.modules.items() if n.startswith("filelock")]:
         for key in instead:
             if key in vars(module):
@@ -368,69 +414,64 @@ def libraries():
 
     def lock(make, failed, pause=0, rounds=2):
         def acquire(w):
-            w.lock = getattr(w, "lock", None) or make()
+            w.lock = getattr(w, "lock", None) or make()   # with time going by, it is the same one, which remembers what it saw
             w.lock.acquire(timeout=0)
-        return tries(acquire, lambda w: w.lock.release(), failed, pause, rounds)
+        return tries(acquire, lambda w: w.lock.release(), failed, pause, rounds, same=bool(pause))
     away = portalocker.exceptions.AlreadyLocked
     return [("filelock, FileLock", lock(lambda: filelock.FileLock(path), filelock.Timeout), ()),
             ("filelock, SoftFileLock", lock(lambda: filelock.SoftFileLock(path), filelock.Timeout), ("x",)),
             ("filelock, SoftFileLock, 10 seconds between the tries", lock(lambda: filelock.SoftFileLock(path), filelock.Timeout, 10), ("x",)),
-            ("filelock, StrictSoftFileLock", lock(lambda: filelock.StrictSoftFileLock(path), filelock.Timeout), ()),
+            ("filelock, StrictSoftFileLock, one try each", lock(lambda: filelock.StrictSoftFileLock(path), filelock.Timeout, 0, 1), ()),
             ("portalocker, Lock", lock(lambda: portalocker.Lock(path, timeout=0, fail_when_locked=True), away), ()),
             ("portalocker, TemporaryFileLock", lock(lambda: portalocker.TemporaryFileLock(path, timeout=0), away), ("x",)),
             ("portalocker, PidFileLock", lock(lambda: portalocker.PidFileLock(path, timeout=0), away), ("x", "x.lock"))]
 
 
 def search(work, number, crash, left):
-    """Every order, as states and the table of what leads from where to where"""
+    """Every order, as states and the table of what leads from where to where.  What a step does is decided by the folder and where the worker is, so it is done once for each of these, and done again now and then to see that it is so"""
     world = World(work, number)
     first = world.state()
-    ids, come, bad, edges, todo = {first: 1}, {first: ()}, {}, {}, []
+    world.schedule = ()
+    ids, bad, edges, todo, does, again = {first: 1}, {}, {}, [], {}, 0
 
-    def look(world, s, schedule):
+    def look(s, schedule):
         places, (files, opened, locked) = s
         out = [p is None for p in places]
-        over = all(o or w.at[0] in ("end", "raised") for o, w in zip(out, world.workers))
-        names = [n for n, _ in files]
-        for rule, holds in (("One", sum(p[2] for p in places if p) < 2), ("Someone", not over or any(out) or any(w.worked for w in world.workers)), ("Gone", not over or any(out) or not set(names) & set(left))):
+        over = [p is None or p[1][0] in ("end", "raised") for p in places]
+        names = {n for n, *_ in files}
+        for rule, holds in (("One", sum(p[2] for p in places if p) < 2), ("Someone", not all(over) or any(out) or any(p[3] for p in places)), ("Gone", not all(over) or any(out) or not names & set(left))):
             if not holds and (rule not in bad or len(schedule) < len(bad[rule])):
                 bad[rule] = schedule
-        moves = [("step", i) for i, w in enumerate(world.workers) if not w.halted and w.at[0] not in ("end", "raised")]
-        return moves + ([("crash", i) for _, i in moves] if crash and not any(out) else [])
-    raised, done = set(), 0
-    todo.append(((), look(world, first, ())))
+        live = [i for i in range(number) if not over[i]]
+        for move in [("step", i) for i in live] + [("crash", i) for i in live if crash and not any(out)]:
+            todo.append((s, schedule, move))
+    look(first, ())
     while todo:
-        schedule, moves = todo.pop()
-        move = moves.pop()
-        if moves:
-            todo.append((schedule, moves))
-        if schedule is not None and getattr(world, "schedule", ()) != schedule:
-            world.end()
-            world = World(work, number)
-            for m in schedule:
-                world.move(m)
-        before = world.state()
-        assert before in ids, f"the same steps led to another state: {schedule} {before}"
-        while True:
-            world.move(move)
-            schedule = (*schedule, move)
-            world.schedule = schedule
-            done += 1
+        before, schedule, (kind, i) = todo.pop()
+        key = before[1], before[0][i], kind, i
+        known = does.get(key)
+        again += known is not None
+        if known is None or again % 50 == 0:
+            if world.schedule != schedule:
+                world.end()
+                world = World(work, number)
+                for m in schedule:
+                    world.move(m)
+                assert world.state() == before, f"the same steps led to another state: {schedule} {before}"
+            world.move((kind, i))
+            world.schedule = (*schedule, (kind, i))
             after = world.state()
-            raised |= {w.at[1] for w in world.workers if w.at[0] == "raised"}
-            edges.setdefault(ids[before], {})[move] = after
-            if after in ids:
-                break
+            assert all(a == b for n, (a, b) in enumerate(zip(before[0], after[0])) if n != i)
+            now = after[1], after[0][i]
+            assert known is None or known == now, f"a step is not decided by the folder and the place: {key} {known} {now}"
+            does[key] = known = now
+        after = (*before[0][:i], known[1], *before[0][i + 1:]), known[0]
+        edges.setdefault(ids[before], {})[kind, i] = after
+        if after not in ids:
             ids[after] = len(ids) + 1
-            moves = look(world, after, schedule)
-            if not moves:
-                break
-            move = moves.pop()
-            if moves:
-                todo.append((schedule, moves))
-            before = after
+            look(after, (*schedule, (kind, i)))
     world.end()
-    return ids, edges, bad, raised
+    return ids, edges, bad, {p[1][1] for s in ids for p in s[0] if p and p[1][0] == "raised"}
 
 
 def module(ids, edges, number, left):
@@ -451,7 +492,7 @@ def module(ids, edges, number, left):
         for (kind, i), t in moves.items():
             if kind == "step":
                 key, value = (num(folders, s[1]), num(places, s[0][i])), (num(folders, t[1]), num(places, t[0][i]))
-                assert does.setdefault(key, value) == value, "a step is not decided by the folder and the place"
+                assert does.setdefault(key, value) == value, f"a step is not decided by the folder and the place: {s} {kind} {i} {t}"
             else:
                 key, value = (num(folders, s[1]), i + 1), num(folders, t[1])
                 assert falls.setdefault(key, value) == value
@@ -477,7 +518,7 @@ Worked == {flag(p[3] for p in places)}
 Left == {flag(set(left) & {n for n, _ in f[0]} for f in folders)}
 VARIABLES at, folder
 vars == <<at, folder>>
-Init == at = <<{', '.join(str(places[p]) for p in first[0])}>> /\\ folder = 1
+Init == at = <<{', '.join(str(places[p] if p else 0) for p in first[0])}>> /\\ folder = 1
 Step(w) == at[w] # 0 /\\ ~Over[at[w]] /\\ LET to == Does[folder][at[w]] IN folder' = to[1] /\\ at' = [at EXCEPT ![w] = to[2]]
 Crashes(w) == Crash /\\ (\\A v \\in Workers : at[v] # 0) /\\ ~Over[at[w]] /\\ folder' = Drops[folder][w] /\\ at' = [at EXCEPT ![w] = 0]
 Next == \\E w \\in Workers : Step(w) \\/ Crashes(w)
@@ -518,22 +559,22 @@ def words(work, number, schedule):
 
 def main():
     install()
-    for package in ("portalocker", "filelock"):
+    for package in ("files_needs", "portalocker", "filelock"):
         sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), package))
     warnings.filterwarnings("ignore")
-    wrong, cases = 0, [a for a in sys.argv[2:] if a in ("--crash", "--no-crash")] or ["--no-crash", "--crash"]
+    wrong, cases = 0, [a for a in sys.argv[2:] if a in ("--crash", "--no-crash", "--left")] or ["--no-crash", "--crash", "--left"]
     names = [a for a in sys.argv[2:] if not a.startswith("--")]
     try:
         for title, work, left in libraries():
-            if names and title not in names:
+            if names and title not in names or not names and ("Strict" in title or "10 seconds" in title):   # these take very long, and StrictSoftFileLock didn't end
                 continue
-            for when, crash in (("nothing crashes", False), ("a program may crash", True)):
-                if ("--crash" if crash else "--no-crash") not in cases:
+            for when, crash, number in (("nothing crashes", False, 2), ("a program may crash", True, 2), ("a third one crashed while it had the lock", False, 3)):
+                if ("--crash" if crash else "--left" if number == 3 else "--no-crash") not in cases:
                     continue
                 began = time.time()
-                ids, edges, bad, raised = search(work, 2, crash, left)
+                ids, edges, bad, raised = search(work, number, crash, left)
                 assert any(p and p[3] for s in ids for p in s[0]), f"{title}: nobody ever got the lock, but {raised}"
-                text, rules = module(ids, edges, 2, left), ("One", "Someone", "Gone")
+                text, rules = module(ids, edges, number, left), ("One", "Someone", "Gone")
                 there, broken = tlc(text, crash, [r for r in rules if r not in bad])
                 if broken or there != len(ids) or any(tlc(text, crash, [r])[1] != r for r in bad):
                     wrong += 1
@@ -542,7 +583,7 @@ def main():
                 print(f"{time.time() - began:.0f} s", file=sys.stderr)
                 for rule, schedule in bad.items():
                     print(f"       {rule}:")
-                    for line in words(work, 2, schedule):
+                    for line in words(work, number, schedule):
                         print(f"         {line}")
                 sys.stdout.flush()
     finally:
