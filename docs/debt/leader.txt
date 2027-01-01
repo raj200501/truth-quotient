@@ -1,0 +1,24 @@
+$ python docs/debt/check_leader.py --all      # a model of kubernetes 37.0.3
+holds  lease_duration=17, renew_deadline=15, retry_period=5 (the library's own example), requests fail at once: One holds (9,537 states)
+FAILS  lease_duration=17, renew_deadline=15, retry_period=5 (the library's own example), requests get no answer: One fails
+          0 s: nobody leads
+          0 s: 1 leads
+          0 s: 1 leads, and 1 is cut off
+         20 s: 1 and 2 lead, and 1 is cut off
+holds  lease_duration=17, renew_deadline=10, retry_period=5, requests fail at once: One holds (9,339 states)
+FAILS  lease_duration=17, renew_deadline=10, retry_period=5, requests get no answer: One fails
+          0 s: nobody leads
+          0 s: 1 leads
+          0 s: 1 leads, and 1 is cut off
+         20 s: 1 and 2 lead, and 1 is cut off
+FAILS  lease_duration=16, renew_deadline=15, retry_period=4, requests fail at once: One fails
+          0 s: nobody leads
+          0 s: 1 leads
+          1 s: 1 leads, and 1 is cut off
+         16 s: 1 and 2 lead, and 1 is cut off
+FAILS  lease_duration=16, renew_deadline=15, retry_period=4, requests get no answer: One fails
+          0 s: nobody leads
+          0 s: 1 leads
+          1 s: 1 leads, and 1 is cut off
+         16 s: 1 and 2 lead, and 1 is cut off
+Of the settings up to 8 seconds that the library accepts, if requests fail at once, One fails for 14 of 53 (lease_duration, renew_deadline, retry_period): [(4, 3, 2), (5, 4, 3), (6, 4, 3), (6, 5, 2), (6, 5, 3), (6, 5, 4), (7, 5, 4), (7, 6, 4), (8, 5, 4), (8, 6, 4), (8, 7, 2), (8, 7, 3), (8, 7, 4), (8, 7, 5)]

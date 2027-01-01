@@ -239,6 +239,9 @@ On a real server ten got in where there was place for one.  With `max` none goes
 If one fails inside `with backend.lock():` and the same program tries again with the same backend, it goes on without the lock, and the migration can be applied twice, as a flag isn't taken back after the error.  That happened too on a real server; if the flag is taken back, both hold (`--fixed`).
 What happens if a program crashes was not looked at.
 
+**Leader election of the Kubernetes client for Python, 37.0.3** ([leader.txt](debt/leader.txt)).  Here the model was written by hand ([check_leader.py](debt/check_leader.py)), and the library was run beside it with a small stand-in for the API server, not a real cluster.
+If the leader's requests get no answer, it never gives up, as they have no timeout, and there are two leaders once another one takes over.  If they fail at once, the settings of the library's own example hold, but it accepts others that don't, such as 16, 15 and 4 seconds.  The library did both too.
+
 **Locks on files** ([files.txt](debt/files.txt)).  [check_files.py](debt/check_files.py) runs the library's own code on a real folder, for two programs that each try twice to get the lock, stops them before the operations on files that another one could notice,
 and tries every order; TLC goes through the same steps and has to find as many states.  `FileLock` and `SoftFileLock` of filelock 4.7.0, and `Lock`, `TemporaryFileLock` and `PidFileLock` of portalocker 4.5.0, hold: never do two programs have the lock,
 also if one crashes, or if a third one crashed while it had the lock and both want to take it over, and none is left behind if nothing crashes.  With one check of portalocker's `TemporaryFileLock` taken out, or with filelock not putting back the file of another program that it took away, two get in, and that is found.
