@@ -1,10 +1,14 @@
-"""Job queues in a file of SQLite (persist-queue and liteq, from PyPI), shared by two programs, under TLC: is a job lost, or done twice?
+"""Job queues in a file of SQLite (persist-queue, liteq and litequeue, from PyPI), shared by two programs, under TLC: is a job lost, or done twice?
 
-  python docs/debt/check_sqlite_queues.py FOLDER      needs $TQ_TLA_JAR
+  python docs/debt/check_sqlite_queues.py FOLDER [--plant]      needs $TQ_TLA_JAR
 
-FOLDER has both, unpacked (in lq/).  Two programs take one job by the library's own code, and each statement of SQL is run by SQLite, in a real file, once for every content that comes up.  Steps, table, search and the rules are those of check_queues.py.
-persist-queue promises to be safe for threads, and not for programs; this shows what happens if it is used so.  Time stands still, as liteq has no time after which a job of a worker that is gone is taken over."""
+FOLDER has them, unpacked (in lq/).  Two programs take one job by the library's own code, and each statement of SQL is run by SQLite, in a real file, once for every content that comes up.  Steps, table, search and the rules are those of check_queues.py.
+persist-queue promises to be safe for threads, and not for programs; this shows what happens if it is used so.  Time matters for litequeue only, where a worker first calls retry_expired(30).  For it there are two more rules:
+  Found  if a worker looked for jobs, after a crash and 30 seconds, and found nothing, then there is nothing left to do
+  Once   is also asked for the jobs that done() said True for.  It has to fail with --plant, which takes out of the SQL that the claim and the status have to be right
+What done(), mark_failed() and retry() of litequeue do is also compared with fence_rule.py, which Rattle proves something about."""
 import os
+import re
 import sqlite3
 import sys
 import tempfile
@@ -38,8 +42,8 @@ class Connection:
     def execute(self, query, values=()):
         query = " ".join(query.split()).replace("CURRENT_TIMESTAMP", f"'{NOW}'")
         self.rows, self.lastrowid = [], None
-        if query.split()[0].upper() not in ("BEGIN", "PRAGMA", "CREATE", "ALTER"):
-            kind, self.rows, self.lastrowid = ME.worker.ask("sql", query, tuple(values))
+        if query.split()[0].upper().rstrip(";") not in ("BEGIN", "COMMIT", "ROLLBACK", "PRAGMA", "CREATE", "ALTER"):
+            kind, self.rows, self.lastrowid, self.rowcount = ME.worker.ask("sql", query, tuple(values.items()) if isinstance(values, dict) else tuple(values))
             if kind == "raised":
                 raise sqlite3.OperationalError(self.rows)
         return self
@@ -86,11 +90,11 @@ class File:
     def do(self, request):
         _, query, values = request
         try:
-            cursor = self.conn.execute(query, values)
+            cursor = self.conn.execute(query, dict(values) if values and isinstance(values[0], tuple) else values)
             names = [d[0] for d in cursor.description or ()]
-            return "answer", [Row(names, r) for r in cursor.fetchall()], cursor.lastrowid
+            return "answer", [Row(names, r) for r in cursor.fetchall()], cursor.lastrowid, cursor.rowcount
         except sqlite3.Error as error:
-            return "raised", str(error), None
+            return "raised", str(error), None, 0
 
 
 class Persist:
@@ -166,6 +170,79 @@ class Liteq:
         return any(row[4] in ("pending", "done") for table, rows in content if table == "tasks" for row in rows)
 
 
+class Litequeue:
+    beats, fails = True, (0,)
+
+    def __init__(self, path, accepted, plant):
+        import litequeue
+        self.library, self.accepted, self.plant, self.finds = litequeue, accepted, plant, not accepted
+        self.name = "litequeue, " + ("Once for the jobs that done() said True for" if accepted else "with retry_expired") + (", planted" if plant else "")
+        litequeue.time_ns = lambda: (1000 + 1000 * ME.worker.ask("clock") if getattr(ME, "worker", None) else 1000) * 10 ** 9
+        queue = litequeue.LiteQueue(path)
+        queue.put("job")
+        queue.close()
+        self.file = File(path)
+        self.begin = self.file.content()
+
+    def fill(self, raw):
+        self.file.put(self.begin)
+
+    def open(self, connection):
+        queue = self.library.LiteQueue.__new__(self.library.LiteQueue)
+        queue.conn, queue.table, queue._write_connection_lock, queue._transaction_owner, queue._is_closed = connection, '"Queue"', threading.RLock(), None, False
+        queue.pop = queue._select_pop_func()
+        return queue
+
+    def work(self, worker):
+        ME.worker = worker
+        connection = Connection()
+        if self.plant:
+            execute = connection.execute
+            connection.execute = lambda q, v=(): execute(re.sub(r"AND status = \d\s+AND claim_id = :claim_id", "AND :claim_id = :claim_id", q) if "done_time = :now" in q else q, v)
+        queue = self.open(connection)
+        for _ in range(2):
+            queue.retry_expired(30)
+            late = worker.late
+            job = queue.pop()
+            if job is None:
+                worker.late = late   # what counts is when it looked for expired ones
+                return
+            worker.holding = 1
+            if not self.accepted:
+                worker.ask("work")
+                queue.done(job.message_id, claim_id=job.claim_id)
+            elif queue.done(job.message_id, claim_id=job.claim_id):
+                worker.ask("work")
+            worker.holding = 0
+
+    def kept(self, content):   # one that is taken is found by retry_expired: the rule Found says whether that works
+        return any(row[2] in (0, 1, 2) for table, rows in content if table == "Queue" for row in rows)
+
+    def compare(self):
+        """How many cases were tried in which fence_rule.py says what the SQL does"""
+        import fence_rule
+        connection, n = REAL(self.path(), isolation_level=None), 0
+        queue = self.open(connection)
+        ME.worker = None
+        for name in ("done", "mark_failed", "retry"):
+            for status in range(4):
+                for claim in range(4):
+                    for mine in range(1, 4):
+                        connection.execute("UPDATE Queue SET status = ?, claim_id = ?", (status, claim))
+                        where, = connection.execute("SELECT message_id FROM Queue").fetchone()
+                        said = getattr(queue, name)(where, claim_id=mine)
+                        after = connection.execute("SELECT status, claim_id FROM Queue").fetchone()
+                        rule = getattr(fence_rule, name)(status, claim, mine)
+                        assert after == (rule, claim) and said == (status in ((1, 3) if name == "retry" else (1,)) and claim == mine), (name, status, claim, mine, after, rule)
+                        assert getattr(fence_rule, "stale_" + name)(status, claim, mine) == (claim != mine and rule != status)
+                        n += 1
+        connection.close()
+        return n
+
+    def path(self):
+        return self.file.conn.execute("PRAGMA database_list").fetchone()[2]
+
+
 def words(step):
     who, what = step
     if who is not None and not isinstance(what, str) and what[0] == "sql":
@@ -174,7 +251,7 @@ def words(step):
 
 
 def main():
-    for package in ("persist-queue", "liteq"):
+    for package in ("persist-queue", "liteq", "litequeue"):
         sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), "lq", package))
     import logging
     logging.disable(logging.CRITICAL)
@@ -182,13 +259,17 @@ def main():
     connect = lambda *args, **kwargs: Connection() if getattr(ME, "worker", None) else REAL(*args, **kwargs)   # noqa: E731
     sqlite3.connect = connect
     with tempfile.TemporaryDirectory() as folder:
-        for library in (Persist(os.path.join(folder, "a"), False), Persist(os.path.join(folder, "b"), True), Liteq(folder)):
-            for when, can in (("nothing fails", ()), ("a worker may crash", ("Crash",))):
+        if "--plant" in sys.argv:
+            libraries = [Litequeue(os.path.join(folder, "l.db"), True, True)]
+        else:
+            libraries = [Persist(os.path.join(folder, "a"), False), Persist(os.path.join(folder, "b"), True), Liteq(folder), Litequeue(os.path.join(folder, "l.db"), False, False), Litequeue(os.path.join(folder, "m.db"), True, False)]
+        for library in libraries:
+            for when, can in check_queues.CASES[:3 if isinstance(library, Litequeue) else 2]:
                 table = check_queues.Table(library, library.file)
                 states, found = check_queues.search(table, can)
                 raised = {p[2][1] for p in table.places[1:] if p[2][0] == "raised"}
                 assert not raised and {"work", "end"} <= {p[2][0] for p in table.places[1:]}, f"{library.name}: {raised}"
-                text, rules = check_queues.module(table), ("Kept", "Once")
+                text, rules = check_queues.module(table), ("Kept", "Once") + (("Found",) if getattr(library, "finds", False) else ())
                 there, broken = check_queues.tlc(os.environ["TQ_TLA_JAR"], text, can, [r for r in rules if r not in found])
                 if broken or there != states or any(check_queues.tlc(os.environ["TQ_TLA_JAR"], text, can, [r])[1] != r for r in found):
                     wrong += 1
@@ -200,6 +281,8 @@ def main():
                         if step[1]:
                             print(f"         {words(step)}")
                 sys.stdout.flush()
+        if "--plant" not in sys.argv:
+            print(f"litequeue's done(), mark_failed() and retry() do what fence_rule.py says in all {libraries[-1].compare()} cases that were tried")
     return bool(wrong)
 
 

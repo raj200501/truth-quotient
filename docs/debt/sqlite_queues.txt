@@ -1,4 +1,4 @@
-$ python docs/debt/check_sqlite_queues.py FOLDER      # persist-queue 1.1.0, liteq 0.2.1
+$ python docs/debt/check_sqlite_queues.py FOLDER      # persist-queue 1.1.0, liteq 0.2.1, litequeue 0.14
 FAILS  persist-queue, SQLiteAckQueue, auto_resume=False, nothing fails: Kept holds, Once fails (58 states)
        Once:
          worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
@@ -24,7 +24,7 @@ FAILS  persist-queue, SQLiteAckQueue, auto_resume=False, a worker may crash: Kep
          worker 1 does the job
          worker 2 sends UPDATE `ack_queue_default` SET status = ? WHERE _id = ?
          worker 2 does the job
-FAILS  persist-queue, SQLiteAckQueue, auto_resume=True, nothing fails: Kept holds, Once fails (257 states)
+FAILS  persist-queue, SQLiteAckQueue, auto_resume=True, nothing fails: Kept holds, Once fails (279 states)
        Once:
          worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
          worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status = ?
@@ -40,7 +40,7 @@ FAILS  persist-queue, SQLiteAckQueue, auto_resume=True, nothing fails: Kept hold
          worker 2 sends SELECT _id, data, timestamp, status FROM `ack_queue_default` WHERE _id > 0 AND status < 2 ORDER BY _id ASC LIM..
          worker 2 sends UPDATE `ack_queue_default` SET status = ? WHERE _id = ?
          worker 2 does the job
-FAILS  persist-queue, SQLiteAckQueue, auto_resume=True, a worker may crash: Kept holds, Once fails (595 states)
+FAILS  persist-queue, SQLiteAckQueue, auto_resume=True, a worker may crash: Kept holds, Once fails (631 states)
        Once:
          worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
          worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status = ?
@@ -61,3 +61,57 @@ FAILS  liteq, 2 workers, a worker may crash: Kept fails, Once holds (74 states)
        Kept:
          worker 1 sends UPDATE tasks SET status='running', worker_id=? WHERE id = ( SELECT id FROM tasks WHERE status='pending' AND qu..
          worker 1 crashes
+holds  litequeue, with retry_expired, nothing fails: Kept holds, Once holds, Found holds (96 states)
+FAILS  litequeue, with retry_expired, a worker may crash: Kept holds, Once fails, Found holds (387 states)
+       Once:
+         worker 1 sends UPDATE "Queue" SET status = 0 , lock_time = NULL , done_time = NULL WHERE status = 1 AND lock_time < :cutoff_n..
+         worker 1 sends UPDATE "Queue" SET status = 1, lock_time = :now, claim_id = claim_id + 1 WHERE rowid = (SELECT rowid FROM "Que..
+         worker 1 does the job
+         worker 1 crashes
+         time goes on
+         worker 2 sends UPDATE "Queue" SET status = 0 , lock_time = NULL , done_time = NULL WHERE status = 1 AND lock_time < :cutoff_n..
+         worker 2 sends UPDATE "Queue" SET status = 1, lock_time = :now, claim_id = claim_id + 1 WHERE rowid = (SELECT rowid FROM "Que..
+         worker 2 does the job
+FAILS  litequeue, with retry_expired, a worker may stall, and go on: Kept holds, Once fails, Found holds (1,266 states)
+       Once:
+         worker 1 sends UPDATE "Queue" SET status = 0 , lock_time = NULL , done_time = NULL WHERE status = 1 AND lock_time < :cutoff_n..
+         worker 1 sends UPDATE "Queue" SET status = 1, lock_time = :now, claim_id = claim_id + 1 WHERE rowid = (SELECT rowid FROM "Que..
+         worker 1 does the job
+         time goes on
+         worker 2 sends UPDATE "Queue" SET status = 0 , lock_time = NULL , done_time = NULL WHERE status = 1 AND lock_time < :cutoff_n..
+         worker 2 sends UPDATE "Queue" SET status = 1, lock_time = :now, claim_id = claim_id + 1 WHERE rowid = (SELECT rowid FROM "Que..
+         worker 2 does the job
+holds  litequeue, Once for the jobs that done() said True for, nothing fails: Kept holds, Once holds (96 states)
+holds  litequeue, Once for the jobs that done() said True for, a worker may crash: Kept holds, Once holds (380 states)
+holds  litequeue, Once for the jobs that done() said True for, a worker may stall, and go on: Kept holds, Once holds (1,268 states)
+litequeue's done(), mark_failed() and retry() do what fence_rule.py says in all 144 cases that were tried
+
+$ python docs/debt/check_sqlite_queues.py FOLDER --plant      # litequeue, with the check of the claim and the status taken out of done()
+holds  litequeue, Once for the jobs that done() said True for, planted, nothing fails: Kept holds, Once holds (96 states)
+holds  litequeue, Once for the jobs that done() said True for, planted, a worker may crash: Kept holds, Once holds (380 states)
+FAILS  litequeue, Once for the jobs that done() said True for, planted, a worker may stall, and go on: Kept holds, Once fails (1,364 states)
+       Once:
+         worker 1 sends UPDATE "Queue" SET status = 0 , lock_time = NULL , done_time = NULL WHERE status = 1 AND lock_time < :cutoff_n..
+         worker 1 sends UPDATE "Queue" SET status = 1, lock_time = :now, claim_id = claim_id + 1 WHERE rowid = (SELECT rowid FROM "Que..
+         time goes on
+         worker 2 sends UPDATE "Queue" SET status = 0 , lock_time = NULL , done_time = NULL WHERE status = 1 AND lock_time < :cutoff_n..
+         worker 2 sends UPDATE "Queue" SET status = 1, lock_time = :now, claim_id = claim_id + 1 WHERE rowid = (SELECT rowid FROM "Que..
+         worker 1 sends UPDATE "Queue" SET status = 2 , done_time = :now WHERE message_id = :message_id AND :claim_id = :claim_id
+         worker 1 does the job
+         worker 2 sends UPDATE "Queue" SET status = 2 , done_time = :now WHERE message_id = :message_id AND :claim_id = :claim_id
+         worker 2 does the job
+
+$ tq debt docs/debt/fence_rule.py --against docs/debt/fence_never.py      # without what it assumes
+proved       stale_done
+             TLC: the same on all 125 inputs with ints from [-1, 0, 1, 2, 3] and lists of up to 4
+proved       stale_mark_failed
+             TLC: the same on all 216 inputs with ints from [-1, 0, 1, 2, 3, 4] and lists of up to 4
+proved       stale_retry
+             TLC: the same on all 216 inputs with ints from [-1, 0, 1, 2, 3, 4] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+4 proved
+
+$ python docs/debt/litequeue_kill.py
+1000 jobs, workers killed 24 times; worked on to the end 1018 times; done() said True 1000 times for 1000 jobs; done in the file 1000
