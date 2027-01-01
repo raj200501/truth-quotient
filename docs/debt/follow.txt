@@ -1,0 +1,11 @@
+$ python bug_reports/friendship_follow.py HOST PORT USER DBNAME      # django-friendship 1.12.0, PostgreSQL 16
+django-friendship: 40 times, 6 concurrent follows of one pair. trials with != 1 follow row: 0; trials with a wrong follower count: 0; (last trial: 1 reported success)
+
+$ tq debt docs/debt/follow_rule.py --against docs/debt/follow_never.py      # without what it assumes
+different    both_make: both_make(False): before True, after False
+proved       both_make_unique
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
