@@ -1,0 +1,14 @@
+$ python bug_reports/atomic_save_crash.py      # boltons 26.2.0
+boltons.atomic_save: after a crash mid-write, the file is unchanged (old content intact)
+boltons.atomic_save: after a completed write, the file is fully the new content
+  leftover temp files in the directory: []
+a plain open(dest,'w') that crashes mid-write: file now has 1200 chars (was 3000) -> truncated/corrupt
+
+$ tq debt docs/debt/atomicwrite_rule.py --against docs/debt/atomicwrite_never.py      # without what it assumes
+different    corrupt_inplace: corrupt_inplace(True): before True, after False
+proved       corrupt_atomic
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
