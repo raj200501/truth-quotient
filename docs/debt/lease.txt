@@ -1,0 +1,13 @@
+$ python docs/debt/lease_rule.py      # bug_reports/lock_renewal.py, python-redis-lock 4.0.1 on a real Redis server
+a job of 3 s holds a lock with a 1 s expiry:
+  without auto_renewal: a rival got the lock: True
+  with auto_renewal:    a rival got the lock: False
+
+$ tq debt docs/debt/lease_rule.py --against docs/debt/lease_never.py      # without what it assumes
+different    revives: revives(-1, -1, -1): before True, after False
+proved       revives_checked
+             TLC: the same on all 27 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
