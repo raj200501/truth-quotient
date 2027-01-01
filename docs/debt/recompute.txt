@@ -1,0 +1,11 @@
+$ python bug_reports/computedfields_race.py HOST PORT USER DBNAME      # django-computedfields 0.3.6, PostgreSQL 16
+django-computedfields: 60 parents, each gets 2 children (10 each) at the same time. stored 'total' wrong (not 20) for 0 of them
+
+$ tq debt docs/debt/recompute_rule.py --against docs/debt/recompute_never.py      # without what it assumes
+proved       wrong_recompute
+             TLC: the same on all 9 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    wrong_delta: wrong_delta(-1, 0): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
