@@ -1,4 +1,4 @@
-$ python docs/debt/check_queues.py FOLDER      # dramatiq 2.2.1, huey 3.6.1, rq 3.1.0, redis 8.2.1, Redis server 7.0.15
+$ python docs/debt/check_queues.py FOLDER      # dramatiq 2.2.1, huey 3.6.1, rq 3.1.0, celery 5.7.0, redis 8.2.1, Redis server 7.0.15
 holds  dramatiq, nothing fails: Kept holds, Once holds (200 states)
 FAILS  dramatiq, a worker may crash: Kept holds, Once fails (636 states)
        Once:
@@ -33,3 +33,27 @@ FAILS  rq, a worker for two queues, a worker may crash: Kept fails, Once holds (
          worker 1 sends LPOP rq:queue:q
          worker 1 crashes
 holds  rq, a worker for two queues, a worker may stall, and go on: Kept holds, Once holds (69,795 states)
+holds  celery, a chord, nothing fails: Kept holds, Once holds (17 states)
+FAILS  celery, a chord, a worker may crash: Kept fails, Once fails (191 states)
+       Kept:
+         worker 1 sends script 'part is done'
+         worker 2 sends script 'part is done'
+         worker 2 crashes
+         worker 3 is given the task of the one that crashed
+         worker 3 sends script 'part is done'
+       Once:
+         worker 1 sends script 'part is done'
+         worker 2 sends script 'part is done'
+         worker 2 sends GET celery-taskset-meta-group
+         worker 2 sends ZRANGE celery-taskset-meta-group.j 0 -1
+         worker 2 sends script 'is the claim still mine'
+         worker 2 sends the job
+         worker 2 crashes
+         time goes on
+         worker 3 is given the task of the one that crashed
+         worker 3 sends script 'part is done'
+         worker 3 sends GET celery-taskset-meta-group
+         worker 3 sends ZRANGE celery-taskset-meta-group.j 0 -1
+         worker 3 sends script 'is the claim still mine'
+         worker 3 sends the job
+holds  celery, a chord, a worker may stall, and go on: Kept holds, Once holds (44 states)

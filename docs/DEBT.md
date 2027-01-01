@@ -180,7 +180,7 @@ Without a journal, which is the default, a node that restarts has forgotten its 
 
 Timers and the network are stand-ins in both, and so are the files of raftos; it wasn't run on real machines or reported.  There is no Rattle proof.
 
-**Three job queues** ([queues.txt](debt/queues.txt)).  [check_queues.py](debt/check_queues.py) has two workers take one job by the library's own code, and every command that they send
+**Four job queues** ([queues.txt](debt/queues.txt)).  [check_queues.py](debt/check_queues.py) has two workers take one job by the library's own code, and every command that they send
 is run by a real Redis server, so neither side is written by hand.  If nothing fails, all do the job once.  If a worker crashes, or stalls for longer than the library waits:
 
 - dramatiq 2.2.1 never loses the job, but may do it twice;
@@ -193,6 +193,11 @@ That is how such queues are meant, and no bug: a job has to bear being done twic
   and rq goes on saying that it is queued.  That happened too when a real worker was killed there.  rq's own description recommends several queues, and doesn't warn of this.
 
 One job and two workers, of which one cleans up in rq; retries and delays were not looked at.
+
+**celery 5.7.0** was asked something else: a chord sends a job when all of a group are done, and its results are kept in Redis.  If nothing fails it is sent once.  The worker that ends the last one claims
+the chord for six seconds by default, and then sends the job.  If it crashes between the two, and its task is given to another worker within that time, that one finds the chord claimed and
+ends, and the job is never sent.  If the task comes later, all is well.  So this takes `acks_late`, and a broker that gives the task of a lost worker away at once, as RabbitMQ does; Redis as the broker waits for an hour by default.
+A crash right after the job was sent can have it sent twice.  Giving the task to another worker is a stand-in here; it wasn't run with a broker or reported.
 
 What `tq converge` does not say:
 

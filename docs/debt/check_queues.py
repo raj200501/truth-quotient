@@ -1,14 +1,17 @@
 """Job queues from PyPI on a real Redis server, under TLC: is a job lost, or done twice, if a worker crashes or stalls?
 
-  python docs/debt/check_queues.py FOLDER [dramatiq] [huey] [rq]      needs $TQ_TLA_JAR and redis-server
+  python docs/debt/check_queues.py FOLDER [dramatiq] [huey] [rq] [celery]      needs $TQ_TLA_JAR and redis-server
 
-FOLDER has dramatiq, huey, rq with croniter and what that needs (in rq_needs), and redis, unpacked.  Two workers take one job from a queue, by the library's own code.  Every command that they send,
+FOLDER has dramatiq, huey, rq with croniter and what that needs (in rq_needs), celery with what that needs (in celery_needs), and redis, unpacked.  Two workers take one job from a queue, by the library's own code.  Every command that they send,
 scripts too, is run by a real Redis server, once for every content of the server that comes up, and TLC gets that as a table.  So neither
 the library nor Redis is written down by hand, but only how a worker uses its library (take, work, acknowledge), and time: it goes on in one step, which is longer
 than what the library waits before it takes a worker for dead.
 
   Kept    a job that is not done is with a worker that is up, or still in Redis where somebody looks for it
-  Once    no job is done twice"""
+  Once    no job is done twice
+
+celery is asked something else: a chord is a job that is sent when all of a group are done.  Two workers finish one of the group each, and a third one is given what
+a crashed worker had, as with acks_late.  "The job" is then the one that is to be sent: Kept says that it is sent in the end, and Once that it isn't sent twice."""
 import collections
 import itertools
 import logging
@@ -25,6 +28,9 @@ import types
 FAR = 10 ** 9
 SOON = 3600   # seconds: a key that lasts no longer is gone when time has gone on
 CASES = [("nothing fails", ()), ("a worker may crash", ("Crash",)), ("a worker may stall, and go on", ("Stall",))]
+
+SENDS = []
+SCRIPTS = {}   # their names, by what Redis calls them
 
 
 class Halt(BaseException):
@@ -312,6 +318,46 @@ class Rq:
         return b"rq:job:job1" in has and any(b"job1" in p for p in places)
 
 
+class Chord:
+    name, workers, sends = "celery, a chord", 3, True
+
+    def __init__(self, redis):
+        import celery
+        import celery.backends.redis as module
+        self.module, self.Client = module, clients(redis)
+        self.app = celery.Celery("x", backend="redis://nowhere", broker="memory://")
+        self.app.__dict__["amqp"] = types.SimpleNamespace(_retry_publish=lambda send, *args: send(*args))
+        self.restore = module.GroupResult.restore
+        logging.disable(logging.CRITICAL)
+
+    def backend(self, client):
+        backend = self.module.RedisBackend(app=self.app, url="redis://nowhere")
+        backend.__dict__["client"] = client
+        return backend
+
+    def scripts(self, raw):
+        m = self.module
+        return [types.SimpleNamespace(script=x) for x in (m.CHORD_PART_RETURN_LUA, m.CHORD_CLEANUP_LUA, m.CHORD_CLAIM_EXTEND_LUA)]
+
+    def fill(self, raw):
+        self.backend(raw).set_chord_size("group", 2)
+
+    def work(self, worker):
+        client = self.Client()
+        client.worker = worker
+        backend, m = self.backend(client), self.module
+        part = worker.me if worker.me < 2 else worker.ask("again")
+        m.uuid4 = lambda: types.SimpleNamespace(hex=f"claim{worker.me}")
+        m.maybe_signature = lambda chord, app: types.SimpleNamespace(options={}, delay=lambda results: worker.ask("work"))
+        m.GroupResult = types.SimpleNamespace(restore=lambda group, app: self.restore(group, backend=backend))
+        worker.holding = 1
+        backend.on_chord_part_return(types.SimpleNamespace(id=f"part{part}", group="group", group_index=part, chord={}), "SUCCESS", part)
+        worker.holding = 0
+
+    def kept(self, content):
+        return False
+
+
 class Table:
     def __init__(self, library, server, workers=2):
         self.library, self.server, self.workers = library, server, workers
@@ -367,7 +413,7 @@ class Table:
 
 def search(table, can):
     """(states, {rule: the shortest steps})"""
-    everyone = range(table.workers)
+    everyone, sends = range(table.workers), getattr(table.library, "sends", False)
     kept = {}
     first = (table.content, tuple(table.start), frozenset(), 0, False)   # content, places, crashed, how often it was done, has time passed
     come, todo, found = {first: None}, collections.deque([first]), {}
@@ -378,7 +424,7 @@ def search(table, can):
         if content not in kept:
             kept[content] = table.library.kept(table.contents[content])
         up = [i for i in everyone if i not in out]
-        held = [i for i in up if table.places[at[i]][3]]
+        held = [i for i in up if table.places[at[i]][3]] if not sends else [i for i in up if table.request(at[i])[0] not in ("end", "raised", "again") or table.request(at[i])[0] == "again" and out]
         bad = {"Kept": not done and not held and not kept[content], "Once": done > 1}
         for rule in bad:
             if bad[rule] and rule not in found:
@@ -392,9 +438,13 @@ def search(table, can):
             request = table.request(at[i])
             if request[0] in ("end", "raised"):
                 continue
+            if request[0] == "again" and not out:
+                continue   # nobody has crashed
             if "Crash" in can and not out:
                 new.append(((i, "crashes"), (content, at, out | {i}, done, late)))
-            if request[0] == "clock":
+            if request[0] == "again":
+                new.append(((i, "is given the task of the one that crashed"), (content, put(at, i, table.go(at[i], table.say(min(out)))), out, done, late)))
+            elif request[0] == "clock":
                 new.append(((i, None), (content, put(at, i, table.go(at[i], table.say(int(late)))), out, done, late)))
             elif request[0] == "work":
                 new.append(((i, "does the job"), (content, put(at, i, table.go(at[i], table.say(None))), out, min(done + 1, 2), late)))
@@ -414,7 +464,7 @@ def module(table):
     requests = {}
     for p in range(1, len(table.places)):
         requests.setdefault(table.request(p), len(requests) + 1)
-    kinds = {r: {"end": "end", "raised": "end", "clock": "clock", "work": "work"}.get(r[0], "redis") for r in requests}
+    kinds = {r: {"end": "end", "raised": "end", "clock": "clock", "work": "work", "again": "again"}.get(r[0], "redis") for r in requests}
     ways = {p: {} for p in range(1, len(table.places))}
     for (p, a), q in table.goes.items():
         ways[p][a] = q
@@ -446,13 +496,14 @@ Turn(w) == /\\ w \\in Up /\\ UNCHANGED <<out, late>>
            /\\ CASE Kind[at[w]] = "clock" -> Goes(w, IF late THEN {table.say(1)} ELSE {table.say(0)}) /\\ UNCHANGED <<content, done>>
                 [] Kind[at[w]] = "work" -> Goes(w, {n}) /\\ done' = (IF done < 2 THEN done + 1 ELSE 2) /\\ UNCHANGED content
                 [] Kind[at[w]] = "redis" -> LET got == Does[content][Ask[at[w]]] IN content' = got[1] /\\ Goes(w, got[2]) /\\ UNCHANGED done
+                [] Kind[at[w]] = "again" -> out # {{}} /\\ Goes(w, IF 1 \\in out THEN {table.say(0)} ELSE {table.say(1)}) /\\ UNCHANGED <<content, done>>
                 [] Kind[at[w]] = "end" -> FALSE /\\ UNCHANGED <<content, at, done>>
-Crashes(w) == Crash /\\ out = {{}} /\\ Kind[at[w]] # "end" /\\ out' = {{w}} /\\ UNCHANGED <<content, at, done, late>>
+Crashes(w) == Crash /\\ out = {{}} /\\ Kind[at[w]] \\notin {{"end", "again"}} /\\ out' = {{w}} /\\ UNCHANGED <<content, at, done, late>>
 Held == {{w \\in Up : Holds[at[w]]}}
 Passes1 == ~late /\\ (Stall \\/ \\A w \\in Up : ~Busy[at[w]]) /\\ late' = TRUE /\\ content' = Passes[content] /\\ UNCHANGED <<at, out, done>>
 Next == Passes1 \\/ \\E w \\in Workers : Turn(w) \\/ Crashes(w)
 Spec == Init /\\ [][Next]_vars
-Kept == done > 0 \\/ Held # {{}} \\/ InRedis[content]
+Kept == done > 0 \\/ {'InRedis[content] \\/ Held # {}' if not getattr(table.library, "sends", False) else '(\\E w \\in Up : Kind[at[w]] \\notin {"end", "again"} \\/ (Kind[at[w]] = "again" /\\ out # {}))'}
 Once == done < 2
 ====
 """
@@ -476,17 +527,19 @@ def words(step):
     who, what = step
     if who is None:
         return what
+    if what == "does the job" and SENDS:
+        what = "sends the job"
     if isinstance(what, str):
         return f"worker {who + 1} {what}"
     sent = [[a.decode(errors="replace") if isinstance(a, bytes) else str(a) for a in c[0]] for c in (what[2:] if what[0] == "all" else what[1:] if what[0] == "one" else [])]
     shown = " and ".join(" ".join(c)[:60] for c in sent) or what[0]
     if sent and sent[0][0] == "EVALSHA":   # the script and its words
-        shown = "script " + (next((a for a in sent[0] if a in ("fetch", "ack", "enqueue")), None) or sent[0][1][:8])
+        shown = "script " + (next((a for a in sent[0] if a in ("fetch", "ack", "enqueue")), None) or SCRIPTS.get(sent[0][1]) or sent[0][1][:8])
     return f"worker {who + 1} sends {shown}"
 
 
 def main():
-    for package in ("dramatiq", "huey", "rq", "rq_needs", "redis"):
+    for package in ("dramatiq", "huey", "rq", "rq_needs", "celery_needs", "celery", "redis"):
         sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), package))
     import redis
     wrong, only = 0, sys.argv[2:]
@@ -497,14 +550,15 @@ def main():
             while not os.path.exists(socket):
                 time.sleep(.05)
             server = Redis(redis, socket)
-            libraries = [Dramatiq(redis), Huey(redis, False), Huey(redis, True), Rq(redis, ['q']), Rq(redis, ['q', 'other'])]
-            for library in libraries[:3]:   # the scripts are there, as on a server that is in use
-                for thing in vars(library.broker(server.raw, 0)).get("scripts", {}).values() if isinstance(library, Dramatiq) else [getattr(library.storage(server.raw), n) for n in ("_reserve", "_sweep")]:
-                    server.raw.script_load(thing.script)
+            libraries = [Dramatiq(redis), Huey(redis, False), Huey(redis, True), Rq(redis, ['q']), Rq(redis, ['q', 'other']), Chord(redis)]
+            for library in (*libraries[:3], libraries[-1]):   # the scripts are there, as on a server that is in use
+                for thing in library.broker(server.raw, 0).scripts.values() if isinstance(library, Dramatiq) else library.scripts(server.raw) if isinstance(library, Chord) else [getattr(library.storage(server.raw), n) for n in ("_reserve", "_sweep")]:
+                    SCRIPTS[server.raw.script_load(thing.script)] = next((w for w, sign in (("'part is done'", "SISMEMBER"), ("'tidy up'", "done_expires"), ("'is the claim still mine'", "EXISTS")) if isinstance(library, Chord) and sign in thing.script), None)
             for library, (when, can) in itertools.product(libraries, CASES):
                 if only and not any(library.name.startswith(o) for o in only):
                     continue
-                table = Table(library, server)
+                SENDS[:] = [1] if getattr(library, "sends", False) else []
+                table = Table(library, server, getattr(library, "workers", 2))
                 states, found = search(table, can)
                 text, rules = module(table), ("Kept", "Once")
                 there, broken = tlc(os.environ["TQ_TLA_JAR"], text, can, [r for r in rules if r not in found])
