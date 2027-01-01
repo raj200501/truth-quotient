@@ -1,0 +1,92 @@
+$ python docs/debt/check_shelved.py FOLDER      # shelved-cache 0.5.0
+FAILS  shelved-cache: Latest fails (283 states)
+         keep
+         start again, larger
+         throw out
+         start again, larger
+         the cache has 1, and should have nothing
+
+$ python docs/debt/check_shelved.py FOLDER --fixed
+holds  shelved-cache, fixed: Latest holds (80 states)
+
+$ python docs/debt/check_cachier.py FOLDER      # cachier 4.2.0
+FAILS  cachier, nothing fails: Free fails, Stored fails (1,511 states)
+       Stored:
+         program 1 reads the file
+         program 1 reads the file
+         program 1 writes the file: {'1': 'calculating'}
+         program 1 calculates
+         program 1 reads the file
+         program 1 writes the file: {'1': 'done'}
+         program 1 reads the file
+         program 2 reads the file
+         program 2 reads the file
+         program 2 writes the file: {'1': 'done', '2': 'calculating'}
+         program 2 calculates
+         program 2 reads the file
+         program 2 writes the file: {'1': 'done', '2': 'done'}
+         program 1 writes the file: {'1': 'done'}
+         program 2 reads the file
+       Free:
+         program 1 reads the file
+         program 1 reads the file
+         program 1 writes the file: {'1': 'calculating'}
+         program 1 calculates
+         program 1 reads the file
+         program 1 writes the file: {'1': 'done'}
+         program 2 reads the file
+         program 2 reads the file
+         program 2 writes the file: {'1': 'done', '2': 'calculating'}
+         program 1 reads the file
+         program 2 calculates
+         program 2 reads the file
+         program 2 writes the file: {'1': 'done', '2': 'done'}
+         program 2 reads the file
+         program 2 writes the file: {'1': 'done', '2': 'done'}
+         program 1 writes the file: {'1': 'done', '2': 'calculating'}
+FAILS  cachier, one may be killed: Free fails, Stored fails (3,487 states)
+       Free:
+         program 1 reads the file
+         program 1 reads the file
+         program 2 reads the file
+         program 2 reads the file
+         program 1 writes the file: {'1': 'calculating'}
+         program 1 calculates
+         program 1 reads the file
+         program 1 writes the file: {'1': 'done'}
+         program 2 writes the file: {'2': 'calculating'}
+         program 1 reads the file
+         program 2 is killed
+       Stored:
+         program 1 reads the file
+         program 1 reads the file
+         program 1 writes the file: {'1': 'calculating'}
+         program 1 calculates
+         program 1 reads the file
+         program 1 writes the file: {'1': 'done'}
+         program 1 reads the file
+         program 2 reads the file
+         program 2 reads the file
+         program 2 writes the file: {'1': 'done', '2': 'calculating'}
+         program 2 calculates
+         program 2 reads the file
+         program 2 writes the file: {'1': 'done', '2': 'done'}
+         program 1 writes the file: {'1': 'done'}
+         program 2 reads the file
+
+$ python docs/debt/check_cachier.py FOLDER --fixed
+holds  cachier, fixed, nothing fails: Free holds, Stored holds (1,137 states)
+FAILS  cachier, fixed, one may be killed: Free fails, Stored holds (2,789 states)
+       Free:
+         program 1 reads the file
+         program 1 reads the file
+         program 1 changes the file: {'1': 'calculating'}
+         program 1 is killed
+         program 2 reads the file
+         program 2 reads the file
+         program 2 changes the file: {'2': 'calculating'}
+         program 2 calculates
+         program 2 reads the file
+         program 2 changes the file: {'2': 'done'}
+         program 2 reads the file
+         program 2 changes the file: {'2': 'done'}

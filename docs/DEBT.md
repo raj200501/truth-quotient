@@ -280,6 +280,10 @@ Rattle proves that a worker whose claim has run out changes nothing, for any cla
 In pqueue 0.1.7 and the file `Queue` of persist-queue 1.1.0, a job that is in work is lost if another one is put, or finished by another worker, before the kill.  With a small fix none is lost, and Rattle proves the rule behind it ([queue_place.py](debt/queue_place.py)).
 TinyDB 4.9.0, which promises nothing here, can leave a file that it can't read any more; pickleDB 1.6.3 loses nothing that was saved.  This is about a program that is killed, and not about a computer that loses its power.
 
+**Caches in files** ([caches.txt](debt/caches.txt)).  shelved-cache 0.5.0 names its entries by `hash()`, which Python makes anew for texts in each run, so after a restart an old value can come back ([check_shelved.py](debt/check_shelved.py)).
+cachier 4.2.0 can leave an entry marked as being calculated, so that whoever asks for it waits for ever, if a program is killed, but also if two programs write at the same time ([check_cachier.py](debt/check_cachier.py)).  Both happened in real runs.
+With a name that is the same in each run, and with a change in one step, TLC finds neither, but a program that is killed still leaves its mark.
+
 **Locks on files** ([files.txt](debt/files.txt)).  [check_files.py](debt/check_files.py) runs the library's own code on a real folder, for two programs that each try twice to get the lock, stops them before the operations on files that another one could notice,
 and tries every order; TLC goes through the same steps and has to find as many states.  `FileLock` and `SoftFileLock` of filelock 4.7.0, and `Lock`, `TemporaryFileLock` and `PidFileLock` of portalocker 4.5.0, hold: never do two programs have the lock,
 also if one crashes, or if a third one crashed while it had the lock and both want to take it over, and none is left behind if nothing crashes.  With one check of portalocker's `TemporaryFileLock` taken out, or with filelock not putting back the file of another program that it took away, two get in, and that is found.
