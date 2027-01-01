@@ -1,0 +1,57 @@
+$ python docs/debt/check_cron.py FOLDER      # django-cron 0.6.0, rq-scheduler 0.14.0
+FAILS  django-cron, CacheLock, nothing fails: Alone fails (124 states)
+       Alone:
+         server 1 sends GET job
+         server 2 sends GET job
+         server 1 sends SET job taken EX 86400
+         server 2 sends SET job taken EX 86400
+FAILS  django-cron, DatabaseLock, nothing fails: Alone fails (162 states)
+       Alone:
+         server 1 sends GET locked
+         server 2 sends GET locked
+         server 1 sends SET locked 1
+         server 2 sends SET locked 1
+holds  rq-scheduler, nothing fails: Alone holds, Once holds (54 states)
+FAILS  rq-scheduler, a server may crash: Alone holds, Once fails (172 states)
+       Once:
+         server 1 sends SET rq:scheduler_lock 1000.0 NX EX 70
+         server 1 sends ZRANGEBYSCORE rq:scheduler:scheduled_jobs 0 1000
+         server 1 does the job
+         server 1 crashes
+         time goes on
+         server 2 sends SET rq:scheduler_lock 1000.0 NX EX 70
+         server 2 sends ZRANGEBYSCORE rq:scheduler:scheduled_jobs 0 1000
+         server 2 does the job
+FAILS  rq-scheduler, a server may stall, and go on: Alone fails, Once fails (119 states)
+       Alone:
+         server 1 sends SET rq:scheduler_lock 1000.0 NX EX 70
+         time goes on
+         server 2 sends SET rq:scheduler_lock 1000.0 NX EX 70
+       Once:
+         server 1 sends SET rq:scheduler_lock 1000.0 NX EX 70
+         server 1 sends ZRANGEBYSCORE rq:scheduler:scheduled_jobs 0 1000
+         server 1 does the job
+         time goes on
+         server 2 sends SET rq:scheduler_lock 1000.0 NX EX 70
+         server 2 sends ZRANGEBYSCORE rq:scheduler:scheduled_jobs 0 1000
+         server 2 does the job
+
+$ python docs/debt/check_cron.py FOLDER --fixed
+holds  django-cron, CacheLock, fixed, nothing fails: Alone holds (68 states)
+holds  django-cron, DatabaseLock, fixed, nothing fails: Alone holds (62 states)
+holds  rq-scheduler, fixed, nothing fails: Alone holds, Once holds (62 states)
+holds  rq-scheduler, fixed, a server may crash: Alone holds, Once holds (202 states)
+FAILS  rq-scheduler, fixed, a server may stall, and go on: Alone fails, Once holds (146 states)
+       Alone:
+         server 1 sends SET rq:scheduler_lock 1000.0 NX EX 70
+         time goes on
+         server 2 sends SET rq:scheduler_lock 1000.0 NX EX 70
+
+$ tq debt docs/debt/cron_rule.py --against docs/debt/cron_never.py      # without what it assumes
+different    both_get: both_get(0): before True, after False
+proved       both_get_fixed
+             TLC: the same on all 4 inputs with ints from [-1, 0, 1, 2] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
