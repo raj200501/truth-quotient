@@ -148,6 +148,17 @@ Of those that hold, `RGArray` and `FIArray` were used as they are meant: an item
 hlcpy 0.0.2 is a clock for such systems ([check_clock.py](debt/check_clock.py)).  Rattle proves that after a message its time is later than before, and later than the message's.  But it
 keeps nanoseconds and sends milliseconds, so of two times that it sends the second can be the earlier one.  None of this was reported to the libraries.
 
+**Two locks on Redis** ([locks.txt](debt/locks.txt)).  [check_locks.py](debt/check_locks.py) runs the libraries' own code for two clients, stops it at every call to Redis, and TLC tries
+every order.  If nobody is slow and no server fails, both are right: two clients never work at the same time, and nobody waits for nothing.  Otherwise:
+
+- redlock-py 1.0.8 takes a lock on most of several servers, so that one may fail.  But if one is down it raises an exception although it has the lock on the
+  others, and leaves it there until its time is over.
+- python-redis-lock 4.0.1 without an expiry: who waits is told by a word that lasts a second (`signal_expire`).  A client that is slower than that, between finding the lock
+  taken and waiting, waits forever, though the lock is free.
+- What is known of such locks shows up too: a server that restarts and has forgotten its keys lets two in, and so does a lock that expires while its owner is slow.
+
+The first two were run again with real Redis servers ([check_locks_server.py](debt/check_locks_server.py)), and happened.  They weren't reported.  There is no Rattle proof here.
+
 What `tq converge` does not say:
 
 - It is about the rule alone: not about locks, leader election, lost messages, or the code that sends, stores and calls the rule.
