@@ -195,7 +195,7 @@ That is how such queues are meant, and no bug: a job has to bear being done twic
 One job and two workers, of which one cleans up in rq; retries and delays were not looked at.
 
 **celery 5.7.0** was asked something else: a chord sends a job when all of a group are done, and its results are kept in Redis.  If nothing fails it is sent once.  The worker that ends the last one claims
-the chord for six seconds by default, and then sends the job.  If it crashes between the two, and its task is given to another worker within that time, that one finds the chord claimed and
+the chord, for six seconds by default, and for about twenty once it begins to send the job.  If it crashes between the claim and the sending, and its task is given to another worker within that time, that one finds the chord claimed and
 ends, and the job is never sent.  If the task comes later, all is well.  So this takes `acks_late`, and a broker that gives the task of a lost worker away at once, as RabbitMQ does; Redis as the broker waits for an hour by default.
 A crash right after the job was sent can have it sent twice.  Giving the task to another worker is a stand-in here; it wasn't run with a broker or reported.
 
