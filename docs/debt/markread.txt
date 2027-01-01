@@ -1,0 +1,11 @@
+$ python bug_reports/notifications_mark_read.py HOST PORT USER DBNAME      # django-notifications-hq 1.8.3, Django 4.2, PostgreSQL 16
+django-notifications-hq: 40 times, 6 devices mark one notification read at once. ended wrong (still unread or bad count): 0 of 40
+
+$ tq debt docs/debt/markread_rule.py --against docs/debt/markread_never.py      # without what it assumes
+proved       flag_design
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    counter_design: counter_design(True): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
