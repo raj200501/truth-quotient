@@ -1,0 +1,14 @@
+$ python bug_reports/dramatiq_window2.py      # dramatiq 2.2.1 WindowRateLimiter, Redis, controlled clock
+dramatiq WindowRateLimiter(limit=5, window=2s), controlled clock: grants per second = [5, 0, 5, 0, 5, 0]
+  worst count in any 2s span: 5 (must be <= 5)
+# (A first attempt reported 7, which was a measurement artifact: grants were binned by our own clock,
+#  not dramatiq's. With a controlled clock the buckets line up and the true worst span is 5.)
+
+$ tq debt docs/debt/window_rule.py --against docs/debt/window_never.py      # without what it assumes
+different    rolling_over_fixed: rolling_over_fixed(True, True): before True, after False
+proved       rolling_over_sliding
+             TLC: the same on all 4 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
