@@ -1,0 +1,12 @@
+$ python bug_reports/waffle_request_consistency.py      # django-waffle 6.0.0
+django-waffle: 200 requests, a 50% flag read 100 times each. requests where the value was NOT stable within the request: 0
+django-waffle: across 200 fresh requests, distinct values seen for the 50% flag: [False, True] (both means the roll is per-request)
+
+$ tq debt docs/debt/flag_rule.py --against docs/debt/flag_never.py      # without what it assumes
+proved       differs_cached
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    differs_reroll: differs_reroll(False, True): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
