@@ -1,0 +1,16 @@
+$ python docs/debt/check_breaker.py FOLDER      # circuitbreaker 2.3.0, pybreaker 1.4.1
+holds  circuitbreaker 2.3.0: Legal holds, Trips holds, Blocks holds, Recovers holds (6 nodes, 8 states)
+holds  pybreaker 1.4.1: Legal holds, Trips holds, Blocks holds, Recovers holds (6 nodes, 8 states)
+
+$ python bug_reports/breaker_half_open.py      # a real run of both
+circuitbreaker: in half-open, of 20 requests at once, 20 reached the backend
+pybreaker: in half-open, of 20 requests at once, 20 reached the backend
+
+$ tq debt docs/debt/breaker_rule.py --against docs/debt/breaker_never.py      # without what it assumes
+proved       opens
+             TLC: the same on all 9 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    opens_early: opens_early(0, 1): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
