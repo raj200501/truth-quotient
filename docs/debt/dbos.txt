@@ -1,0 +1,56 @@
+$ python docs/debt/check_dbos.py FOLDER      # dbos 3.9.0, with SQLite
+holds  DBOS, nothing fails: Kept holds, Once holds, Fixed holds, Goes holds, Skips holds (17 states)
+holds  DBOS, one may be killed: Kept holds, Once holds, Fixed holds, Goes holds, Skips holds (159 states)
+FAILS  DBOS, one may be taken for dead, and go on: Kept holds, Once holds, Fixed holds, Goes holds, Skips fails (277 states)
+       Skips:
+         executor 1 takes the workflow
+         executor 1 asks for step 1, and there is none
+         executor 1 is taken for dead, and the workflow is put back
+         executor 2 takes the workflow
+         executor 2 asks for step 1, and there is none
+         executor 2 does step 1
+         executor 2 records step 1, which is accepted
+claim, finish, recover, cancel and resume do what fence_owner.py says in all 50 cases that were tried
+
+$ python docs/debt/check_dbos.py FOLDER --plant
+holds  DBOS, without the check of the owner, nothing fails: Kept holds, Once holds, Fixed holds, Goes holds, Skips holds (17 states)
+holds  DBOS, without the check of the owner, one may be killed: Kept holds, Once holds, Fixed holds, Goes holds, Skips holds (159 states)
+FAILS  DBOS, without the check of the owner, one may be taken for dead, and go on: Kept holds, Once holds, Fixed holds, Goes fails, Skips fails (343 states)
+       Goes:
+         executor 1 takes the workflow
+         executor 1 asks for step 1, and there is none
+         executor 1 does step 1
+         executor 1 is taken for dead, and the workflow is put back
+         executor 2 takes the workflow
+         executor 2 asks for step 1, and there is none
+         executor 1 records step 1, which is accepted
+         executor 2 does step 1
+       Skips:
+         executor 1 takes the workflow
+         executor 1 asks for step 1, and there is none
+         executor 1 does step 1
+         executor 1 is taken for dead, and the workflow is put back
+         executor 2 takes the workflow
+         executor 2 asks for step 1, and there is none
+         executor 1 records step 1, which is accepted
+
+$ tq debt docs/debt/fence_owner.py --against docs/debt/fence_owner_never.py      # without what it assumes
+proved       claim_breaks
+             TLC: the same on all 64 inputs with ints from [-1, 0, 1, 2] and lists of up to 4
+proved       finish_breaks
+             TLC: the same on all 125 inputs with ints from [-1, 0, 1, 2, 3] and lists of up to 4
+proved       recover_breaks
+             TLC: the same on all 64 inputs with ints from [-1, 0, 1, 2] and lists of up to 4
+proved       cancel_breaks
+             TLC: the same on all 216 inputs with ints from [-1, 0, 1, 2, 3, 4] and lists of up to 4
+proved       resume_breaks
+             TLC: the same on all 125 inputs with ints from [-1, 0, 1, 2, 3] and lists of up to 4
+proved       finish_twice
+             TLC: the same on all 125 inputs with ints from [-1, 0, 1, 2, 3] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+7 proved
+
+$ python docs/debt/dbos_kill.py
+killed 15 times; 20 of 20 workflows have the right result; of 100 steps 32 were begun more than once, and 0 after their result was there
