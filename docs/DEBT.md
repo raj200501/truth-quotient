@@ -133,6 +133,20 @@ rounds also if nodes crash, ask for the next round, or lose a lease while they l
 (2.16.0, [etcd_rendezvous.txt](debt/etcd_rendezvous.txt)).  A search in Python finds the same number of states as TLC each time but that last one, which was too large for it, and
 three mistakes that were put into PyTorch's code are all found.  It says nothing about whether the nodes ever finish, and there is no Rattle proof here.
 
+**Three small libraries from PyPI** for data that is copied to several machines ([crdts.txt](debt/crdts.txt)).  [check_crdts.py](debt/check_crdts.py)
+runs the library's own class as each copy, and TLC tries every order of up to three operations and their messages on two copies, for some on three.
+Ten of the sixteen types hold as they are.  Of the others:
+
+- crdts 0.0.4, `LWWMap` and `MVMap`: if one copy sets a key while another unsets it, both can have had the same messages and show different values for good.
+  And `MVMap.history()`, by which one copy brings another up to date, sends only the first of several values that were set at the same time.
+- crdts, `LWWRegister`: the history of a register that was never written can't be taken in by another such one; it raises a `TypeError`.
+- crdts, `RGArray` and `FIArray` hold if an item is only removed from a list that has one, which is how they are meant.
+- python3-crdt 1.0.3, `PNCounter` can't be made at all (it makes itself, without end), and `ORSet.remove` on an empty set breaks the set.
+- crdts, `PNCounter` was only checked for showing the same everywhere: it keeps one total, so of two increments at the same time one is lost.  `CounterSet` is right.
+
+hlcpy 0.0.2 is a clock for such systems ([check_clock.py](debt/check_clock.py)).  Rattle proves that after a message its time is later than before, and later than the message's.  But it
+keeps nanoseconds and sends milliseconds, so of two times that it sends the second can be the earlier one.  None of this was reported to the libraries.
+
 What `tq converge` does not say:
 
 - It is about the rule alone: not about locks, leader election, lost messages, or the code that sends, stores and calls the rule.

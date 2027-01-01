@@ -1,0 +1,67 @@
+$ python docs/debt/check_crdts.py FOLDER      # python3-crdt 1.0.3, crdts 0.0.4
+holds  py3crdt GCounter: Works holds, Agree holds, Meaning holds (385 states)
+FAILS  py3crdt PNCounter: one can't be made, RecursionError: maximum recursion depth exceeded
+holds  py3crdt GSet: Works holds, Agree holds, Meaning holds (37 states)
+holds  py3crdt TwoPSet: Works holds, Agree holds, Meaning holds (385 states)
+holds  py3crdt LWWElementSet: Works holds, Agree holds, Meaning holds (385 states)
+FAILS  py3crdt ORSet: Works fails, Agree holds, Meaning holds (223 states)
+       Works:
+         copy 1: remove 0, and then shows TypeError: object of type 'NoneType' has no len()
+holds  py3crdt ORSet, careful: Works holds, Agree holds, Meaning holds (213 states)
+holds  crdts GSet: Works holds, Agree holds, Meaning holds (97 states)
+holds  crdts CounterSet: Works holds, Agree holds, Meaning holds (1,489 states)
+holds  crdts PNCounter: Works holds, Agree holds (541 states)
+holds  crdts ORSet: Works holds, Agree holds (541 states)
+FAILS  crdts LWWRegister: Works fails, Agree holds (543 states)
+       Works:
+         copy 1: gets all from copy 2, and then shows TypeError: '>' not supported between instances of 'NoneType' and 'NoneType'
+holds  crdts LWWRegister, heard: Works holds, Agree holds (541 states)
+holds  crdts MVRegister: Works holds, Agree holds (541 states)
+FAILS  crdts LWWMap: Works holds, Agree fails (1,495 states)
+       Agree:
+         copy 1: set a, and then shows "{'key': 'a'}"
+         copy 2: unset 0, and then shows '{}'
+         copy 1: gets a message, and then shows "{'key': None}"
+         copy 2: gets a message, and then shows "{'key': 'a'}"
+FAILS  crdts LWWMap, careful: Works holds, Agree fails (647 states)
+       Agree:
+         copy 1: set a, and then shows "{'key': 'a'}"
+         copy 1: set b, and then shows "{'key': 'b'}"
+         copy 2: gets a message, and then shows "{'key': 'a'}"
+         copy 2: unset 0, and then shows '{}'
+         copy 1: gets a message, and then shows "{'key': None}"
+         copy 2: gets a message, and then shows "{'key': 'b'}"
+FAILS  crdts MVMap: Works holds, Agree fails (1,547 states)
+       Agree:
+         copy 1: set a, and then shows "{'key': ('a',)}"
+         copy 2: set b, and then shows "{'key': ('b',)}"
+         copy 2: gets a message, and then shows "{'key': ('a', 'b')}"
+         copy 1: gets all from copy 2, and then shows "{'key': ('a',)}"
+FAILS  crdts MVMap, careful: Works holds, Agree fails (667 states)
+       Agree:
+         copy 1: set a, and then shows "{'key': ('a',)}"
+         copy 2: set b, and then shows "{'key': ('b',)}"
+         copy 2: gets a message, and then shows "{'key': ('a', 'b')}"
+         copy 1: gets all from copy 2, and then shows "{'key': ('a',)}"
+FAILS  crdts MVMap, careful, messages: Works holds, Agree fails (623 states)
+       Agree:
+         copy 1: set a, and then shows "{'key': ('a',)}"
+         copy 1: set b, and then shows "{'key': ('b',)}"
+         copy 2: gets a message, and then shows "{'key': ('a',)}"
+         copy 2: unset 0, and then shows '{}'
+         copy 1: gets a message, and then shows "{'key': ('b', NoneWrapper(value=None))}"
+         copy 2: gets a message, and then shows "{'key': ('b',)}"
+holds  crdts RGArray, careful: Works holds, Agree holds (305 states)
+holds  crdts FIArray, careful: Works holds, Agree holds (305 states)
+
+$ python docs/debt/check_crdts.py FOLDER "py3crdt LWWElementSet" "py3crdt ORSet, careful" "crdts CounterSet" --copies 3
+holds  py3crdt LWWElementSet: Works holds, Agree holds, Meaning holds (6,469 states)
+holds  py3crdt ORSet, careful: Works holds, Agree holds, Meaning holds (3,301 states)
+holds  crdts CounterSet: Works holds, Agree holds, Meaning holds (36,367 states)
+
+$ python docs/debt/check_clock.py FOLDER      # hlcpy 0.0.2
+proved   merge_is_later: the same on all 243 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved   sync_is_later: the same on all 27 inputs with ints from [-1, 0, 1] and lists of up to 4
+ok       the clock is at (1400000, 0) and sends (2000000, 0)
+ok       the clock is at (1400000, 1) and sends (2000000, 1)
+BACK     the clock is at (1600000, 0) and sends (2000000, 0)
