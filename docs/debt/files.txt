@@ -1,0 +1,22 @@
+$ python docs/debt/check_files.py FOLDER 'filelock, FileLock' 'portalocker, Lock' 'portalocker, TemporaryFileLock' 'portalocker, PidFileLock'      # filelock 4.7.0, portalocker 4.5.0
+holds  filelock, FileLock, 2 programs, nothing crashes: One holds, Someone holds, Gone holds (2,059 states)
+holds  filelock, FileLock, 2 programs, a program may crash: One holds, Someone holds, Gone holds (2,253 states)
+holds  portalocker, Lock, 2 programs, nothing crashes: One holds, Someone holds, Gone holds (377 states)
+holds  portalocker, Lock, 2 programs, a program may crash: One holds, Someone holds, Gone holds (453 states)
+holds  portalocker, TemporaryFileLock, 2 programs, nothing crashes: One holds, Someone holds, Gone holds (3,345 states)
+holds  portalocker, TemporaryFileLock, 2 programs, a program may crash: One holds, Someone holds, Gone holds (4,335 states)
+holds  portalocker, PidFileLock, 2 programs, nothing crashes: One holds, Someone holds, Gone holds (4,809 states)
+holds  portalocker, PidFileLock, 2 programs, a program may crash: One holds, Someone holds, Gone holds (7,617 states)
+
+$ python docs/debt/check_files.py FOLDER 'portalocker, TemporaryFileLock' --no-crash --plant      # without one of its checks, to see that this is found
+FAILS  portalocker, TemporaryFileLock, 2 programs, nothing crashes: One fails, Someone holds, Gone holds (1,133 states)
+       One:
+         program 2: open x a
+         program 2: lock 0
+         program 2: has the lock
+         program 1: open x a
+         program 2: unlink x
+         program 2: unlock 0
+         program 2: open x a
+         program 2: lock 0
+         program 1: lock 0

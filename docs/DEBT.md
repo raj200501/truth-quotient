@@ -228,6 +228,11 @@ and then gives back its own requests, and not those of the other: `unclaimBuildR
 is started again.  If the right ones were given back (`--fixed`), no request would be lost, and one whose master crashed or stalled might be built twice.  The round of a master is written by hand, it wasn't run with two real masters,
 and it wasn't reported.
 
+**Locks on files** ([files.txt](debt/files.txt)).  [check_files.py](debt/check_files.py) runs the library's own code on a real folder, for two programs that each try twice to get the lock, stops them before each operation on a file,
+and tries every order; TLC goes through the same steps and has to find as many states.  `FileLock` of filelock 4.7.0, and `Lock`, `TemporaryFileLock` and `PidFileLock` of portalocker 4.5.0, hold: never do two programs have the lock, also if one crashes, and none is left behind otherwise.
+Without its look at whether the file that it locked is still the one with that name, portalocker's `TemporaryFileLock` lets two in, and that is found.
+This is for Linux and a folder in memory; waiting for a lock, other systems and network drives were not looked at, and neither were filelock's other locks.
+
 What `tq converge` does not say:
 
 - It is about the rule alone: not about locks, leader election, lost messages, or the code that sends, stores and calls the rule.
