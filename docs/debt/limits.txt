@@ -1,0 +1,27 @@
+$ python docs/debt/check_limits.py FOLDER      # limits 5.8.0, pymemcache 4.0.0, redis 8.2.1
+FAILS  limits, memcached, sliding window, 2 programs: Limit fails, Someone holds (45 states)
+         program 1 sends get_many ('LIMITER/x/2/1/minute/99', 'LIMITER/x/2/1/minute/100')
+         program 1 sends incr LIMITER/x/2/1/minute/100 1
+         program 2 sends get_many ('LIMITER/x/2/1/minute/99', 'LIMITER/x/2/1/minute/100')
+         program 1 sends add LIMITER/x/2/1/minute/100 1 120
+         program 1 may
+         program 2 sends incr LIMITER/x/2/1/minute/100 1
+         program 2 may
+FAILS  limits, memcached, sliding window, 3 programs: Limit fails, Someone holds (657 states)
+         program 1 sends get_many ('LIMITER/x/2/1/minute/99', 'LIMITER/x/2/1/minute/100')
+         program 1 sends incr LIMITER/x/2/1/minute/100 1
+         program 2 sends get_many ('LIMITER/x/2/1/minute/99', 'LIMITER/x/2/1/minute/100')
+         program 1 sends add LIMITER/x/2/1/minute/100 1 120
+         program 1 may
+         program 2 sends incr LIMITER/x/2/1/minute/100 1
+         program 2 may
+holds  limits, memcached, fixed window, 3 programs: Limit holds, Someone holds (31 states)
+holds  limits, Redis, fixed window, 3 programs: Limit holds, Someone holds (31 states)
+holds  limits, Redis, moving window, 3 programs: Limit holds, Someone holds (25 states)
+
+$ python docs/debt/check_limits.py FOLDER --fixed      # max in place of min
+holds  limits, memcached, sliding window, 2 programs: Limit holds, Someone holds (45 states)
+holds  limits, memcached, sliding window, 3 programs: Limit holds, Someone holds (777 states)
+holds  limits, memcached, fixed window, 3 programs: Limit holds, Someone holds (31 states)
+holds  limits, Redis, fixed window, 3 programs: Limit holds, Someone holds (31 states)
+holds  limits, Redis, moving window, 3 programs: Limit holds, Someone holds (25 states)
