@@ -91,7 +91,7 @@ several machines decide between two updates, such as "the last write wins".  It 
 
 ```
 tq converge docs/debt/replicas.py newest newest_no_tie_break
-tq converge kombu/clocks.py timetuple.__lt__ --parts clock:int,timestamp:int,id:str
+tq converge kombu/clocks.py timetuple.__lt__ --parts clock:int,timestamp:float,id:str
 ```
 
 1. TLC runs two replicas on every choice of three small updates.  Each may arrive late, twice, in any order, or through the
@@ -129,7 +129,7 @@ state that can come up with three nodes, and TLC tries every order in which the 
 What `tq converge` does not say:
 
 - It is about the rule alone: not about locks, leader election, lost messages, or the code that sends, stores and calls the rule.
-- An update has ints, bools, and texts that are only compared.  No floats (a real timestamp is often one), lists or None.
+- An update has ints, bools, and texts and floats that are only compared with each other.  No lists or None, and it assumes that no float is `nan`.
 - Updates whose named parts are equal count as the same update.
 
 ## How it decides about control flow

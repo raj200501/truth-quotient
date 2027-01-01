@@ -66,17 +66,17 @@ diverges     within_clock_skew: two replicas get the same updates and differ
              assumes: other_node is a text (as its annotation says)
              assumes: ts, node are all there is to an update: two that are equal in those carry the same value
 
-$ tq converge kombu-5.2.4/kombu/clocks.py timetuple.__lt__ --parts clock:int,timestamp:int,id:str
+$ tq converge kombu-5.2.4/kombu/clocks.py timetuple.__lt__ --parts clock:int,timestamp:float,id:str
 diverges     timetuple.__lt__: two replicas get the same updates and differ
-             replica 1 gets (0, 0, 'a') and has (0, 0, 'a')
-             replica 1 gets (0, 0, 'b') and has (0, 0, 'a')
-             replica 2 gets (0, 0, 'b') and has (0, 0, 'b')
-             replica 2 gets (0, 0, 'a') and has (0, 0, 'b')
+             replica 1 gets (0, 0.5, 'a') and has (0, 0.5, 'a')
+             replica 1 gets (0, 0.5, 'b') and has (0, 0.5, 'a')
+             replica 2 gets (0, 0.5, 'b') and has (0, 0.5, 'b')
+             replica 2 gets (0, 0.5, 'a') and has (0, 0.5, 'b')
              assumes: my_clock is an int (as its class or --parts says)
-             assumes: my_timestamp is an int (as its class or --parts says)
+             assumes: my_timestamp is a float and not nan (as its class or --parts says)
              assumes: my_id is a text (as its class or --parts says)
              assumes: other_clock is an int (as its class or --parts says)
-             assumes: other_timestamp is an int (as its class or --parts says)
+             assumes: other_timestamp is a float and not nan (as its class or --parts says)
              assumes: other_id is a text (as its class or --parts says)
              assumes: my_clock, my_timestamp, my_id are all there is to an update: two that are equal in those carry the same value
 

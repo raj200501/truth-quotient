@@ -69,6 +69,23 @@ def test_the_laws_are_in_words_that_the_provers_take(text, name):
         read(Module(f"def {law}({', '.join(f'{p}: {t}' for p, t in zip(params, types))}) -> bool:\n    return {inlined}\n"), law)
 
 
+FLOATS = "def f(ts: float, node: str, other_ts: float, other_node: str) -> bool:\n    return (ts, node) > (other_ts, other_node)\n"
+
+
+def test_floats_that_are_only_compared(jar):
+    r = converge.converge(FLOATS, "f", Trusting(), jar)
+    assert r["verdict"] == "converges" and "ts is a float and not nan (as its annotation says)" in r["assumes"]
+    parts = [("clock", "int"), ("timestamp", "float"), ("id", "str")]   # what kombu has
+    r = converge.converge(CLOCK, "timetuple.__lt__", Trusting(), jar, parts)
+    assert r["verdict"] == "diverges" and "(0, 0.5, 'a')" in r["steps"][0]
+
+
+@pytest.mark.parametrize("test", ["ts > other_ts + 1", "ts > 0", "ts > other_node", "bool(ts)", "ts", "not ts", "ts + other_ts > other_ts"])
+def test_floats_are_not_taken_for_ints(test):
+    text = FLOATS.replace("    return", f"    if {test}:\n        return True\n    return")
+    assert converge.converge(text, "f", Trusting(), "/no.jar")["verdict"] == "not covered"
+
+
 def test_no_proof_no_claim(jar):
     r = converge.converge(RULES, "newest", Trusting("not proved"), jar)
     assert r["verdict"] == "not proved" and "never beat each other" in r["why"]
@@ -96,7 +113,7 @@ def test_a_dataclass_has_the_order_that_python_gives_it(jar):
     assert converge.converge(NODE, "Node.__lt__", checker, jar)["verdict"] == "converges" and len(checker.seen) == 3
 
 
-@pytest.mark.parametrize("old, new", [("order=True", "order=False"), ("pid: int", "pid: float"), ("pid: int", "pid: int = field(compare=False)"), ("class Node", "class Node(Base)"), ("@data", "@other\n@data")])
+@pytest.mark.parametrize("old, new", [("order=True", "order=False"), ("pid: int", "pid: bytes"), ("pid: int", "pid: int = field(compare=False)"), ("class Node", "class Node(Base)"), ("@data", "@other\n@data")])
 def test_any_other_class_is_not_covered(old, new):
     assert old in NODE and converge.converge(NODE.replace(old, new), "Node.__lt__", Trusting(), "/no.jar")["verdict"] == "not covered"
 
@@ -111,7 +128,7 @@ def test_every_rule_is_compared_with_the_function_as_it_was():
 
 @pytest.mark.parametrize("old, new, why", [
     ("self[2] < other[2]", "self[3] < other[3]", "--parts doesn't name"), ("self[2] < other[2]", "self[-1] < other[2]", "--parts doesn't name"), ("self[2] < other[2]", "hash(self) < hash(other)", "as a whole"),
-    ("self[2] < other[2]", "self.host < other.host", "--parts doesn't name"), ("self[2] < other[2]", "self[2] < 'x'", "."), ("self[2] < other[2]", "self[2] < other[1]", "more with text"),
+    ("self[2] < other[2]", "self.host < other.host", "--parts doesn't name"), ("self[2] < other[2]", "self[2] < 'x'", "."), ("self[2] < other[2]", "self[2] < other[1]", "more with a text"),
     ("self[2] < other[2]", "print(A)", "."), ("    def __lt__", "    @cached\n    def __lt__", "no decorator"), ("class timetuple", "class other", "no timetuple"),
     ("A, B = self[0], other[0]", "A, B = self[0], other[0]; A, B = B, A", "swaps"), ("self[2] < other[2]", "A if self[2] else B", ".")])
 def test_what_it_can_not_read_it_says(old, new, why):
@@ -152,4 +169,4 @@ def test_the_command(tmp_path, jar):
     path.write_text(CLOCK)
     bad = run(str(path), "timetuple.__lt__", "--parts", "clock:int,timestamp:int,id:str", "--tla", jar, "--rattle", ROOT)
     assert bad.returncode in (1, 2)   # 2 where there is no Bazel
-    assert run(str(path), "timetuple.__lt__", "--parts", "clock:float", "--tla", jar).returncode == 2
+    assert run(str(path), "timetuple.__lt__", "--parts", "clock:bytes", "--tla", jar).returncode == 2

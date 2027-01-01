@@ -115,8 +115,8 @@ def ordered(text, name):
         return None
     fields = [f for f in c.body if isinstance(f, ast.AnnAssign)]
     parts = [(ast.unparse(f.target), ast.unparse(f.annotation).strip("'\"")) for f in fields]
-    if not parts or any(t not in ("int", "bool", "str") for _, t in parts) or any(f.value is not None and not isinstance(f.value, ast.Constant) for f in fields):
-        raise Unsupported(f"{owner} has fields that are not plain ints, bools or strs")
+    if not parts or any(t not in ("int", "bool", "str", "float") for _, t in parts) or any(f.value is not None and not isinstance(f.value, ast.Constant) for f in fields):
+        raise Unsupported(f"{owner} has fields that are not plain ints, bools, strs or floats")
     both = ["(" + ", ".join(f"{x}.{p}" for p, _ in parts) + ",)" for x in ("self", "other")]
     c.body.append(ast.parse(f"def {called}(self, other):\n    return {both[0]} {sign} {both[1]}").body[0])
     return ast.unparse(ast.fix_missing_locations(tree)), parts
@@ -159,18 +159,18 @@ def method(text, name, parts):
 
 
 def texts_stay(e, texts):
-    """Whether the texts are only compared with each other.  Gives whether `e` itself is one of them."""
+    """Whether texts are only compared with texts, and floats with floats.  Gives which of them `e` itself is, or None."""
     if e[0] == "var":
-        return e[1] in texts
+        return texts.get(e[1])
     inside = [texts_stay(p, texts) for p in e if isinstance(p, tuple)]
-    if any(inside) and (e[0] != "cmp" or not all(inside)):
-        raise Unsupported("it does more with text than compare one with another")
-    return False
+    if any(inside) and (e[0] != "cmp" or len(set(inside)) != 1):
+        raise Unsupported(f"it does more with a {'text' if 'str' in inside else 'float'} than compare one with another")
+    return None
 
 
 class Plain(ast.NodeTransformer):
     """What the reader doesn't take as what it does: max(a, b) and min(a, b), tuples that are compared, `if clock:` for an
-    int, and text as ints, as whatever only compares texts with each other can't tell them from numbers.  Every law is
+    int, and texts and floats as ints, as whatever only compares them with each other can't tell any few of them from ints.  Every law is
     tried against the function as it was."""
     def __init__(self, module, ints):
         self.taken, self.ints = module.top, ints
@@ -218,19 +218,21 @@ class Plain(ast.NodeTransformer):
 
 
 def plain(module, name):
-    """(the module with the function in plain terms, its parameters that are text)"""
+    """(the module with the function in plain terms, {its parameters that are texts or floats: which})"""
+    kind = lambda a: ast.unparse(a).strip("'\"") if a else ""   # noqa: E731
     module.function(name)
     tree = copy.deepcopy(module.tree)
     node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
-    texts = [p for p in node.args.args if p.annotation and ast.unparse(p.annotation).strip("'\"") == "str"]
+    texts = [p for p in node.args.args if kind(p.annotation) in ("str", "float")]
+    kinds = {p.arg: kind(p.annotation) for p in texts}
     for p in texts:
         p.annotation = ast.Name("int", ast.Load())
-    if texts and node.returns and ast.unparse(node.returns).strip("'\"") == "str":
+    if kind(node.returns) in kinds.values():
         node.returns = ast.Name("int", ast.Load())
     stored = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)}
     ints = {p.arg for p in node.args.args if p not in texts and p.annotation and ast.unparse(p.annotation).strip("'\"") == "int"} - stored
     node.body = [Plain(module, ints).visit(s) for s in node.body]
-    return Module(ast.unparse(ast.fix_missing_locations(tree))), {p.arg for p in texts}
+    return Module(ast.unparse(ast.fix_missing_locations(tree))), kinds
 
 
 def equal(x, y, kind):
@@ -290,11 +292,11 @@ class Rule:
         for tests, v in self.paths:
             for e in (*tests, v):
                 if texts_stay(e, self.texts) and (self.wins or e is not v):
-                    raise Unsupported("it does more with text than compare one with another")
-        self.hints = ["str" if p in self.texts else t for p, t in zip(self.names, self.types)]
-        if self.hints != ["str" if p in self.texts else t for p, t in zip(self.names[self.parts:], self.types)]:
+                    raise Unsupported("it does more with a text or a float than compare one with another")
+        self.hints = [self.texts.get(p, t) for p, t in zip(self.names, self.types)]
+        if self.hints != [self.texts.get(p, t) for p, t in zip(self.names[self.parts:], self.types)]:
             raise Unsupported("the two updates have parts of different types")
-        self.assumes = [re.sub(r"is an int( or a string)?", "is a text", a) if a.split()[0] in self.texts else a for a in f.assumed] + [f"nothing changes {c} from {module.constants[c]!r} while the program runs" for c in sorted(constants_read(module, name))]
+        self.assumes = [re.sub(r"is an int( or a string)?", "is a text" if self.texts[a.split()[0]] == "str" else "is a float and not nan", a) if a.split()[0] in self.texts else a for a in f.assumed] + [f"nothing changes {c} from {module.constants[c]!r} while the program runs" for c in sorted(constants_read(module, name))]
         if self.wins:
             self.assumes.append(f"{', '.join(self.names[:self.parts])} are all there is to an update: two that are equal in "
                                 f"{'it' if self.parts == 1 else 'those'} carry the same value")
@@ -407,7 +409,7 @@ def real(rule):
 
 def agrees(rule):
     """Whether the function as it was read does what the one of the file does, on small updates."""
-    function, pools = real(rule), {"int": (0, 1, 2), "bool": (False, True), "str": ("a", "b", "c")}
+    function, pools = real(rule), {"int": (0, 1, 2), "bool": (False, True), "str": ("a", "b", "c"), "float": (-.5, 0.0, 1.5)}
     space = {"__builtins__": {}}
     exec(f"def read({', '.join(rule.names)}):\n" + "".join(f"    if {t}:\n        return {v}\n" for t, v in rule.cases(rule.names[:rule.parts], rule.names[rule.parts:])), space)
     for got in itertools.islice(itertools.product(*(pools[h] for h in rule.hints * 2)), 20000):
@@ -418,9 +420,8 @@ def agrees(rule):
 def replay(rule, updates, steps):
     """[(step in words, the two states)] by the function of the file itself."""
     function = real(rule)
-    texts = [h == "str" for h in rule.hints]
     low = min([0, *(x for u in updates for x in u)])
-    updates = [tuple("abcdefgh"[x - low] if t else x for t, x in zip(texts, u)) for u in updates]
+    updates = [tuple("abcdefgh"[x - low] if h == "str" else x + .5 if h == "float" else x for h, x in zip(rule.hints, u)) for u in updates]
 
     def keep(mine, other):
         if mine is None:
@@ -496,7 +497,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="tq converge", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file")
     parser.add_argument("function", nargs="+")
-    parser.add_argument("--parts", metavar="NAME:TYPE,..", help="for a method: what there is to one update, each an int, a bool or a str")
+    parser.add_argument("--parts", metavar="NAME:TYPE,..", help="for a method: what there is to one update, each an int, a bool, a str or a float")
     parser.add_argument("--evidence", metavar="DIR", help="keep the TLA+ modules and the Rattle crates here")
     parser.add_argument("--tla", default=env("TQ_TLA_JAR"), metavar="JAR", help="tla2tools.jar ($TQ_TLA_JAR)")
     parser.add_argument("--rattle", default=env("TQ_RATTLE"), metavar="DIR", help="the folder rattle/ of Rattle's repository, built ($TQ_RATTLE)")
@@ -505,7 +506,7 @@ def main(argv=None):
     parser.add_argument("--root", default=env("TQ_BAZEL_ROOT"), metavar="DIR", help="Bazel's output root ($TQ_BAZEL_ROOT)")
     args = parser.parse_args(argv)
     parts = [tuple(p.strip().split(":", 1)) for p in (args.parts or "").split(",") if p.strip()]
-    if any(len(p) != 2 or not p[0].isidentifier() or p[0].startswith("_") or keyword.iskeyword(p[0]) or p[1] not in ("int", "bool", "str") for p in parts) \
+    if any(len(p) != 2 or not p[0].isidentifier() or p[0].startswith("_") or keyword.iskeyword(p[0]) or p[1] not in ("int", "bool", "str", "float") for p in parts) \
             or len({p[0] for p in parts}) != len(parts):
         parser.error("--parts is like clock:int,host:str,deleted:bool")
     lacks = cli.missing(args)
