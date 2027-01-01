@@ -349,10 +349,10 @@ Same == Etcd(active, short, count, leases)
 RECURSIVE Bits(_, _)
 Bits(v, r) == IF r < 0 THEN 0 ELSE (IF <<v, r>> \\in leases THEN 2 ^ r ELSE 0) + Bits(v, r - 1)
 
-\\* The node gets this answer, and goes on.  An answer that the table doesn't have is an error of the table.
-Goes(n, answer) == /\\ Assert(\\E w \\in Way[at[n]] : w[1] = answer, <<"no such answer", at[n], answer>>)
-                   /\\ \\E w \\in Way[at[n]] : w[1] % Late = answer /\\ at' = [at EXCEPT ![n] = w[2]]
-                   /\\ UNCHANGED <<out, again>>
+\\* The node gets this answer, and goes on.  An answer that the table doesn't have is said, and the table gets it.
+Goes(n, answer) == IF \\E w \\in Way[at[n]] : w[1] = answer
+                   THEN \\E w \\in Way[at[n]] : w[1] % Late = answer /\\ at' = [at EXCEPT ![n] = w[2]] /\\ UNCHANGED <<out, again>>
+                   ELSE PrintT(<<"no such answer", at[n], answer>>) /\\ FALSE
 Inside(a, c) == c <= {versions} /\\ (IF a = 0 THEN TRUE ELSE Waiting[a] <= 2)
 Put(n, a, s, c, l, answer) == Inside(a, c) /\\ Etcd(a, s, c, l) /\\ Goes(n, answer)
 Turn(n) == LET q == Request[at[n]] IN
@@ -393,12 +393,12 @@ def tlc(jar, text, nodes, can):
         for name, content in (("Etcd.tla", text), ("Etcd.cfg", config)):
             with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
                 handle.write(content)
-        run = subprocess.run(["java", "-XX:+UseParallelGC", "-Xss64m", "-Xmx3g", f"-Djava.io.tmpdir={folder}", "-cp", os.path.abspath(jar), "tlc2.TLC", "-workers", "2", "Etcd.tla"],
+        run = subprocess.run(["java", "-XX:+UseParallelGC", "-Xss64m", "-Xmx6g", f"-Djava.io.tmpdir={folder}", "-cp", os.path.abspath(jar), "tlc2.TLC", "-workers", "2", "Etcd.tla"],
                              cwd=folder, capture_output=True, text=True, timeout=1800)
     holds = "No error has been found" in run.stdout
-    lacks = re.search(r'"no such answer",\s*(\d+),\s*(\d+)', run.stdout)
-    if lacks:
-        return None, (int(lacks[1]), int(lacks[2]))
+    lacks = {(int(p), int(a)) for p, a in re.findall(r'"no such answer",\s*(\d+),\s*(\d+)', run.stdout)}
+    if lacks and holds:
+        return None, lacks
     if not holds and "Invariant Agree is violated" not in run.stdout:
         raise RuntimeError(run.stdout[-2500:] + run.stderr[-500:])
     return int((re.findall(r"([\d,]+) distinct states found", run.stdout) or ["0"])[-1].replace(",", "")), holds
@@ -422,10 +422,11 @@ def main():
             table = Table(args.folder, least, args.nodes, change)
             here, good = explore(table, args.nodes, versions, can)
             states, holds = tlc(os.environ["TQ_TLA_JAR"], module(table, args.nodes, versions), args.nodes, can)
-            while states is None:   # too many states for the search here, and TLC came to an answer that it hadn't seen
-                place, answer = holds
-                for late in (0, LATE) if table.places[place - 1][1][1] else (0,):
-                    table.step(place, answer + late)
+            while states is None:   # too many states for the search here, and TLC came to answers that it hadn't seen
+                print(f"    {len(holds)} more steps of the code", file=sys.stderr, flush=True)
+                for place, answer in sorted(holds):
+                    for late in (0, LATE) if table.places[place - 1][1][1] else (0,):
+                        table.step(place, answer + late)
                 states, holds = tlc(os.environ["TQ_TLA_JAR"], module(table, args.nodes, versions), args.nodes, can)
             agree = good or not holds if here is None else holds == good and (not holds or states == here)
             wrong += not agree or holds == args.plant
