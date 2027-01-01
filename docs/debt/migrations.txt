@@ -1,0 +1,21 @@
+$ python docs/debt/check_yoyo.py FOLDER      # yoyo-migrations 9.0.0, PostgreSQL 16
+holds  yoyo, 2 programs, nothing fails: Alone holds, Once holds (303 states)
+FAILS  yoyo, 2 programs, the migration fails once in one program: Alone fails, Once fails (656 states)
+       Alone:
+         program 1 asks for the lock
+         program 1 looks what was applied
+         program 1 gives the lock back
+         program 2 asks for the lock
+       Once:
+         program 1 asks for the lock
+         program 1 looks what was applied
+         program 1 gives the lock back
+         program 1 looks what was applied
+         program 1 applies the migration
+         program 2 asks for the lock
+         program 2 looks what was applied
+         program 2 applies the migration
+
+$ python docs/debt/check_yoyo.py FOLDER --fixed      # the flag is taken back also after an error
+holds  yoyo, 2 programs, nothing fails: Alone holds, Once holds (303 states)
+holds  yoyo, 2 programs, the migration fails once in one program: Alone holds, Once holds (1,053 states)

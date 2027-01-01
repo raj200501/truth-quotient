@@ -235,6 +235,10 @@ The second making and the error happened too on a real server.
 **The rate limiter limits 5.8.0** ([limits.txt](debt/limits.txt)) lets programs that ask at the same time go over the limit, with its sliding window on memcached ([check_limits.py](debt/check_limits.py)): when it checks again after it counted itself in, `min` stands where `max` should, so the last window isn't counted.
 On a real server ten got in where there was place for one.  With `max` none goes over in any order of two or three programs (`--fixed`), and one always gets in.  Its fixed window on memcached and on Redis, and its moving window on Redis, hold; its sliding window on Redis was not looked at.
 
+**Migrations of a database** ([migrations.txt](debt/migrations.txt)).  With yoyo-migrations 9.0.0 on PostgreSQL ([check_yoyo.py](debt/check_yoyo.py)), two programs never apply the same migration if nothing fails.
+If one fails inside `with backend.lock():` and the same program tries again with the same backend, it goes on without the lock, and the migration can be applied twice, as a flag isn't taken back after the error.  That happened too on a real server; if the flag is taken back, both hold (`--fixed`).
+What happens if a program crashes was not looked at.
+
 **Locks on files** ([files.txt](debt/files.txt)).  [check_files.py](debt/check_files.py) runs the library's own code on a real folder, for two programs that each try twice to get the lock, stops them before the operations on files that another one could notice,
 and tries every order; TLC goes through the same steps and has to find as many states.  `FileLock` and `SoftFileLock` of filelock 4.7.0, and `Lock`, `TemporaryFileLock` and `PidFileLock` of portalocker 4.5.0, hold: never do two programs have the lock,
 also if one crashes, or if a third one crashed while it had the lock and both want to take it over, and none is left behind if nothing crashes.  With one check of portalocker's `TemporaryFileLock` taken out, or with filelock not putting back the file of another program that it took away, two get in, and that is found.
