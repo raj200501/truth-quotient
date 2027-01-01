@@ -1,0 +1,14 @@
+$ python bug_reports/cacheops_stale.py HOST PORT USER DBNAME MODE      # django-cacheops 7.2, PostgreSQL 16, Redis
+cacheops sanity (INSIDEOUT=False): redis cache keys after a read: 3; cached read=[100]; after a write=[100, 200] (fresh=True)
+cacheops (INSIDEOUT=False): 60 reader/writer races. reads through the cache that disagreed with the real table: 0
+cacheops sanity (INSIDEOUT=True): redis cache keys after a read: 3; cached read=[100]; after a write=[100, 200] (fresh=True)
+cacheops (INSIDEOUT=True): 60 reader/writer races. reads through the cache that disagreed with the real table: 0
+
+$ tq debt docs/debt/cachecheck_rule.py --against docs/debt/cachecheck_never.py      # without what it assumes
+different    serves_stale_timecompare: serves_stale_timecompare(True): before True, after False
+proved       serves_stale_stampvalue
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
