@@ -1,0 +1,11 @@
+$ python bug_reports/pglock_mutex.py HOST PORT USER DBNAME      # django-pglock 1.8.0, PostgreSQL 16
+django-pglock: 8 workers contend for one advisory lock. peak holders at once: 1 (must be 1); workers that ran the section: 8 of 8
+
+$ tq debt docs/debt/advisory_rule.py --against docs/debt/advisory_never.py      # without what it assumes
+different    both_hold: both_hold(False): before True, after False
+proved       both_hold_advisory
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
