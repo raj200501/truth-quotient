@@ -1,0 +1,20 @@
+$ python docs/debt/check_throttle.py FOLDER      # django-ratelimit 4.1.0, Django REST framework 3.18.3, django-axes 9.1.1, django-defender 0.9.8, Redis
+holds  django-ratelimit, 1 in an hour, 3 requests: Once holds (206 states)
+FAILS  Django REST framework, SimpleRateThrottle, 1 in an hour, 3 requests: Once fails (310 states)
+         request 1 sends GET :1:k
+         request 2 sends GET :1:k
+         request 1 sends SET :1:k ]G@@a. EX 3600
+         request 1 is let through
+         request 2 sends SET :1:k ]G@@a. EX 3600
+         request 2 is let through
+holds  django-axes, AxesCacheHandler, 2 failed logins: Kept holds (13 states)
+holds  django-defender, 2 failed logins, of which 1 is allowed: Kept holds (35 states)
+
+$ tq debt docs/debt/limit_rule.py --against docs/debt/limit_never.py      # without what it assumes
+different    too_many: too_many(-1, 0, 1, 0): before True, after False
+proved       too_many_fixed
+             TLC: the same on all 81 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
