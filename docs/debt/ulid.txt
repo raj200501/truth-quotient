@@ -1,0 +1,14 @@
+$ python bug_reports/ulid_monotonic.py LIB      # python-ulid 4.2.0, ulid-py 1.1.0
+python-ulid: 5000 in a row from one thread: strictly increasing = True; all different = True
+python-ulid: 8 threads x 2000 sharing one generator: 16000 ids, 16000 different (no duplicates)
+ulid-py: 5000 in a row from one thread: strictly increasing = True; all different = True
+ulid-py: 8 threads x 2000 sharing one generator: 16000 ids, 16000 different (no duplicates)
+
+$ tq debt docs/debt/ulid_rule.py --against docs/debt/ulid_never.py      # without what it assumes
+proved       sorts_wrong
+             TLC: the same on all 4 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    sorts_wrong_fresh: sorts_wrong_fresh(False, True, False): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
