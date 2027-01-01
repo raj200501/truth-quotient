@@ -1,0 +1,11 @@
+$ python bug_reports/dramatiq_barrier.py      # dramatiq 2.2.1 Barrier, Redis
+dramatiq Barrier(parties=8): 40 trials, all 8 parties arrive at once. trials where != 1 party was the releaser: 0 of 40
+
+$ tq debt docs/debt/barrier_rule.py --against docs/debt/barrier_never.py      # without what it assumes
+proved       double_release
+             TLC: the same on all 9 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    double_release_offbyone: double_release_offbyone(-1, -1): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
