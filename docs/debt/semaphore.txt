@@ -1,55 +1,12 @@
-$ python docs/debt/check_semaphore.py FOLDER      # redis-rate-limiters 0.5.0, walrus 0.9.8, token-throttler 1.5.1, throttled-py 3.5.0, pyrate-limiter 4.6.0, pybreaker 1.4.1, redis 8.2.1
-holds  redis-rate-limiters, a semaphore for one, 3 programs, all are quick: Alone holds (1,477 states)
-FAILS  redis-rate-limiters, a semaphore for one, 3 programs, one may take longer than expiry: Alone fails (19,271 states)
-         program 1 sends script 'semaphore.lua'
-         program 1 sends LPOP {limiter}:semaphore:x
-         program 1 sends EXPIRE {limiter}:semaphore:x 3600 and EXPIRE {limiter}:semaphore:x-exists 3600
-         time goes on
-         program 2 sends script 'semaphore.lua'
-         program 2 sends LPOP {limiter}:semaphore:x
-FAILS  walrus, rate_limit, 2 programs, all are quick: Once fails (58 states)
-         program 1 sends LLEN limit:x
-         program 2 sends LLEN limit:x
-         program 1 sends LPUSH limit:x 1000000000
-         program 1 sends PEXPIRE limit:x 2000000
-         program 1 may, and does it
-         program 2 sends LPUSH limit:x 1000000000
-         program 2 sends PEXPIRE limit:x 2000000
-         program 2 may, and does it
-holds  walrus, rate_limit_lua, 2 programs, all are quick: Once holds (9 states)
-FAILS  token-throttler, 2 programs, all are quick: Once fails (20 states)
-         program 1 sends GET x:1000:1:2
-         program 2 sends GET x:1000:1:2
-         program 1 sends SETEX x:1000:1:2 1000 and the bucket
-         program 1 may, and does it
-         program 2 sends SETEX x:1000:1:2 1000 and the bucket
-         program 2 may, and does it
-FAILS  throttled-py, token_bucket, 3 per second, burst 1, 2 programs, all are quick: Once fails (9 states)
-         program 1 sends script 'token bucket'
-         program 1 may, and does it
-         program 2 sends script 'token bucket'
-         program 2 may, and does it
-holds  pyrate-limiter, RedisBucket, 2 programs, all are quick, and no time goes by: Once holds (16 states)
-FAILS  pyrate-limiter, RedisBucket, 2 programs, all are quick: Once fails (69 states)
-         time goes on
-         program 2 sends script 'put item'
-         program 1 sends script 'put item'
-         program 1 may, and does it
-         program 2 may, and does it
-FAILS  pybreaker, CircuitRedisStorage, 2 programs, all are quick: Once fails (1,499 states)
-         program 1 sends SETNX pybreaker:fail_counter 0
-         program 1 sends SETNX pybreaker:success_counter 0
-         program 1 sends SETNX pybreaker:state closed
-         program 1 sends GET pybreaker:state
-         program 1 sends GET pybreaker:state
-         program 1 sends GET pybreaker:opened_at
-         program 1 sends SET pybreaker:success_counter 0
-         program 1 sends SET pybreaker:state half-open
-         program 1 sends GET pybreaker:state
-         program 1 may, and does it
-         program 2 sends SETNX pybreaker:fail_counter 0
-         program 2 sends SETNX pybreaker:success_counter 0
-         program 2 sends SETNX pybreaker:state closed
-         program 2 sends GET pybreaker:state
-         program 2 sends GET pybreaker:state
-         program 2 may, and does it
+$ python bug_reports/dramatiq_semaphore.py      # dramatiq 2.2.1 ConcurrentRateLimiter, Redis
+dramatiq ConcurrentRateLimiter(limit=3): 10 workers.
+  peak holders at once: 3 (must be <= 3); times over the limit: 0; total acquisitions: 57
+
+$ tq debt docs/debt/pool_rule.py --against docs/debt/pool_never.py      # the same capacity rule as the pool
+proved       over_capacity
+             TLC: the same on all 9 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    over_capacity_nolimit: over_capacity_nolimit(0, -1): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
