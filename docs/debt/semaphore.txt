@@ -1,0 +1,19 @@
+$ python docs/debt/check_semaphore.py FOLDER      # redis-rate-limiters 0.5.0, walrus 0.9.8, redis 8.2.1
+holds  redis-rate-limiters, a semaphore for one, 3 programs, all are quick: Alone holds (1,477 states)
+FAILS  redis-rate-limiters, a semaphore for one, 3 programs, one may take longer than expiry: Alone fails (19,271 states)
+         program 1 sends script 'semaphore.lua'
+         program 1 sends LPOP {limiter}:semaphore:x
+         program 1 sends EXPIRE {limiter}:semaphore:x 3600 and EXPIRE {limiter}:semaphore:x-exists 3600
+         time goes on
+         program 2 sends script 'semaphore.lua'
+         program 2 sends LPOP {limiter}:semaphore:x
+FAILS  walrus, rate_limit, 2 programs, all are quick: Once fails (58 states)
+         program 1 sends LLEN limit:x
+         program 2 sends LLEN limit:x
+         program 1 sends LPUSH limit:x 1000000000
+         program 1 sends PEXPIRE limit:x 2000000
+         program 1 may, and does it
+         program 2 sends LPUSH limit:x 1000000000
+         program 2 sends PEXPIRE limit:x 2000000
+         program 2 may, and does it
+holds  walrus, rate_limit_lua, 2 programs, all are quick: Once holds (9 states)
