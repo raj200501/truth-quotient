@@ -1,0 +1,145 @@
+$ python docs/debt/check_diskcache.py FOLDER      # diskcache 5.6.4
+FAILS  DiskCache; program 1 sets; program 2 reads: There fails, Whole holds (35 states)
+       There:
+         program 1 makes new 1.1
+         program 1 sends BEGIN IMMEDIATE
+         program 1 sends SELECT rowid, filename FROM Cache WHERE key = ? AND raw = ?
+         program 1 sends UPDATE Cache SET store_time = ?, expire_time = ?, access_time = ?, access_count = ?, tag = ?, size =..
+         program 1 sends SELECT filename FROM Cache WHERE expire_time IS NOT NULL AND expire_time < ? ORDER BY expire_time LI..
+         program 1 sends PRAGMA page_count
+         program 1 sends SELECT value FROM Settings WHERE key = ?
+         program 2 sends SELECT rowid, expire_time, tag, mode, filename, value FROM Cache WHERE key = ? AND raw = ? AND (expi..
+         program 1 sends COMMIT
+         program 1 takes out old
+         program 2 opens old
+FAILS  DiskCache; program 1 sets; program 2 reads; one may be killed: There fails, Whole holds (86 states)
+       There:
+         program 1 makes new 1.1
+         program 1 sends BEGIN IMMEDIATE
+         program 1 sends SELECT rowid, filename FROM Cache WHERE key = ? AND raw = ?
+         program 1 sends UPDATE Cache SET store_time = ?, expire_time = ?, access_time = ?, access_count = ?, tag = ?, size =..
+         program 1 sends SELECT filename FROM Cache WHERE expire_time IS NOT NULL AND expire_time < ? ORDER BY expire_time LI..
+         program 1 sends PRAGMA page_count
+         program 1 sends SELECT value FROM Settings WHERE key = ?
+         program 2 sends SELECT rowid, expire_time, tag, mode, filename, value FROM Cache WHERE key = ? AND raw = ? AND (expi..
+         program 1 sends COMMIT
+         program 1 takes out old
+         program 2 opens old
+FAILS  DiskCache; program 1 sets; program 2 sets; program 3 reads: There fails, Whole holds (324 states)
+       There:
+         program 1 makes new 1.1
+         program 1 sends BEGIN IMMEDIATE
+         program 1 sends SELECT rowid, filename FROM Cache WHERE key = ? AND raw = ?
+         program 1 sends UPDATE Cache SET store_time = ?, expire_time = ?, access_time = ?, access_count = ?, tag = ?, size =..
+         program 1 sends SELECT filename FROM Cache WHERE expire_time IS NOT NULL AND expire_time < ? ORDER BY expire_time LI..
+         program 1 sends PRAGMA page_count
+         program 1 sends SELECT value FROM Settings WHERE key = ?
+         program 3 sends SELECT rowid, expire_time, tag, mode, filename, value FROM Cache WHERE key = ? AND raw = ? AND (expi..
+         program 1 sends COMMIT
+         program 1 takes out old
+         program 3 opens old
+FAILS  DiskCache; program 1 sets; program 2 sets; program 3 reads; one may be killed: There fails, Whole holds (1,318 states)
+       There:
+         program 1 makes new 1.1
+         program 1 sends BEGIN IMMEDIATE
+         program 1 sends SELECT rowid, filename FROM Cache WHERE key = ? AND raw = ?
+         program 1 sends UPDATE Cache SET store_time = ?, expire_time = ?, access_time = ?, access_count = ?, tag = ?, size =..
+         program 1 sends SELECT filename FROM Cache WHERE expire_time IS NOT NULL AND expire_time < ? ORDER BY expire_time LI..
+         program 1 sends PRAGMA page_count
+         program 1 sends SELECT value FROM Settings WHERE key = ?
+         program 3 sends SELECT rowid, expire_time, tag, mode, filename, value FROM Cache WHERE key = ? AND raw = ? AND (expi..
+         program 1 sends COMMIT
+         program 1 takes out old
+         program 3 opens old
+FAILS  DiskCache; program 1 sets, and rolls back; program 2 reads: There fails, Whole fails (32 states)
+       Whole:
+         program 1 sends BEGIN IMMEDIATE
+         program 1 makes new 1.1
+         program 1 sends SELECT rowid, filename FROM Cache WHERE key = ? AND raw = ?
+         program 1 sends UPDATE Cache SET store_time = ?, expire_time = ?, access_time = ?, access_count = ?, tag = ?, size =..
+         program 1 sends SELECT filename FROM Cache WHERE expire_time IS NOT NULL AND expire_time < ? ORDER BY expire_time LI..
+         program 1 sends PRAGMA page_count
+         program 1 sends SELECT value FROM Settings WHERE key = ?
+         program 1 takes out old
+       There:
+         program 1 sends BEGIN IMMEDIATE
+         program 1 makes new 1.1
+         program 1 sends SELECT rowid, filename FROM Cache WHERE key = ? AND raw = ?
+         program 1 sends UPDATE Cache SET store_time = ?, expire_time = ?, access_time = ?, access_count = ?, tag = ?, size =..
+         program 1 sends SELECT filename FROM Cache WHERE expire_time IS NOT NULL AND expire_time < ? ORDER BY expire_time LI..
+         program 1 sends PRAGMA page_count
+         program 1 sends SELECT value FROM Settings WHERE key = ?
+         program 1 takes out old
+         program 2 sends SELECT rowid, expire_time, tag, mode, filename, value FROM Cache WHERE key = ? AND raw = ? AND (expi..
+         program 2 opens old
+FAILS  DiskCache; program 1 sets, and rolls back; program 2 reads; one may be killed: There fails, Whole fails (80 states)
+       Whole:
+         program 1 sends BEGIN IMMEDIATE
+         program 1 makes new 1.1
+         program 1 sends SELECT rowid, filename FROM Cache WHERE key = ? AND raw = ?
+         program 1 sends UPDATE Cache SET store_time = ?, expire_time = ?, access_time = ?, access_count = ?, tag = ?, size =..
+         program 1 sends SELECT filename FROM Cache WHERE expire_time IS NOT NULL AND expire_time < ? ORDER BY expire_time LI..
+         program 1 sends PRAGMA page_count
+         program 1 sends SELECT value FROM Settings WHERE key = ?
+         program 1 takes out old
+       There:
+         program 1 sends BEGIN IMMEDIATE
+         program 1 makes new 1.1
+         program 1 sends SELECT rowid, filename FROM Cache WHERE key = ? AND raw = ?
+         program 1 sends UPDATE Cache SET store_time = ?, expire_time = ?, access_time = ?, access_count = ?, tag = ?, size =..
+         program 1 sends SELECT filename FROM Cache WHERE expire_time IS NOT NULL AND expire_time < ? ORDER BY expire_time LI..
+         program 1 sends PRAGMA page_count
+         program 1 sends SELECT value FROM Settings WHERE key = ?
+         program 1 takes out old
+         program 2 sends SELECT rowid, expire_time, tag, mode, filename, value FROM Cache WHERE key = ? AND raw = ? AND (expi..
+         program 2 opens old
+FAILS  DiskCache; program 1 deletes, and rolls back; program 2 reads: There fails, Whole fails (20 states)
+       Whole:
+         program 1 sends BEGIN IMMEDIATE
+         program 1 sends SELECT rowid, filename FROM Cache WHERE key = ? AND raw = ? AND (expire_time IS NULL OR expire_time ..
+         program 1 sends DELETE FROM Cache WHERE rowid = ?
+         program 1 takes out old
+       There:
+         program 1 sends BEGIN IMMEDIATE
+         program 1 sends SELECT rowid, filename FROM Cache WHERE key = ? AND raw = ? AND (expire_time IS NULL OR expire_time ..
+         program 1 sends DELETE FROM Cache WHERE rowid = ?
+         program 1 takes out old
+         program 2 sends SELECT rowid, expire_time, tag, mode, filename, value FROM Cache WHERE key = ? AND raw = ? AND (expi..
+         program 2 opens old
+FAILS  DiskCache; program 1 deletes, and rolls back; program 2 reads; one may be killed: There fails, Whole fails (48 states)
+       Whole:
+         program 1 sends BEGIN IMMEDIATE
+         program 1 sends SELECT rowid, filename FROM Cache WHERE key = ? AND raw = ? AND (expire_time IS NULL OR expire_time ..
+         program 1 sends DELETE FROM Cache WHERE rowid = ?
+         program 1 takes out old
+       There:
+         program 1 sends BEGIN IMMEDIATE
+         program 1 sends SELECT rowid, filename FROM Cache WHERE key = ? AND raw = ? AND (expire_time IS NULL OR expire_time ..
+         program 1 sends DELETE FROM Cache WHERE rowid = ?
+         program 1 takes out old
+         program 2 sends SELECT rowid, expire_time, tag, mode, filename, value FROM Cache WHERE key = ? AND raw = ? AND (expi..
+         program 2 opens old
+
+$ python docs/debt/check_diskcache.py FOLDER --fixed
+holds  DiskCache, fixed; program 1 sets; program 2 reads: There holds, Whole holds (38 states)
+holds  DiskCache, fixed; program 1 sets; program 2 reads; one may be killed: There holds, Whole holds (92 states)
+holds  DiskCache, fixed; program 1 sets; program 2 sets; program 3 reads: There holds, Whole holds (412 states)
+holds  DiskCache, fixed; program 1 sets; program 2 sets; program 3 reads; one may be killed: There holds, Whole holds (1,582 states)
+holds  DiskCache, fixed; program 1 sets, and rolls back; program 2 reads: There holds, Whole holds (27 states)
+holds  DiskCache, fixed; program 1 sets, and rolls back; program 2 reads; one may be killed: There holds, Whole holds (69 states)
+holds  DiskCache, fixed; program 1 deletes, and rolls back; program 2 reads: There holds, Whole holds (15 states)
+holds  DiskCache, fixed; program 1 deletes, and rolls back; program 2 reads; one may be killed: There holds, Whole holds (37 states)
+
+$ tq debt docs/debt/lock_rule.py --against docs/debt/lock_never.py      # without what it assumes
+proved       rlock_steals
+             TLC: the same on all 27 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       rlock_frees
+             TLC: the same on all 27 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    lock_frees: lock_frees(-1, 1): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+3 proved, 1 different
+
+$ python docs/debt/lock_rule.py FOLDER
+the same as the library in all 81 cases that were tried
