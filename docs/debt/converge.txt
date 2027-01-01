@@ -126,3 +126,16 @@ diverges     ConfigResource.__lt__: two replicas get the same updates and differ
              replica 1 gets (1, 'a') and has (1, 'a')
              replica 2 gets (1, 'a') and has (1, 'a')
              replica 2 gets (0, 'b') and has (0, 'b')
+
+$ tq converge docs/debt/conan_item.py before before_fixed      # how Conan 2.36.0 compares one item of a version, and how it could; without what each assumes
+diverges     before: two replicas get the same updates and differ
+             replica 1 gets (False, 0, 'b') and has (False, 0, 'b')
+             replica 2 gets (False, 0, 'b') and has (False, 0, 'b')
+             replica 1 gets (True, 1, 'a') and has (True, 1, 'a')
+             replica 1 gets (False, 1, 'a') and has (False, 1, 'a')
+             replica 2 syncs from replica 1 and has (False, 0, 'b')
+converges    before_fixed
+             TLC: two replicas always agree, in all 373,248 states with three updates of [0, 1, 2]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
