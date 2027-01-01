@@ -1,0 +1,63 @@
+$ python docs/debt/check_sqlite_queues.py FOLDER      # persist-queue 1.1.0, liteq 0.2.1
+FAILS  persist-queue, SQLiteAckQueue, auto_resume=False, nothing fails: Kept holds, Once fails (58 states)
+       Once:
+         worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
+         worker 1 sends SELECT _id, data, timestamp, status FROM `ack_queue_default` WHERE _id > 0 AND status < 2 ORDER BY _id ASC LIM..
+         worker 2 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
+         worker 2 sends SELECT _id, data, timestamp, status FROM `ack_queue_default` WHERE _id > 0 AND status < 2 ORDER BY _id ASC LIM..
+         worker 1 sends UPDATE `ack_queue_default` SET status = ? WHERE _id = ?
+         worker 1 does the job
+         worker 2 sends UPDATE `ack_queue_default` SET status = ? WHERE _id = ?
+         worker 2 does the job
+FAILS  persist-queue, SQLiteAckQueue, auto_resume=False, a worker may crash: Kept fails, Once fails (138 states)
+       Kept:
+         worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
+         worker 1 sends SELECT _id, data, timestamp, status FROM `ack_queue_default` WHERE _id > 0 AND status < 2 ORDER BY _id ASC LIM..
+         worker 1 sends UPDATE `ack_queue_default` SET status = ? WHERE _id = ?
+         worker 1 crashes
+       Once:
+         worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
+         worker 1 sends SELECT _id, data, timestamp, status FROM `ack_queue_default` WHERE _id > 0 AND status < 2 ORDER BY _id ASC LIM..
+         worker 2 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
+         worker 2 sends SELECT _id, data, timestamp, status FROM `ack_queue_default` WHERE _id > 0 AND status < 2 ORDER BY _id ASC LIM..
+         worker 1 sends UPDATE `ack_queue_default` SET status = ? WHERE _id = ?
+         worker 1 does the job
+         worker 2 sends UPDATE `ack_queue_default` SET status = ? WHERE _id = ?
+         worker 2 does the job
+FAILS  persist-queue, SQLiteAckQueue, auto_resume=True, nothing fails: Kept holds, Once fails (257 states)
+       Once:
+         worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
+         worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status = ?
+         worker 1 sends UPDATE `ack_queue_default` set status = ? WHERE status = ?
+         worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
+         worker 1 sends SELECT _id, data, timestamp, status FROM `ack_queue_default` WHERE _id > 0 AND status < 2 ORDER BY _id ASC LIM..
+         worker 1 sends UPDATE `ack_queue_default` SET status = ? WHERE _id = ?
+         worker 1 does the job
+         worker 2 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
+         worker 2 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status = ?
+         worker 2 sends UPDATE `ack_queue_default` set status = ? WHERE status = ?
+         worker 2 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
+         worker 2 sends SELECT _id, data, timestamp, status FROM `ack_queue_default` WHERE _id > 0 AND status < 2 ORDER BY _id ASC LIM..
+         worker 2 sends UPDATE `ack_queue_default` SET status = ? WHERE _id = ?
+         worker 2 does the job
+FAILS  persist-queue, SQLiteAckQueue, auto_resume=True, a worker may crash: Kept holds, Once fails (595 states)
+       Once:
+         worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
+         worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status = ?
+         worker 1 sends UPDATE `ack_queue_default` set status = ? WHERE status = ?
+         worker 1 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
+         worker 1 sends SELECT _id, data, timestamp, status FROM `ack_queue_default` WHERE _id > 0 AND status < 2 ORDER BY _id ASC LIM..
+         worker 1 sends UPDATE `ack_queue_default` SET status = ? WHERE _id = ?
+         worker 1 does the job
+         worker 2 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
+         worker 2 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status = ?
+         worker 2 sends UPDATE `ack_queue_default` set status = ? WHERE status = ?
+         worker 2 sends SELECT COUNT(_id) FROM `ack_queue_default` WHERE status < ?
+         worker 2 sends SELECT _id, data, timestamp, status FROM `ack_queue_default` WHERE _id > 0 AND status < 2 ORDER BY _id ASC LIM..
+         worker 2 sends UPDATE `ack_queue_default` SET status = ? WHERE _id = ?
+         worker 2 does the job
+holds  liteq, 2 workers, nothing fails: Kept holds, Once holds (31 states)
+FAILS  liteq, 2 workers, a worker may crash: Kept fails, Once holds (74 states)
+       Kept:
+         worker 1 sends UPDATE tasks SET status='running', worker_id=? WHERE id = ( SELECT id FROM tasks WHERE status='pending' AND qu..
+         worker 1 crashes
