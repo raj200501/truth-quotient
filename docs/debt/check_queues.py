@@ -1,8 +1,8 @@
 """Job queues from PyPI on a real Redis server, under TLC: is a job lost, or done twice, if a worker crashes or stalls?
 
-  python docs/debt/check_queues.py FOLDER      needs $TQ_TLA_JAR and redis-server
+  python docs/debt/check_queues.py FOLDER [dramatiq] [huey] [rq]      needs $TQ_TLA_JAR and redis-server
 
-FOLDER has dramatiq, huey and redis, unpacked.  Two workers take one job from a queue, by the library's own code.  Every command that they send,
+FOLDER has dramatiq, huey, rq with croniter and what that needs (in rq_needs), and redis, unpacked.  Two workers take one job from a queue, by the library's own code.  Every command that they send,
 scripts too, is run by a real Redis server, once for every content of the server that comes up, and TLC gets that as a table.  So neither
 the library nor Redis is written down by hand, but only how a worker uses its library (take, work, acknowledge), and time: it goes on in one step, which is longer
 than what the library waits before it takes a worker for dead.
@@ -11,6 +11,7 @@ than what the library waits before it takes a worker for dead.
   Once    no job is done twice"""
 import collections
 import itertools
+import logging
 import os
 import pickle
 import re
@@ -22,6 +23,7 @@ import time
 import types
 
 FAR = 10 ** 9
+SOON = 3600   # seconds: a key that lasts no longer is gone when time has gone on
 CASES = [("nothing fails", ()), ("a worker may crash", ("Crash",)), ("a worker may stall, and go on", ("Stall",))]
 
 
@@ -34,6 +36,7 @@ class Worker:
 
     def __init__(self, library, me, way):
         self.library, self.me, self.holding, self.sending, self.halted, self.at = library, me, 0, 0, False, None
+        self.late = 0
         self.go, self.rests, self.answer = threading.Semaphore(0), threading.Semaphore(0), None
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
@@ -60,7 +63,11 @@ class Worker:
         if self.halted:
             raise Halt
         self.sending = int(request[0] == "clock")   # it has read the clock for a command that it is about to send
-        return pickle.loads(self.answer)
+        answer = pickle.loads(self.answer)
+        if request[0] != "clock":
+            return answer
+        self.late = answer
+        return answer
 
     def give(self, answer):
         self.answer = answer
@@ -84,9 +91,11 @@ class Redis:
         out = []
         for key in sorted(self.raw.keys()):
             kind = self.raw.type(key)
+            if kind == b"stream":   # rq's results; their ids are times
+                continue
             value = {b"string": lambda: self.raw.get(key), b"list": lambda: tuple(self.raw.lrange(key, 0, -1)), b"set": lambda: tuple(sorted(self.raw.smembers(key))),
                      b"hash": lambda: tuple(sorted(self.raw.hgetall(key).items())), b"zset": lambda: tuple((m, self.score(s)) for m, s in self.raw.zrange(key, 0, -1, withscores=True))}[kind]()
-            out.append((key, kind, value))
+            out.append((key, kind, value, 0 if (ttl := self.raw.ttl(key)) < 0 else SOON if ttl <= SOON else 10 * SOON))
         return tuple(out)
 
     def score(self, s):
@@ -96,7 +105,9 @@ class Redis:
 
     def put(self, content, due=False):
         self.raw.flushall()
-        for key, kind, value in content:
+        for key, kind, value, ttl in content:
+            if due and ttl == SOON:
+                continue
             if kind == b"string":
                 self.raw.set(key, value)
             elif kind == b"list":
@@ -107,30 +118,59 @@ class Redis:
                 self.raw.hset(key, mapping=dict(value))
             else:
                 self.raw.zadd(key, {m: (time.time() + (-1000 if s == ("due",) or due else 1000)) * 1e6 if isinstance(s, tuple) else s for m, s in value})
+            if ttl:
+                self.raw.expire(key, ttl)
 
     def do(self, request):
         what, *commands = request
         if what == "one":
-            return self.raw.execute_command(*commands)
+            return self.raw.execute_command(*commands[0][0], **dict(commands[0][1]))
+        if what == "watch":
+            return tuple((key, self.raw.dump(key)) for key in commands)
+        watched, *commands = commands
+        if any(self.raw.dump(key) != was for key, was in watched):
+            return "changed"
         pipe = self.raw.pipeline()
-        for c in commands:
-            pipe.execute_command(*c)
+        for args, options in commands:
+            pipe.execute_command(*args, **dict(options))
         return pipe.execute()
 
 
 def clients(redis):
     """redis.Redis, whose commands go through the worker"""
+    command = lambda args, options: (tuple(args), tuple(sorted((k, v) for k, v in options.items() if isinstance(v, (bool, int, str)))))   # noqa: E731
+
     class Pipe(redis.client.Pipeline):
+        watched = ()
+
+        def immediate_execute_command(self, *args, **options):
+            if args[0] == "WATCH":
+                self.watched += self.worker.ask("watch", *args[1:])
+                self.watching = True
+                return True
+            return self.worker.ask("one", command(args, options))
+
+        def reset(self):
+            self.command_stack, self.watching, self.explicit_transaction, self.watched = [], False, False, ()
+
         def execute(self, raise_on_error=True):
-            commands = [tuple(c[0]) for c in self.command_stack]
+            commands, watched = [command(*c) for c in self.command_stack], self.watched
             self.reset()
-            return self.worker.ask("all", *commands)
+            if not commands:
+                return []
+            answer = self.worker.ask("all", watched, *commands)
+            if answer == "changed":
+                raise redis.exceptions.WatchError("Watched variable changed.")
+            return answer
 
     class Client(redis.Redis):
         def execute_command(self, *args, **options):
             if args[0] in ("BRPOP", "BZPOPMIN"):   # don't wait, as the worker asks again
                 args = (*args[:-1], 0.001)
-            return self.worker.ask("one", *args)
+            answer = self.worker.ask("one", command(args, options))
+            if args[0] in ("LPOP", "LMOVE") and answer:   # rq has the job, and sends more before it works on it
+                self.worker.holding = 1
+            return answer
 
         def pipeline(self, transaction=True, shard_hint=None):
             pipe = Pipe(self.connection_pool, self.response_callbacks, transaction, shard_hint)
@@ -178,7 +218,7 @@ class Dramatiq:
                 worker.holding = 0
 
     def kept(self, content):
-        has = {k: v for k, _, v in content}
+        has = {k: v for k, _, v, _ in content}
         beats = {m for m, _ in has.get(b"dramatiq:__heartbeats__", ())}
         waits = b"job1" in has.get(b"dramatiq:jobs", ()) or any(k.startswith(b"dramatiq:__acks__.") and b"job1" in v and k.split(b".")[1] in beats for k, v in has.items())
         return waits and b"job1" in dict(has.get(b"dramatiq:jobs.msgs", ()))
@@ -214,9 +254,62 @@ class Huey:
                 worker.holding = 0
 
     def kept(self, content):
-        has = {k: v for k, _, v in content}
+        has = {k: v for k, _, v, _ in content}
         leased = {m for k in (b"huey.leases.q", b"huey.dlq.q") for m, _ in has.get(k, ())}
         return b"job1" in has.get(b"huey.redis.q", ()) or any(r in leased for r, _ in has.get(b"huey.lease_items.q", ()))
+
+
+class Rq:
+    """rq asks for the time at every step.  Here a worker looks at the clock once in each round, and before it ends a job"""
+    def __init__(self, redis, queues):
+        import rq
+        import rq.utils
+        self.module, self.Client, self.queues = rq, clients(redis), queues
+        self.name = f"rq, a worker for {'one queue' if len(queues) == 1 else 'two queues'}"
+        if hasattr(rq, "tq_me"):   # all that follows is done once
+            self.me = rq.tq_me
+            return
+        self.me = rq.tq_me = threading.local()
+        real = rq.utils.datetime
+
+        class Clock(real.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return real.datetime(2027, 1, 1, tzinfo=real.timezone.utc) + real.timedelta(seconds=7200 * getattr(getattr(self.me, "worker", None), "late", 0))
+        rq.utils.datetime = types.SimpleNamespace(datetime=Clock, timezone=real.timezone, timedelta=real.timedelta)
+        rq.queue.get_version = rq.worker.base.get_version = lambda connection: (7, 0, 15)
+        rq.worker.base.BaseWorker.procline = lambda *_: None
+        rq.executions.uuid4 = lambda: types.SimpleNamespace(hex=f"run{self.me.worker.me}{self.me.turn}")
+        rq.queue.uuid = types.SimpleNamespace(uuid4=lambda: "u")
+        logging.disable(logging.CRITICAL)
+        jobs = sys.modules["tq_jobs"] = types.ModuleType("tq_jobs")
+        jobs.job = lambda: (self.me.worker.ask("work"), self.me.worker.ask("clock")) and None
+
+    def fill(self, raw):
+        self.me.worker = None
+        self.module.Queue("q", connection=raw).enqueue("tq_jobs.job", job_id="job1", result_ttl=0)
+
+    def work(self, worker):
+        self.me.worker, self.me.turn = worker, 0
+        client = self.Client()
+        client.worker = worker
+        quiet = type("Never", (self.module.timeouts.BaseDeathPenalty,), {"setup_death_penalty": lambda s: None, "cancel_death_penalty": lambda s: None})
+        w = self.module.SimpleWorker([self.module.Queue(q, connection=client) for q in self.queues], name=f"w{worker.me}", connection=client, prepare_for_work=False)
+        w.death_penalty_class = quiet
+        for self.me.turn in range(1 + worker.me):   # the second cleans up, which a worker does every ten minutes
+            worker.ask("clock")
+            if worker.me:
+                w.clean_registries()
+            found = w.queue_class.dequeue_any(w.queues, None, connection=client, job_class=w.job_class, serializer=w.serializer, death_penalty_class=quiet)
+            if found:
+                worker.holding = 1
+                w.execute_job(*found)
+                worker.holding = 0
+
+    def kept(self, content):
+        has = {k: v for k, _, v, _ in content}
+        places = [has.get(b"rq:queue:q", ()), has.get(b"rq:queue:q:intermediate", ()), [m.split(b":")[0] for m, _ in has.get(b"rq:wip:q", ())], [m for m, _ in has.get(b"rq:failed:q", ())]]
+        return b"rq:job:job1" in has and any(b"job1" in p for p in places)
 
 
 class Table:
@@ -385,18 +478,18 @@ def words(step):
         return what
     if isinstance(what, str):
         return f"worker {who + 1} {what}"
-    shown = " and ".join(" ".join(a.decode() if isinstance(a, bytes) else str(a) for a in c)[:60] for c in (what[1:] if what[0] == "all" else [what[1:]]))
-    if "EVALSHA" in shown:   # the script and its words
-        args = [a.decode() if isinstance(a, bytes) else str(a) for a in what[1:]]
-        shown = "script " + (next((a for a in args if a in ("fetch", "ack", "enqueue")), None) or args[1][:8])
+    sent = [[a.decode(errors="replace") if isinstance(a, bytes) else str(a) for a in c[0]] for c in (what[2:] if what[0] == "all" else what[1:] if what[0] == "one" else [])]
+    shown = " and ".join(" ".join(c)[:60] for c in sent) or what[0]
+    if sent and sent[0][0] == "EVALSHA":   # the script and its words
+        shown = "script " + (next((a for a in sent[0] if a in ("fetch", "ack", "enqueue")), None) or sent[0][1][:8])
     return f"worker {who + 1} sends {shown}"
 
 
 def main():
-    for package in ("dramatiq", "huey", "redis"):
+    for package in ("dramatiq", "huey", "rq", "rq_needs", "redis"):
         sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), package))
     import redis
-    wrong = 0
+    wrong, only = 0, sys.argv[2:]
     with tempfile.TemporaryDirectory() as folder:
         socket = os.path.join(folder, "redis.sock")
         process = subprocess.Popen(["redis-server", "--port", "0", "--unixsocket", socket, "--save", "", "--dir", folder], stdout=subprocess.DEVNULL)
@@ -404,11 +497,13 @@ def main():
             while not os.path.exists(socket):
                 time.sleep(.05)
             server = Redis(redis, socket)
-            libraries = [Dramatiq(redis), Huey(redis, False), Huey(redis, True)]
-            for library in libraries:   # the scripts are there, as on a server that is in use
+            libraries = [Dramatiq(redis), Huey(redis, False), Huey(redis, True), Rq(redis, ['q']), Rq(redis, ['q', 'other'])]
+            for library in libraries[:3]:   # the scripts are there, as on a server that is in use
                 for thing in vars(library.broker(server.raw, 0)).get("scripts", {}).values() if isinstance(library, Dramatiq) else [getattr(library.storage(server.raw), n) for n in ("_reserve", "_sweep")]:
                     server.raw.script_load(thing.script)
             for library, (when, can) in itertools.product(libraries, CASES):
+                if only and not any(library.name.startswith(o) for o in only):
+                    continue
                 table = Table(library, server)
                 states, found = search(table, can)
                 text, rules = module(table), ("Kept", "Once")

@@ -172,14 +172,19 @@ Without a journal, which is the default, a node that restarts has forgotten its 
 
 Timers and the network are stand-ins in both, and so are the files of raftos; it wasn't run on real machines or reported.  There is no Rattle proof.
 
-**Two job queues** ([queues.txt](debt/queues.txt)).  [check_queues.py](debt/check_queues.py) has two workers take one job by the library's own code, and every command that they send
+**Three job queues** ([queues.txt](debt/queues.txt)).  [check_queues.py](debt/check_queues.py) has two workers take one job by the library's own code, and every command that they send
 is run by a real Redis server, so neither side is written by hand.  If nothing fails, all do the job once.  If a worker crashes, or stalls for longer than the library waits:
 
 - dramatiq 2.2.1 never loses the job, but may do it twice;
 - huey 3.6.1, as it is by default, loses it if the worker crashes after it took it; with `acks=True` it is neither lost nor done twice: it is put aside, until somebody asks for it
   to be done again.
 
-That is how such queues are meant, and no bug: a job has to bear being done twice, or being lost.  One job and two workers that look twice; retries and delays were not looked at.
+That is how such queues are meant, and no bug: a job has to bear being done twice, or being lost.
+
+- rq 3.1.0 with a worker for one queue: the job is neither lost nor done twice, but ends among the failed ones.  With a worker for two queues it is lost if the worker crashes right after it took it,
+  and rq goes on saying that it is queued.  That happened too when a real worker was killed there.  rq's own description recommends several queues, and doesn't warn of this.
+
+One job and two workers, of which one cleans up in rq; retries and delays were not looked at.
 
 What `tq converge` does not say:
 

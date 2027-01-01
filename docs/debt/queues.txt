@@ -1,4 +1,4 @@
-$ python docs/debt/check_queues.py FOLDER      # dramatiq 2.2.1, huey 3.6.1, redis 8.2.1, Redis server 7.0.15
+$ python docs/debt/check_queues.py FOLDER      # dramatiq 2.2.1, huey 3.6.1, rq 3.1.0, redis 8.2.1, Redis server 7.0.15
 holds  dramatiq, nothing fails: Kept holds, Once holds (200 states)
 FAILS  dramatiq, a worker may crash: Kept holds, Once fails (636 states)
        Once:
@@ -24,3 +24,12 @@ holds  huey, as it is by default, a worker may stall, and go on: Kept holds, Onc
 holds  huey, acks=True, nothing fails: Kept holds, Once holds (102 states)
 holds  huey, acks=True, a worker may crash: Kept holds, Once holds (302 states)
 holds  huey, acks=True, a worker may stall, and go on: Kept holds, Once holds (162 states)
+holds  rq, a worker for one queue, nothing fails: Kept holds, Once holds (10,440 states)
+holds  rq, a worker for one queue, a worker may crash: Kept holds, Once holds (34,595 states)
+holds  rq, a worker for one queue, a worker may stall, and go on: Kept holds, Once holds (89,157 states)
+holds  rq, a worker for two queues, nothing fails: Kept holds, Once holds (7,691 states)
+FAILS  rq, a worker for two queues, a worker may crash: Kept fails, Once holds (28,089 states)
+       Kept:
+         worker 1 sends LPOP rq:queue:q
+         worker 1 crashes
+holds  rq, a worker for two queues, a worker may stall, and go on: Kept holds, Once holds (69,795 states)
