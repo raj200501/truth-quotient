@@ -1,0 +1,52 @@
+$ python docs/debt/check_buildbot.py FOLDER      # buildbot 4.3.0, sqlalchemy 2.1.10, SQLite
+holds  buildbot, 2 masters, nothing fails: Kept holds, Once holds (265 states)
+FAILS  buildbot, 2 masters, a master may crash: Kept fails, Once holds (1,571 states)
+       Kept:
+         master 1: setMasterState, of master 1
+         master 1: getMasters
+         master 1: getBuildRequests
+         master 1: _claim_buildrequests_for_master, of master 1
+         master 1 crashes
+         time goes on
+         master 2: setMasterState, of master 2
+         master 2: getMasters
+         master 2: setMasterState, of master 1
+         master 2: getBuildRequests
+         master 2: _unclaim_buildrequests_for_master, of master 2
+holds  buildbot, 2 masters, a master may stall, and go on: Kept holds, Once holds (10,952 states)
+
+$ python docs/debt/check_buildbot.py FOLDER --fixed
+holds  buildbot, 2 masters, put right, nothing fails: Kept holds, Once holds (265 states)
+FAILS  buildbot, 2 masters, put right, a master may crash: Kept holds, Once fails (1,643 states)
+       Once:
+         master 1: setMasterState, of master 1
+         master 1: getMasters
+         master 1: getBuildRequests
+         master 1: _claim_buildrequests_for_master, of master 1
+         master 1 builds
+         master 1 crashes
+         time goes on
+         master 2: setMasterState, of master 2
+         master 2: getMasters
+         master 2: setMasterState, of master 1
+         master 2: getBuildRequests
+         master 2: _unclaim_buildrequests_for_master, of master 1
+         master 2: getBuildRequests
+         master 2: _claim_buildrequests_for_master, of master 2
+         master 2 builds
+FAILS  buildbot, 2 masters, put right, a master may stall, and go on: Kept holds, Once fails (13,398 states)
+       Once:
+         master 1: setMasterState, of master 1
+         master 1: getMasters
+         master 1: getBuildRequests
+         master 1: _claim_buildrequests_for_master, of master 1
+         master 1 builds
+         time goes on
+         master 2: setMasterState, of master 2
+         master 2: getMasters
+         master 2: setMasterState, of master 1
+         master 2: getBuildRequests
+         master 2: _unclaim_buildrequests_for_master, of master 1
+         master 2: getBuildRequests
+         master 2: _claim_buildrequests_for_master, of master 2
+         master 2 builds

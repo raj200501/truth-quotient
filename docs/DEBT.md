@@ -199,6 +199,12 @@ the chord for six seconds by default, and then sends the job.  If it crashes bet
 ends, and the job is never sent.  If the task comes later, all is well.  So this takes `acks_late`, and a broker that gives the task of a lost worker away at once, as RabbitMQ does; Redis as the broker waits for an hour by default.
 A crash right after the job was sent can have it sent twice.  Giving the task to another worker is a stand-in here; it wasn't run with a broker or reported.
 
+**Buildbot 4.3.0 with two masters on one database** ([buildbot.txt](debt/buildbot.txt)).  [check_buildbot.py](debt/check_buildbot.py) runs buildbot's own code for the database, for taking build requests, and
+for looking after masters that are gone, on a real SQLite database.  No request is ever built twice.  But if a master crashes that has taken one, the other master finds after ten minutes that it is gone,
+and then gives back its own requests, and not those of the other: `unclaimBuildRequests` only looks at those of the master that calls it.  So the request stays taken; by reading, until the master that crashed
+is started again.  If the right ones were given back (`--fixed`), no request would be lost, and one whose master crashed or stalled might be built twice.  The round of a master is written by hand, it wasn't run with two real masters,
+and it wasn't reported.
+
 What `tq converge` does not say:
 
 - It is about the rule alone: not about locks, leader election, lost messages, or the code that sends, stores and calls the rule.

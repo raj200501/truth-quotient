@@ -42,7 +42,7 @@ class Worker:
 
     def __init__(self, library, me, way):
         self.library, self.me, self.holding, self.sending, self.halted, self.at = library, me, 0, 0, False, None
-        self.late = 0
+        self.late, self.busy = 0, False
         self.go, self.rests, self.answer = threading.Semaphore(0), threading.Semaphore(0), None
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
@@ -68,7 +68,7 @@ class Worker:
         self.go.acquire()
         if self.halted:
             raise Halt
-        self.sending = int(request[0] == "clock")   # it has read the clock for a command that it is about to send
+        self.sending = int(request[0] == "clock" or self.busy)   # it has read the clock for a command that it is about to send
         answer = pickle.loads(self.answer)
         if request[0] != "clock":
             return answer
@@ -451,7 +451,7 @@ def search(table, can):
             else:
                 after, answer = table.do(content, at[i])
                 new.append(((i, request), (after, put(at, i, table.go(at[i], answer)), out, done, late)))
-        if not late and ("Stall" in can or not any(table.places[at[i]][3] or table.places[at[i]][4] for i in up)):
+        if not late and ("Stall" in can or (out or not getattr(table.library, "beats", False)) and not any(table.places[at[i]][3] or table.places[at[i]][4] for i in up)):
             new.append(((None, "time goes on"), (table.passed(content), at, out, done, True)))
         for step, t in new:
             if t not in come:
@@ -500,7 +500,7 @@ Turn(w) == /\\ w \\in Up /\\ UNCHANGED <<out, late>>
                 [] Kind[at[w]] = "end" -> FALSE /\\ UNCHANGED <<content, at, done>>
 Crashes(w) == Crash /\\ out = {{}} /\\ Kind[at[w]] \\notin {{"end", "again"}} /\\ out' = {{w}} /\\ UNCHANGED <<content, at, done, late>>
 Held == {{w \\in Up : Holds[at[w]]}}
-Passes1 == ~late /\\ (Stall \\/ \\A w \\in Up : ~Busy[at[w]]) /\\ late' = TRUE /\\ content' = Passes[content] /\\ UNCHANGED <<at, out, done>>
+Passes1 == ~late /\\ (Stall \\/ ({'out # {}' if getattr(table.library, 'beats', False) else 'TRUE'} /\\ \\A w \\in Up : ~Busy[at[w]])) /\\ late' = TRUE /\\ content' = Passes[content] /\\ UNCHANGED <<at, out, done>>
 Next == Passes1 \\/ \\E w \\in Workers : Turn(w) \\/ Crashes(w)
 Spec == Init /\\ [][Next]_vars
 Kept == done > 0 \\/ {'InRedis[content] \\/ Held # {}' if not getattr(table.library, "sends", False) else '(\\E w \\in Up : Kind[at[w]] \\notin {"end", "again"} \\/ (Kind[at[w]] = "again" /\\ out # {}))'}
