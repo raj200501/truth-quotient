@@ -1,0 +1,28 @@
+$ python docs/debt/check_eventstream.py FOLDER      # django-eventstream 5.3.4
+FAILS  django-eventstream, RedisStorage: Gapless fails (750 states)
+         program 1 sends INCRBY event_counter:c 1
+         program 2 sends INCRBY event_counter:c 1
+         program 2 sends SETEX event:c:2 86400 {"type": "message", "data": "from 2"}
+         the client sends GET event_counter:c
+         the client sends GET event:c:1
+         the client sends GET event:c:2
+
+$ python docs/debt/check_eventstream.py FOLDER --fixed
+holds  django-eventstream, RedisStorage, fixed: Gapless holds (94 states)
+
+$ python docs/debt/eventsourcing_gaps.py "..."      # eventsourcing 9.5.10, PostgreSQL 16; then with --plant
+eventsourcing: 800 events are there, the reader got 800, and never saw 0
+eventsourcing, without its lock: 800 events are there, the reader got 658, and never saw 142
+
+$ tq debt docs/debt/tracking_rule.py --against docs/debt/tracking_never.py      # without what it assumes
+proved       goes_back
+             TLC: the same on all 9 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       twice
+             TLC: the same on all 9 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+3 proved
+
+$ python docs/debt/tracking_rule.py FOLDER
+the same as the library in all 36 cases that were tried
