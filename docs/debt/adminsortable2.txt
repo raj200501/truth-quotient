@@ -1,0 +1,5 @@
+$ python bug_reports/adminsortable2_holds.py HOST PORT USER DBNAME      # django-admin-sortable2 2.4, PostgreSQL 16
+django-admin-sortable2: 20 times, 2 opposing drags at once on 6 items. trials with two items sharing a position: 0 of 20
+  last trial positions: [0, 1, 2, 3, 4, 5]
+
+# the rule is the one in position_rule.py: the locked shift-and-place keeps positions unique.
