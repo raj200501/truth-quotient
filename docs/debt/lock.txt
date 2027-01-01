@@ -1,0 +1,168 @@
+$ python docs/debt/check_lock.py FOLDER      # python-redis-lock 4.0.1, sherlock 0.5.1, Redis
+Failed to acquire Lock('lock:res').
+Failed to acquire Lock('lock:res').
+Failed to acquire Lock('lock:res').
+Failed to acquire Lock('lock:res').
+holds  python-redis-lock, 2 workers: Alone holds (111 states)
+Exception ignored in: <function BaseLock.__del__ at 0x7ffbdffa8b80>
+Traceback (most recent call last):
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 224, in __del__
+    self.release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 189, in release
+    self._release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 417, in _release
+    released = self._release_func(keys=[self._key_name], args=[self._owner])
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12046, in __call__
+    return client.evalsha(self.sha, len(keys), *args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12409, in evalsha
+    return self._evalsha("EVALSHA", sha, numkeys, *keys_and_args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12377, in _evalsha
+    return self.execute_command(command, sha, numkeys, *keys_and_args)
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 212, in execute_command
+    answer = self.worker.ask("one", command(args, options))
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 69, in ask
+    raise Halt
+check_queues.Halt: 
+Exception ignored in: <function BaseLock.__del__ at 0x7ffbdffa8b80>
+Traceback (most recent call last):
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 224, in __del__
+    self.release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 189, in release
+    self._release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 417, in _release
+    released = self._release_func(keys=[self._key_name], args=[self._owner])
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12046, in __call__
+    return client.evalsha(self.sha, len(keys), *args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12409, in evalsha
+    return self._evalsha("EVALSHA", sha, numkeys, *keys_and_args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12377, in _evalsha
+    return self.execute_command(command, sha, numkeys, *keys_and_args)
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 212, in execute_command
+    answer = self.worker.ask("one", command(args, options))
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 69, in ask
+    raise Halt
+check_queues.Halt: 
+Exception ignored in: <function BaseLock.__del__ at 0x7ffbdffa8b80>
+Traceback (most recent call last):
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 224, in __del__
+    self.release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 189, in release
+    self._release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 417, in _release
+    released = self._release_func(keys=[self._key_name], args=[self._owner])
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12046, in __call__
+    return client.evalsha(self.sha, len(keys), *args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12409, in evalsha
+    return self._evalsha("EVALSHA", sha, numkeys, *keys_and_args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12377, in _evalsha
+    return self.execute_command(command, sha, numkeys, *keys_and_args)
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 212, in execute_command
+    answer = self.worker.ask("one", command(args, options))
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 69, in ask
+    raise Halt
+check_queues.Halt: 
+Exception ignored in: <function BaseLock.__del__ at 0x7ffbdffa8b80>
+Traceback (most recent call last):
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 224, in __del__
+    self.release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 189, in release
+    self._release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 417, in _release
+    released = self._release_func(keys=[self._key_name], args=[self._owner])
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12046, in __call__
+    return client.evalsha(self.sha, len(keys), *args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12409, in evalsha
+    return self._evalsha("EVALSHA", sha, numkeys, *keys_and_args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12377, in _evalsha
+    return self.execute_command(command, sha, numkeys, *keys_and_args)
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 212, in execute_command
+    answer = self.worker.ask("one", command(args, options))
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 69, in ask
+    raise Halt
+check_queues.Halt: 
+Exception ignored in: <function BaseLock.__del__ at 0x7ffbdffa8b80>
+Traceback (most recent call last):
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 224, in __del__
+    self.release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 189, in release
+    self._release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 417, in _release
+    released = self._release_func(keys=[self._key_name], args=[self._owner])
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12046, in __call__
+    return client.evalsha(self.sha, len(keys), *args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12409, in evalsha
+    return self._evalsha("EVALSHA", sha, numkeys, *keys_and_args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12377, in _evalsha
+    return self.execute_command(command, sha, numkeys, *keys_and_args)
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 212, in execute_command
+    answer = self.worker.ask("one", command(args, options))
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 69, in ask
+    raise Halt
+check_queues.Halt: 
+Exception ignored in: <function BaseLock.__del__ at 0x7ffbdffa8b80>
+Traceback (most recent call last):
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 224, in __del__
+    self.release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 189, in release
+    self._release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 417, in _release
+    released = self._release_func(keys=[self._key_name], args=[self._owner])
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12046, in __call__
+    return client.evalsha(self.sha, len(keys), *args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12409, in evalsha
+    return self._evalsha("EVALSHA", sha, numkeys, *keys_and_args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12377, in _evalsha
+    return self.execute_command(command, sha, numkeys, *keys_and_args)
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 212, in execute_command
+    answer = self.worker.ask("one", command(args, options))
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 74, in ask
+    raise Halt
+check_queues.Halt: 
+Exception ignored in: <function BaseLock.__del__ at 0x7ffbdffa8b80>
+Traceback (most recent call last):
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 224, in __del__
+    self.release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 189, in release
+    self._release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 417, in _release
+    released = self._release_func(keys=[self._key_name], args=[self._owner])
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12046, in __call__
+    return client.evalsha(self.sha, len(keys), *args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12409, in evalsha
+    return self._evalsha("EVALSHA", sha, numkeys, *keys_and_args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12377, in _evalsha
+    return self.execute_command(command, sha, numkeys, *keys_and_args)
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 212, in execute_command
+    answer = self.worker.ask("one", command(args, options))
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 74, in ask
+    raise Halt
+check_queues.Halt: 
+Exception ignored in: <function BaseLock.__del__ at 0x7ffbdffa8b80>
+Traceback (most recent call last):
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 224, in __del__
+    self.release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 189, in release
+    self._release()
+  File "/opt/tq/r67/src/lk2/sherlock/sherlock/lock.py", line 417, in _release
+    released = self._release_func(keys=[self._key_name], args=[self._owner])
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12046, in __call__
+    return client.evalsha(self.sha, len(keys), *args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12409, in evalsha
+    return self._evalsha("EVALSHA", sha, numkeys, *keys_and_args)
+  File "/opt/tq/r67/src/redis/redis/commands/core.py", line 12377, in _evalsha
+    return self.execute_command(command, sha, numkeys, *keys_and_args)
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 212, in execute_command
+    answer = self.worker.ask("one", command(args, options))
+  File "/home/user/truth-quotient/docs/debt/check_queues.py", line 69, in ask
+    raise Halt
+check_queues.Halt: 
+holds  sherlock, RedisLock, 2 workers: Alone holds (38 states)
+
+$ tq debt docs/debt/release_rule.py --against docs/debt/release_never.py      # without what it assumes
+different    frees_other: frees_other(-1, 1): before True, after False
+proved       frees_other_fixed
+             TLC: the same on all 9 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
