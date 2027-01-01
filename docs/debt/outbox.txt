@@ -1,0 +1,27 @@
+$ python docs/debt/check_outbox.py FOLDER ...      # faststream-outbox 1.1.0, PostgreSQL 16
+holds  faststream-outbox, nothing fails: Kept holds, Found holds, Once holds, Own holds (25 states)
+holds  faststream-outbox, one may be killed: Kept holds, Found holds, Once holds, Own holds (189 states)
+holds  faststream-outbox, a worker may be too slow: Kept holds, Found holds, Once holds, Own holds (131 states)
+fetch, delete_with_lease and mark_pending_with_lease do what outbox_rule.py says in all 40 cases that were tried
+
+$ python docs/debt/check_outbox.py FOLDER ... --plant
+holds  faststream-outbox, without the token, nothing fails: Kept holds, Found holds, Once holds, Own holds (25 states)
+holds  faststream-outbox, without the token, one may be killed: Kept holds, Found holds, Once holds, Own holds (189 states)
+FAILS  faststream-outbox, without the token, a worker may be too slow: Kept holds, Found holds, Once holds, Own fails (123 states)
+       Own:
+         worker 1 gets the message
+         worker 1 sends it
+         time goes on
+         worker 2 gets the message
+
+$ tq debt docs/debt/outbox_rule.py --against docs/debt/outbox_never.py      # without what it assumes
+proved       steals
+             TLC: the same on all 27 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       missed
+             TLC: the same on all 27 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       meddles
+             TLC: the same on all 9 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+4 proved
