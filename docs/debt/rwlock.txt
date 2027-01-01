@@ -1,0 +1,13 @@
+$ python bug_reports/fasteners_rwlock.py      # fasteners 0.20 ReaderWriterLock
+fasteners ReaderWriterLock: 6 readers + 3 writers.
+  peak simultaneous readers: 6 (readers may share, so > 1 is expected and fine)
+  times a writer overlapped a reader or another writer: 0 (must be 0)
+
+$ tq debt docs/debt/rwlock_rule.py --against docs/debt/rwlock_never.py      # without what it assumes
+proved       writer_overlaps
+             TLC: the same on all 4 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    writer_overlaps_reader_bug: writer_overlaps_reader_bug(True, False): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
