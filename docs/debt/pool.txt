@@ -1,0 +1,13 @@
+$ python bug_reports/sqlalchemy_pool.py      # SQLAlchemy 2.1.10 QueuePool
+SQLAlchemy QueuePool(size=3, no overflow): 12 threads x 50 checkouts.
+  peak connections checked out at once: 3 (must be <= 3)
+  times one connection was handed to two threads at once: 0 (must be 0)
+
+$ tq debt docs/debt/pool_rule.py --against docs/debt/pool_never.py      # without what it assumes
+proved       over_capacity
+             TLC: the same on all 9 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    over_capacity_nolimit: over_capacity_nolimit(0, 0): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
