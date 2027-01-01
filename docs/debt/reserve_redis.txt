@@ -1,0 +1,11 @@
+$ python bug_reports/idempotency_redis_once.py      # fastapi-idempotency-key 0.1.1, Redis backend
+fastapi-idempotency-key, Redis backend: 40 keys, each by 20 requests at once; the handler ran 40 times (one per key is right, so 40)
+
+$ tq debt docs/debt/reserve_rule.py --against docs/debt/reserve_never.py      # the same rule as the SQLite backend
+different    both_win: both_win(False): before True, after False
+proved       both_win_fixed
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
