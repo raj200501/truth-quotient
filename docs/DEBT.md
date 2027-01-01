@@ -135,14 +135,15 @@ three mistakes that were put into PyTorch's code are all found.  It says nothing
 
 **Three small libraries from PyPI** for data that is copied to several machines ([crdts.txt](debt/crdts.txt)).  [check_crdts.py](debt/check_crdts.py)
 runs the library's own class as each copy, and TLC tries every order of up to three operations and their messages on two copies, for some on three.
-Ten of the sixteen types hold as they are.  Of the others:
+Eleven of the sixteen types hold, and five don't:
 
 - crdts 0.0.4, `LWWMap` and `MVMap`: if one copy sets a key while another unsets it, both can have had the same messages and show different values for good.
   And `MVMap.history()`, by which one copy brings another up to date, sends only the first of several values that were set at the same time.
 - crdts, `LWWRegister`: the history of a register that was never written can't be taken in by another such one; it raises a `TypeError`.
-- crdts, `RGArray` and `FIArray` hold if an item is only removed from a list that has one, which is how they are meant.
 - python3-crdt 1.0.3, `PNCounter` can't be made at all (it makes itself, without end), and `ORSet.remove` on an empty set breaks the set.
-- crdts, `PNCounter` was only checked for showing the same everywhere: it keeps one total, so of two increments at the same time one is lost.  `CounterSet` is right.
+
+Of those that hold, `RGArray` and `FIArray` were used as they are meant: an item is only removed from a list that has one.
+`PNCounter` of crdts was only checked for showing the same everywhere: it keeps one total, so of two increments at the same time one is lost.  `CounterSet` is right.
 
 hlcpy 0.0.2 is a clock for such systems ([check_clock.py](debt/check_clock.py)).  Rattle proves that after a message its time is later than before, and later than the message's.  But it
 keeps nanoseconds and sends milliseconds, so of two times that it sends the second can be the earlier one.  None of this was reported to the libraries.
