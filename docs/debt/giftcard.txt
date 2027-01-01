@@ -1,0 +1,12 @@
+# django-coupons 1.1.0 and django-vouchers 0.6 are unmaintained: neither imports on modern Django
+# (python_2_unicode_compatible, ugettext_lazy, Signal(providing_args=), ForeignKey without on_delete -- all long removed).
+# So the redeem race below is read from their source, not run live; no bug-report number is claimed for it.
+
+$ tq debt docs/debt/giftcard_rule.py --against docs/debt/giftcard_never.py      # without what it assumes
+different    both_redeem: both_redeem(False): before True, after False
+proved       both_redeem_atomic
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
