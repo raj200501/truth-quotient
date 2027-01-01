@@ -1,4 +1,4 @@
-$ python docs/debt/check_semaphore.py FOLDER      # redis-rate-limiters 0.5.0, walrus 0.9.8, redis 8.2.1
+$ python docs/debt/check_semaphore.py FOLDER      # redis-rate-limiters 0.5.0, walrus 0.9.8, token-throttler 1.5.1, throttled-py 3.5.0, redis 8.2.1
 holds  redis-rate-limiters, a semaphore for one, 3 programs, all are quick: Alone holds (1,477 states)
 FAILS  redis-rate-limiters, a semaphore for one, 3 programs, one may take longer than expiry: Alone fails (19,271 states)
          program 1 sends script 'semaphore.lua'
@@ -17,3 +17,15 @@ FAILS  walrus, rate_limit, 2 programs, all are quick: Once fails (58 states)
          program 2 sends PEXPIRE limit:x 2000000
          program 2 may, and does it
 holds  walrus, rate_limit_lua, 2 programs, all are quick: Once holds (9 states)
+FAILS  token-throttler, 2 programs, all are quick: Once fails (20 states)
+         program 1 sends GET x:1000:1:2
+         program 2 sends GET x:1000:1:2
+         program 1 sends SETEX x:1000:1:2 1000 and the bucket
+         program 1 may, and does it
+         program 2 sends SETEX x:1000:1:2 1000 and the bucket
+         program 2 may, and does it
+FAILS  throttled-py, token_bucket, 3 per second, burst 1, 2 programs, all are quick: Once fails (9 states)
+         program 1 sends script 'token bucket'
+         program 1 may, and does it
+         program 2 sends script 'token bucket'
+         program 2 may, and does it

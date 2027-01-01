@@ -1,8 +1,8 @@
-"""The semaphore of redis-rate-limiters and the rate limits of walrus (from PyPI), with a Redis server, under TLC: do more get in than may?
+"""The semaphore of redis-rate-limiters and the rate limits of walrus, token-throttler and throttled-py (from PyPI), with a Redis server, under TLC: do more get in than may?
 
   python docs/debt/check_semaphore.py FOLDER      needs $TQ_TLA_JAR and redis-server
 
-FOLDER has redis-rate-limiters, walrus and redis, unpacked.  Steps, table and search are those of check_queues.py; here "the job" is what a program does if it may.
+FOLDER has redis-rate-limiters, walrus, token-throttler, throttled-py and redis, and typing_extensions (in streaq_needs), unpacked.  Steps, table and search are those of check_queues.py; here "the job" is what a program does if it may.
 The semaphore has room for one.  The limit has room for one more.  The rules:
   Alone  never are two in at the same time (the semaphore)
   Once   no more than one may (the limits)"""
@@ -95,8 +95,65 @@ class Limit:
         return True
 
 
+class Throttler:
+    """token-throttler, whose bucket has one token left"""
+    name, alone, beats, workers, rule = "token-throttler, 2 programs", False, True, 2, "Once"
+
+    def __init__(self, redis):
+        import token_throttler.token_bucket as bucket
+        from token_throttler import TokenThrottler, TokenBucket
+        from token_throttler.storage.redis import RedisStorage
+        frozen = types.SimpleNamespace(timestamp=lambda: 1e9)
+        bucket.datetime = types.SimpleNamespace(now=lambda _: frozen)
+        self.made, self.Client = (TokenThrottler, TokenBucket, RedisStorage), through(redis.Redis, redis)
+
+    def throttler(self, client):
+        TokenThrottler, TokenBucket, RedisStorage = self.made
+        storage = RedisStorage(client, ":")
+        throttler = TokenThrottler(1, storage)
+        storage._save_bucket, save = lambda *_: None, storage._save_bucket   # the first one has saved it already
+        throttler.add_bucket("x", TokenBucket(replenish_time=1000, max_tokens=2))
+        storage._save_bucket = save
+        return throttler
+
+    def fill(self, raw):
+        throttler = self.throttler(raw)
+        assert throttler.consume("x")
+
+    def work(self, worker):
+        ME.worker = worker
+        if self.throttler(self.Client()).consume("x"):
+            worker.ask("work")
+
+    def kept(self, content):
+        return True
+
+
+class Throttled:
+    """throttled-py's token bucket, three in a second and one at once"""
+    name, alone, beats, workers, rule = "throttled-py, token_bucket, 3 per second, burst 1, 2 programs", False, True, 2, "Once"
+
+    def __init__(self, redis):
+        import throttled
+        self.library, self.Client = throttled, through(redis.Redis, redis)
+
+    def fill(self, raw):
+        pass
+
+    def work(self, worker):
+        ME.worker = worker
+        store = self.library.store.RedisStore(server="redis://nowhere")
+        store._backend.get_client = lambda: client
+        client = self.Client()
+        if not self.library.Throttled(key="x", using="token_bucket", quota=self.library.rate_limiter.per_sec(3, burst=1), store=store).limit().limited:
+            worker.ask("work")
+
+    def kept(self, content):
+        return True
+
+
 def main():
-    for package in ("walrus", "redis-rate-limiters", "redis"):
+    for package in ("streaq_needs", "throttled-py", "token-throttler", "walrus", "redis-rate-limiters", "redis"):
         sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), package))
     import glob
     import redis
@@ -111,8 +168,10 @@ def main():
             for path in glob.glob(os.path.join(sys.argv[1], "walrus", "walrus", "scripts", "*.lua")) + glob.glob(os.path.join(sys.argv[1], "redis-rate-limiters", "limiters", "*.lua")):
                 with open(path, encoding="utf-8") as f:
                     check_queues.SCRIPTS[server.raw.script_load(f.read())] = f"'{os.path.basename(path)}'"
+            from throttled.rate_limiter.token_bucket import RedisLimitAtomicAction
+            check_queues.SCRIPTS[server.raw.script_load(RedisLimitAtomicAction.SCRIPTS)] = "'token bucket'"
             for library, (when, can) in [(Semaphore(redis), ("all are quick", ())), (Semaphore(redis), ("one may take longer than expiry", ("Stall",))),
-                                         (Limit(redis, False), ("all are quick", ())), (Limit(redis, True), ("all are quick", ()))]:
+                                         (Limit(redis, False), ("all are quick", ())), (Limit(redis, True), ("all are quick", ())), (Throttler(redis), ("all are quick", ())), (Throttled(redis), ("all are quick", ()))]:
                 table = check_queues.Table(library, server, library.workers)
                 states, found = check_queues.search(table, can)
                 raised = {p[2][1] for p in table.places[1:] if p[2][0] == "raised"}
