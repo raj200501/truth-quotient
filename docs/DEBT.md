@@ -109,7 +109,23 @@ without a clock in one list; whether that happens in practice depends on who sen
 [replicas.py](debt/replicas.py) has seven such rules, right ones and usual mistakes, and [converge.txt](debt/converge.txt) what it says about them.
 [check_converge.py](debt/check_converge.py) has random rules judged both by TLC and by a search in Python that shares no code with it.
 
-What it does not say:
+**PyTorch's elastic rendezvous**, by which the machines of a training run agree on who takes part and with which rank (2.5.1 and 2.16.0).
+Here a whole protocol is checked, and not only a rule.  [check_rendezvous.py](debt/check_rendezvous.py) runs PyTorch's own classes on every
+state that can come up with three nodes, and TLC tries every order in which the nodes can take turns.  Two rounds, at least two nodes
+([rendezvous.txt](debt/rendezvous.txt)):
+
+- If all nodes stay up, or a node times out, all is well: every rank is below the number of nodes, no two nodes have one rank, and
+  all have the same number of nodes.
+- No two nodes have one rank in the other cases either.
+- If a node leaves a finished round before a slower one has read it, the slower one counts the nodes without it but keeps its old rank: it gets
+  rank 1 of 1, or one node has 2 nodes and another 3.  A node leaves when it asks for the next round, or when it looks dead.
+  For the first of these, the steps were run again through PyTorch's classes with one thread for each node, and the same happened.
+  The slower node has to miss the finished round for that long; it normally looks about once a second.
+  What PyTorch does after that wasn't looked at, nor was it reported.
+- Rattle proves that the order of its node names (`_NodeDesc.__lt__`, by which 2.5.1 gives out ranks) has no ties and no circles.
+  The protocol itself has no Rattle proof: it is tried for three nodes.
+
+What `tq converge` does not say:
 
 - It is about the rule alone: not about locks, leader election, lost messages, or the code that sends, stores and calls the rule.
 - An update has ints, bools, and texts that are only compared.  No floats (a real timestamp is often one), lists or None.

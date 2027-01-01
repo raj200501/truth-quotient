@@ -9,7 +9,7 @@ FUNCTION is the Python function by which one replica takes in an update.  It has
   wins(ts, node, other_ts, other_node) -> bool, whether one of two updates beats the other: first all the parts of one update,
                                           then the same parts of the other one, in the same order
 
-CLASS.METHOD compares two updates, like __lt__ or __gt__.  --parts names what there is to one: self.clock or self[0] is the first part.
+CLASS.METHOD compares two updates, like __lt__ or __gt__.  A @dataclass(order=True) has these, and needs no --parts.  --parts names what there is to one: self.clock or self[0] is the first part.
 
 Updates may arrive late, twice, in any order, or through another replica.
 
@@ -99,6 +99,27 @@ def split(body, parts):
                 s.body, s.orelse = split(s.body, parts), split(s.orelse, parts)
             out.append(s)
     return out
+
+
+def ordered(text, name):
+    """(the file with the __lt__ or the like that a @dataclass(order=True) gets from Python written out, its parts), or None"""
+    owner, called = name.split(".", 1)
+    sign = {"__lt__": "<", "__le__": "<=", "__gt__": ">", "__ge__": ">="}.get(called)
+    tree = ast.parse(text)
+    found = [c for c in tree.body if isinstance(c, ast.ClassDef) and c.name == owner]
+    if len(found) != 1 or not sign or any(isinstance(f, ast.FunctionDef) and f.name == called for f in found[0].body):
+        return None
+    c = found[0]
+    if len(c.decorator_list) != 1 or c.bases or c.keywords or not isinstance(d := c.decorator_list[0], ast.Call) or ast.unparse(d.func) not in ("dataclass", "dataclasses.dataclass") \
+            or not any(k.arg == "order" and isinstance(k.value, ast.Constant) and k.value.value is True for k in d.keywords):
+        return None
+    fields = [f for f in c.body if isinstance(f, ast.AnnAssign)]
+    parts = [(ast.unparse(f.target), ast.unparse(f.annotation).strip("'\"")) for f in fields]
+    if not parts or any(t not in ("int", "bool", "str") for _, t in parts) or any(f.value is not None and not isinstance(f.value, ast.Constant) for f in fields):
+        raise Unsupported(f"{owner} has fields that are not plain ints, bools or strs")
+    both = ["(" + ", ".join(f"{x}.{p}" for p, _ in parts) + ",)" for x in ("self", "other")]
+    c.body.append(ast.parse(f"def {called}(self, other):\n    return {both[0]} {sign} {both[1]}").body[0])
+    return ast.unparse(ast.fix_missing_locations(tree)), parts
 
 
 def method(text, name, parts):
@@ -423,6 +444,12 @@ def converge(text, name, checker, jar, parts=()):
     out = {"function": name, "assumes": [], "laws": []}
     try:
         if "." in name:
+            written = ordered(text, name)
+            if written:
+                text, known = written
+                if parts and list(parts) != known:
+                    raise Unsupported(f"its fields are {', '.join(map(':'.join, known))}")
+                parts = known
             if not parts:
                 raise Unsupported("a method needs --parts, such as --parts clock:int,host:str")
             text, plain_name, original = method(text, name, parts)
@@ -434,7 +461,7 @@ def converge(text, name, checker, jar, parts=()):
         laws = rule.laws()
     except Unsupported as error:
         return {**out, "verdict": "not covered", "why": str(error)}
-    out["assumes"] = [re.sub(r"^(my|other)_(\w+) is (.*) \(as its annotation says\)", r"\1_\2 is \3 (as --parts says)", a) for a in rule.assumes] if rule.original else rule.assumes
+    out["assumes"] = [re.sub(r"^(my|other)_(\w+) is (.*) \(as its annotation says\)", r"\1_\2 is \3 (as its class or --parts says)", a) for a in rule.assumes] if rule.original else rule.assumes
     agrees(rule)
     found = explore(jar, rule)
     checker.keep(name, {("Converge.tla",): found["module"], ("Converge.cfg",): found["config"]})

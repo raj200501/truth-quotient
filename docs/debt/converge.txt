@@ -72,10 +72,25 @@ diverges     timetuple.__lt__: two replicas get the same updates and differ
              replica 1 gets (0, 0, 'b') and has (0, 0, 'a')
              replica 2 gets (0, 0, 'b') and has (0, 0, 'b')
              replica 2 gets (0, 0, 'a') and has (0, 0, 'b')
-             assumes: my_clock is an int (as --parts says)
-             assumes: my_timestamp is an int (as --parts says)
-             assumes: my_id is a text (as --parts says)
-             assumes: other_clock is an int (as --parts says)
-             assumes: other_timestamp is an int (as --parts says)
-             assumes: other_id is a text (as --parts says)
+             assumes: my_clock is an int (as its class or --parts says)
+             assumes: my_timestamp is an int (as its class or --parts says)
+             assumes: my_id is a text (as its class or --parts says)
+             assumes: other_clock is an int (as its class or --parts says)
+             assumes: other_timestamp is an int (as its class or --parts says)
+             assumes: other_id is a text (as its class or --parts says)
              assumes: my_clock, my_timestamp, my_id are all there is to an update: two that are equal in those carry the same value
+
+$ tq converge torch-2.5.1/distributed/elastic/rendezvous/dynamic_rendezvous.py _NodeDesc.__lt__
+converges    _NodeDesc.__lt__
+             TLC: two replicas always agree, in all 32,768 states with three updates of [0, 1]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
+             assumes: my_addr is a text (as its class or --parts says)
+             assumes: my_pid is an int (as its class or --parts says)
+             assumes: my_local_id is an int (as its class or --parts says)
+             assumes: other_addr is a text (as its class or --parts says)
+             assumes: other_pid is an int (as its class or --parts says)
+             assumes: other_local_id is an int (as its class or --parts says)
+             assumes: my_addr, my_pid, my_local_id are all there is to an update: two that are equal in those carry the same value
+             assumes: ints fit in 64 bits

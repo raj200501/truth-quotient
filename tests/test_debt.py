@@ -1104,6 +1104,12 @@ def test_too_many_inputs_are_not_covered():
         tla.domain(f, f)
 
 
+def test_many_ints_get_few_values_if_the_code_names_no_others():
+    names = "abcdeghij"
+    f = read(Module(f"def f({', '.join(n + ': int' for n in names)}) -> bool:\n    return " + " and ".join(f"{n} > a" for n in names)), "f")
+    assert tla.domain(f, f)[0] == [0, 1]
+
+
 @pytest.fixture
 def tools(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(cli, "Checker", lambda *a: Trusting("proved"))

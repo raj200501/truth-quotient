@@ -1,0 +1,129 @@
+PyTorch 2.16.0
+PyTorch's code, run on 110 states: 3212 different steps
+holds  every rank is below the number of nodes, if all nodes start and stay up (330 states)
+holds  no two nodes have one rank, if all nodes start and stay up (330 states)
+holds  all have the same number of nodes, if all nodes start and stay up (330 states)
+FAILS  every rank is below the number of nodes, if a node may crash (375 states)
+        node0 turn
+        node0 turn, its change is in
+        node0 crash
+        node1 turn
+        node1 turn, its change is in
+        node1 turn, its change is in, takes ['node0'] for dead
+holds  no two nodes have one rank, if a node may crash (7,422 states)
+FAILS  all have the same number of nodes, if a node may crash (1,839 states)
+        node0 turn
+        node0 turn, its change is in
+        node0 crash
+        node1 turn
+        node1 turn, its change is in
+        node2 turn
+        node2 turn, its change is in
+        node1 turn, takes ['node0'] for dead
+holds  every rank is below the number of nodes, if a node may time out (2,503 states)
+holds  no two nodes have one rank, if a node may time out (2,503 states)
+holds  all have the same number of nodes, if a node may time out (2,503 states)
+FAILS  every rank is below the number of nodes, if a node that has its rank may ask for the next round (723 states)
+        node1 turn
+        node1 turn, its change is in
+        node0 turn
+        node0 turn, its change is in
+        node0 turn, its change is in
+        node0 again
+        node0 turn
+        node0 turn, its change is in
+        node1 turn
+        The same happens in PyTorch's classes themselves: node1 gets rank 1 of 1
+holds  no two nodes have one rank, if a node that has its rank may ask for the next round (2,247 states)
+FAILS  all have the same number of nodes, if a node that has its rank may ask for the next round (1,234 states)
+        node0 turn
+        node0 turn, its change is in
+        node1 turn
+        node1 turn, its change is in
+        node2 turn
+        node2 turn, its change is in
+        node0 turn
+        node0 again
+        node0 turn
+        node0 turn, its change is in
+        node1 turn
+        The same happens in PyTorch's classes themselves: node1 gets rank 1 of 2, node2 gets rank 2 of 3
+FAILS  every rank is below the number of nodes, if a node may look dead and be alive (85 states)
+        node0 turn
+        node0 turn, its change is in
+        node1 turn
+        node1 turn, its change is in
+        node1 turn, its change is in, takes ['node0'] for dead
+holds  no two nodes have one rank, if a node may look dead and be alive (4,647 states)
+FAILS  all have the same number of nodes, if a node may look dead and be alive (243 states)
+        node0 turn
+        node0 turn, its change is in
+        node1 turn
+        node1 turn, its change is in
+        node1 turn, its change is in
+        node0 turn, takes ['node1'] for dead
+
+PyTorch 2.5.1
+PyTorch's code, run on 110 states: 3212 different steps
+holds  every rank is below the number of nodes, if all nodes start and stay up (330 states)
+holds  no two nodes have one rank, if all nodes start and stay up (330 states)
+holds  all have the same number of nodes, if all nodes start and stay up (330 states)
+FAILS  every rank is below the number of nodes, if a node may crash (375 states)
+        node0 turn
+        node0 turn, its change is in
+        node0 crash
+        node1 turn
+        node1 turn, its change is in
+        node1 turn, its change is in, takes ['node0'] for dead
+holds  no two nodes have one rank, if a node may crash (7,422 states)
+FAILS  all have the same number of nodes, if a node may crash (1,839 states)
+        node0 turn
+        node0 turn, its change is in
+        node0 crash
+        node1 turn
+        node1 turn, its change is in
+        node2 turn
+        node2 turn, its change is in
+        node1 turn, takes ['node0'] for dead
+holds  every rank is below the number of nodes, if a node may time out (2,503 states)
+holds  no two nodes have one rank, if a node may time out (2,503 states)
+holds  all have the same number of nodes, if a node may time out (2,503 states)
+FAILS  every rank is below the number of nodes, if a node that has its rank may ask for the next round (723 states)
+        node1 turn
+        node1 turn, its change is in
+        node0 turn
+        node0 turn, its change is in
+        node0 turn, its change is in
+        node0 again
+        node0 turn
+        node0 turn, its change is in
+        node1 turn
+        The same happens in PyTorch's classes themselves: node1 gets rank 1 of 1
+holds  no two nodes have one rank, if a node that has its rank may ask for the next round (2,247 states)
+FAILS  all have the same number of nodes, if a node that has its rank may ask for the next round (1,234 states)
+        node0 turn
+        node0 turn, its change is in
+        node1 turn
+        node1 turn, its change is in
+        node2 turn
+        node2 turn, its change is in
+        node0 turn
+        node0 again
+        node0 turn
+        node0 turn, its change is in
+        node1 turn
+        The same happens in PyTorch's classes themselves: node1 gets rank 1 of 2, node2 gets rank 2 of 3
+FAILS  every rank is below the number of nodes, if a node may look dead and be alive (85 states)
+        node0 turn
+        node0 turn, its change is in
+        node1 turn
+        node1 turn, its change is in
+        node1 turn, its change is in, takes ['node0'] for dead
+holds  no two nodes have one rank, if a node may look dead and be alive (4,647 states)
+FAILS  all have the same number of nodes, if a node may look dead and be alive (243 states)
+        node0 turn
+        node0 turn, its change is in
+        node1 turn
+        node1 turn, its change is in
+        node1 turn, its change is in
+        node0 turn, takes ['node1'] for dead

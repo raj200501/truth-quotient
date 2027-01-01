@@ -76,9 +76,29 @@ def test_no_proof_no_claim(jar):
 
 def test_a_method_of_a_library_is_read_from_its_file(jar):
     r = converge.converge(CLOCK, "timetuple.__lt__", Trusting(), jar, PARTS)
-    assert r["verdict"] == "diverges" and any("as --parts says" in a for a in r["assumes"])
+    assert r["verdict"] == "diverges" and any("as its class or --parts says" in a for a in r["assumes"])
     lt = converge.real(of(CLOCK))   # and with clocks that differ in a circle: 1 < 2 by clock, and both against none by time
     assert lt(1, 3, "a", 2, 1, "b") and lt(2, 1, "b", 0, 2, "c") and lt(0, 2, "c", 1, 3, "a")
+
+
+NODE = "from dataclasses import dataclass\n\n\n@dataclass(eq=True, order=True, frozen=True)\nclass Node:\n    addr: str\n    pid: int\n"   # as PyTorch's _NodeDesc
+
+
+def test_a_dataclass_has_the_order_that_python_gives_it(jar):
+    space = {"__name__": "node"}
+    exec(NODE, space)
+    for name, compare in (("__lt__", lambda a, b: a < b), ("__ge__", lambda a, b: a >= b)):
+        text, parts = converge.ordered(NODE, f"Node.{name}")
+        ours = converge.real(of(text, parts, f"Node.{name}"))
+        for a, p, b, q in [(a, p, b, q) for a in "ab" for p in (1, 2) for b in "ab" for q in (1, 2)]:
+            assert ours(a, p, b, q) == compare(space["Node"](a, p), space["Node"](b, q))
+    checker = Trusting()
+    assert converge.converge(NODE, "Node.__lt__", checker, jar)["verdict"] == "converges" and len(checker.seen) == 3
+
+
+@pytest.mark.parametrize("old, new", [("order=True", "order=False"), ("pid: int", "pid: float"), ("pid: int", "pid: int = field(compare=False)"), ("class Node", "class Node(Base)"), ("@data", "@other\n@data")])
+def test_any_other_class_is_not_covered(old, new):
+    assert old in NODE and converge.converge(NODE.replace(old, new), "Node.__lt__", Trusting(), "/no.jar")["verdict"] == "not covered"
 
 
 def test_every_rule_is_compared_with_the_function_as_it_was():

@@ -169,7 +169,7 @@ def domain(old, new, constants=()):
     count = [t for _, t in old.params]
     most = 12
     if set(count) <= {"int", "bool"}:   # without a list there is room for more
-        fit = [n for n in range(5, 201) if n ** count.count("int") * 2 ** count.count("bool") <= 15000]
+        fit = [n for n in range(min(5, max(2, len(named | {0}))), 201) if n ** count.count("int") * 2 ** count.count("bool") <= 15000]
         most = fit[-1] if fit else 5
     # What doesn't fit goes in this order: the last are the numbers beside those in the code.
     order = [0, *sorted(named, key=lambda n: (abs(n), n)), 1, -1, *sorted({n + d for n in named for d in (-1, 1)}, key=lambda n: (abs(n), n))]
