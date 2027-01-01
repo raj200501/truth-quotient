@@ -292,7 +292,10 @@ eventsourcing 9.5.10 takes a lock against it: on a real PostgreSQL server no eve
 
 **Workflows that go on after a crash: DBOS 3.9.0** ([dbos.txt](debt/dbos.txt), [check_dbos.py](debt/check_dbos.py)).  With its own code on a real SQLite file, TLC finds no way for two executors to lose a workflow, to finish it twice, to replace a result, or to do a step again whose result was recorded, if one of them is killed.
 If one is taken for dead and goes on, a step can be done twice, which no library can rule out, but only one result counts.  A comment in its code says that who owns a workflow is enough to know that it is pending; Rattle proves that claim, finish, recovery, cancel and resume keep that so ([fence_owner.py](debt/fence_owner.py), compared with the library in 50 cases).
-In a real run with 15 kills, 20 of 20 workflows had the right result, and no step was begun after its result was there ([dbos_kill.py](debt/dbos_kill.py)).  Its PostgreSQL code is other code in part, and wasn't tried.
+In a real run with 15 kills, 20 of 20 workflows had the right result, and no step was begun after its result was there ([dbos_kill.py](debt/dbos_kill.py)).
+
+On a real PostgreSQL server, where its code is other code in part, TLC finds the same, and so does the comparison with the rules that Rattle proves.  There each transaction is one step; that they overlap was tried for real ([dbos_many.py](debt/dbos_many.py)): three executors did 200 workflows, while executors were killed 15 times, and 19 times said to be dead while they went on.
+All 200 ended with the recorded results, none of which was replaced, and there were never more than the 8 at a time that the queue allows.
 
 **Locks on files** ([files.txt](debt/files.txt)).  [check_files.py](debt/check_files.py) runs the library's own code on a real folder, for two programs that each try twice to get the lock, stops them before the operations on files that another one could notice,
 and tries every order; TLC goes through the same steps and has to find as many states.  `FileLock` and `SoftFileLock` of filelock 4.7.0, and `Lock`, `TemporaryFileLock` and `PidFileLock` of portalocker 4.5.0, hold: never do two programs have the lock,

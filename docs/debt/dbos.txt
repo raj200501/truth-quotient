@@ -54,3 +54,42 @@ proved       (the rest of the file)
 
 $ python docs/debt/dbos_kill.py
 killed 15 times; 20 of 20 workflows have the right result; of 100 steps 32 were begun more than once, and 0 after their result was there
+
+$ python docs/debt/check_dbos.py FOLDER --postgres ...      # PostgreSQL 16
+holds  DBOS on PostgreSQL, nothing fails: Kept holds, Once holds, Fixed holds, Goes holds, Skips holds (17 states)
+holds  DBOS on PostgreSQL, one may be killed: Kept holds, Once holds, Fixed holds, Goes holds, Skips holds (159 states)
+FAILS  DBOS on PostgreSQL, one may be taken for dead, and go on: Kept holds, Once holds, Fixed holds, Goes holds, Skips fails (277 states)
+       Skips:
+         executor 1 takes the workflow
+         executor 1 asks for step 1, and there is none
+         executor 1 is taken for dead, and the workflow is put back
+         executor 2 takes the workflow
+         executor 2 asks for step 1, and there is none
+         executor 2 does step 1
+         executor 2 records step 1, which is accepted
+claim, finish, recover, cancel and resume do what fence_owner.py says in all 50 cases that were tried
+
+$ python docs/debt/check_dbos.py FOLDER --plant --postgres ...
+holds  DBOS on PostgreSQL, without the check of the owner, nothing fails: Kept holds, Once holds, Fixed holds, Goes holds, Skips holds (17 states)
+holds  DBOS on PostgreSQL, without the check of the owner, one may be killed: Kept holds, Once holds, Fixed holds, Goes holds, Skips holds (159 states)
+FAILS  DBOS on PostgreSQL, without the check of the owner, one may be taken for dead, and go on: Kept holds, Once holds, Fixed holds, Goes fails, Skips fails (389 states)
+       Goes:
+         executor 1 takes the workflow
+         executor 1 asks for step 1, and there is none
+         executor 1 does step 1
+         executor 1 is taken for dead, and the workflow is put back
+         executor 2 takes the workflow
+         executor 2 asks for step 1, and there is none
+         executor 1 records step 1, which is accepted
+         executor 2 does step 1
+       Skips:
+         executor 1 takes the workflow
+         executor 1 asks for step 1, and there is none
+         executor 1 does step 1
+         executor 1 is taken for dead, and the workflow is put back
+         executor 2 takes the workflow
+         executor 2 asks for step 1, and there is none
+         executor 1 records step 1, which is accepted
+
+$ python docs/debt/dbos_many.py ...      # PostgreSQL 16
+15 times killed, 19 times said to be dead while it went on, 81 workflows put back; ended: {"SUCCESS": 200}; 200 results are made of the recorded steps, 0 recorded steps were replaced; 78 of 800 steps were begun more than once; never more than 8 workflows at a time, where 8 are allowed

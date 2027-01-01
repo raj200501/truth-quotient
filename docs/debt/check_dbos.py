@@ -1,8 +1,8 @@
 """DBOS (from PyPI), which goes on with a workflow after a crash, under TLC: is a step that is done done again, and can two executors both finish a workflow?
 
-  python docs/debt/check_dbos.py FOLDER [--plant]      needs $TQ_TLA_JAR
+  python docs/debt/check_dbos.py FOLDER [--plant] [--postgres postgresql://postgres@127.0.0.1:5432/postgres]      needs $TQ_TLA_JAR
 
-FOLDER has dbos and what it needs (wf/needs, ob/needs), unpacked (in wf/).  Two executors take one workflow of two steps from a queue, by the library's own SystemDatabase, in a real SQLite file.  Each call of it is one transaction, and is one step here: start_queued_workflows, check_operation_execution, record_operation_result, update_workflow_outcome.
+FOLDER has dbos and what it needs (wf/needs, ob/needs), unpacked (in wf/).  Two executors take one workflow of two steps from a queue, by the library's own SystemDatabase, in a real SQLite file, or in a database of its own on a real PostgreSQL server.  Each call of it is one transaction, and is one step here, so what PostgreSQL does if two of them overlap isn't tried: start_queued_workflows, check_operation_execution, record_operation_result, update_workflow_outcome.
 In which order an executor calls them is written here by hand, as DBOS's core does it.  An executor may be killed, or taken for dead while it goes on; then its workflow is put back by reenqueue_for_recovery.  Time stands still.  The rules:
   Kept    a workflow that isn't done is with an executor that is up, or in the queue, or waits for recovery
   Once    the outcome is accepted once
@@ -24,14 +24,15 @@ WF = "w"
 
 
 class Library:
-    def __init__(self, folder, plant):
+    def __init__(self, folder, plant, postgres):
         import sqlalchemy as sa
         import dbos._sys_db as module
         from dbos._error import DBOSWorkflowConflictIDError, DBOSStepNondeterminismError
         from dbos._serialization import DefaultSerializer
+        from dbos._sys_db_postgres import PostgresSystemDatabase
         from dbos._sys_db_sqlite import SQLiteSystemDatabase
 
-        class Database(SQLiteSystemDatabase):
+        class Database(PostgresSystemDatabase if postgres else SQLiteSystemDatabase):
             def _now_ms_sql(self):
                 return sa.literal(1000, sa.BigInteger)
 
@@ -40,32 +41,51 @@ class Library:
                     super()._check_owner_txn(conn, workflow_id, owner_xid)
         module.time = types.SimpleNamespace(time=lambda: 1.0, sleep=None, monotonic=lambda: 1.0, perf_counter=lambda: 1.0)
         self.plant, self.refused = plant, (DBOSWorkflowConflictIDError, DBOSStepNondeterminismError)
-        path = os.path.join(folder, "sys.db")
-        self.db = Database(system_database_url=f"sqlite:///{path}", engine_kwargs={}, engine=None, schema=None, serializer=DefaultSerializer(), executor_id=None)
-        self.db.run_migrations()
-        self.sql = sqlite3.connect(path, isolation_level=None)
-        self.sql.execute("PRAGMA busy_timeout=5000")
-        self.sql.execute("PRAGMA foreign_keys=OFF")
-        self.tables = [t for t, in self.sql.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+        options = {"engine_kwargs": {}, "engine": None, "schema": None, "serializer": DefaultSerializer(), "executor_id": None}
+        self.postgres = bool(postgres)
+        if postgres:
+            import psycopg
+            with psycopg.connect(postgres, autocommit=True) as c:
+                c.execute("DROP DATABASE IF EXISTS tq_dbos")
+                c.execute("CREATE DATABASE tq_dbos")
+            url = postgres.rsplit("/", 1)[0] + "/tq_dbos"
+            self.db = Database(system_database_url=url.replace("postgresql://", "postgresql+psycopg://"), **options)
+            self.db.run_migrations()
+            self.raw = psycopg.connect(url, autocommit=True)
+            self.raw.execute("SET search_path TO dbos")
+            self.raw.execute("SET session_replication_role = replica")
+            self.tables = [t for t, in self.raw.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'dbos' ORDER BY tablename")]
+        else:
+            path = os.path.join(folder, "sys.db")
+            self.db = Database(system_database_url=f"sqlite:///{path}", **options)
+            self.db.run_migrations()
+            self.raw = sqlite3.connect(path, isolation_level=None)
+            self.raw.execute("PRAGMA busy_timeout=5000")
+            self.raw.execute("PRAGMA foreign_keys=OFF")
+            self.tables = [t for t, in self.raw.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
         self.queue = types.SimpleNamespace(name="q", **{k: None for k in ("_concurrency", "_partition_concurrency", "_limiter", "_partition_limiter", "_worker_concurrency", "_partition_worker_concurrency")})
         fields = module.WorkflowStatusInternal.__annotations__
         status = {**{k: None for k in fields}, "workflow_uuid": WF, "status": "ENQUEUED", "name": "work", "queue_name": "q", "priority": 0, "inputs": "x", "app_id": "", "is_debounced": False}
         self.db.init_workflow(status, creator_xid="begin")
-        self.sql.execute("UPDATE workflow_status SET created_at = 1000, updated_at = 1000")
+        self.sql("UPDATE workflow_status SET created_at = 1000, updated_at = 1000")
         self.begin, self.now = self.dump(), None
 
+    def sql(self, query, values=()):
+        return self.raw.execute(query.replace("?", "%s") if self.postgres else query, values)
+
     def dump(self):
-        return tuple((t, rows) for t in self.tables if (rows := tuple(sorted(self.sql.execute(f'SELECT * FROM "{t}"'), key=repr))))
+        what = "to_jsonb(t)::text" if self.postgres else "*"
+        return tuple((t, rows) for t in self.tables if (rows := tuple(sorted(self.sql(f'SELECT {what} FROM "{t}" t'), key=repr))))
 
     def put(self, content):
         if self.now != content:
-            self.sql.execute("BEGIN IMMEDIATE")
+            self.sql("BEGIN" if self.postgres else "BEGIN IMMEDIATE")
             for t in self.tables:
-                self.sql.execute(f'DELETE FROM "{t}"')
+                self.sql(f'DELETE FROM "{t}"')
             for t, rows in content:
                 for row in rows:
-                    self.sql.execute(f'INSERT INTO "{t}" VALUES ({", ".join("?" * len(row))})', row)
-            self.sql.execute("COMMIT")
+                    self.sql(f'INSERT INTO "{t}" SELECT * FROM jsonb_populate_record(NULL::"{t}", ?::text::jsonb)' if self.postgres else f'INSERT INTO "{t}" VALUES ({", ".join("?" * len(row))})', row)
+            self.sql("COMMIT")
         self.now = None
 
     def do(self, content, name, *args):
@@ -83,6 +103,8 @@ class Library:
         return found and found["output"]
 
     def record(self, step, output, token):
+        if self.plant and self.postgres:   # there it is a part of the statement
+            token = self.sql("SELECT owner_xid FROM workflow_status").fetchone()[0] or token
         result = {"workflow_uuid": WF, "function_id": step, "function_name": "step", "started_at_epoch_ms": 1, "output": output, "error": None, "child_workflow_id": None, "serialization": None}
         try:
             with self.db.engine.begin() as c:   # as record_operation_result does, with another time for each executor
@@ -93,7 +115,7 @@ class Library:
 
     def finish(self, outputs, token):
         if self.plant:
-            token = self.sql.execute("SELECT owner_xid FROM workflow_status").fetchone()[0] or token
+            token = self.sql("SELECT owner_xid FROM workflow_status").fetchone()[0] or token
         return self.db.update_workflow_outcome(WF, "SUCCESS", output=" + ".join(outputs), owner_xid=token)
 
     def recover(self, me):
@@ -107,15 +129,15 @@ class Library:
 
     def row(self, content):
         self.put(content)
-        return self.sql.execute("SELECT status, owner_xid, executor_id FROM workflow_status").fetchone()
+        return self.sql("SELECT status, owner_xid, executor_id FROM workflow_status").fetchone()
 
     def recorded(self, content):
         self.put(content)
-        return dict(self.sql.execute("SELECT function_id, output FROM operation_outputs"))
+        return dict(self.sql("SELECT function_id, output FROM operation_outputs"))
 
     def outcome(self, content):
         self.put(content)
-        return (self.sql.execute("SELECT output FROM workflow_output").fetchone() or (None,))[0]
+        return (self.sql("SELECT output FROM workflow_output").fetchone() or (None,))[0]
 
     def compare(self):
         """How many cases were tried in which fence_owner.py says what the library does"""
@@ -128,9 +150,9 @@ class Library:
                 for mine in (1, 2):
                     for does, call in (("claim", lambda: self.claim(0, f"t{mine}")), ("finish", lambda: self.finish(["x"], f"t{mine}")), ("recover", lambda: self.recover(0)), ("cancel", self.cancel), ("resume", self.resume)):
                         self.put(self.begin)
-                        self.sql.execute("UPDATE workflow_status SET status = ?, owner_xid = ?, executor_id = 'executor 0'", (names[status], f"t{owner}" if owner else None))
+                        self.sql("UPDATE workflow_status SET status = ?, owner_xid = ?, executor_id = 'executor 0'", (names[status], f"t{owner}" if owner else None))
                         call()
-                        after, whose, _ = self.sql.execute("SELECT status, owner_xid, executor_id FROM workflow_status").fetchone()
+                        after, whose, _ = self.sql("SELECT status, owner_xid, executor_id FROM workflow_status").fetchone()
                         after, whose = names.index(after), int(whose[1:]) if whose else 0
                         want = {"claim": (1, mine) if status == 0 else (status, owner), "finish": (2, 0) if owner == mine else (status, owner), "recover": (0, 0) if status == 1 else (status, owner),
                                 "cancel": (3, 0) if status < 2 else (status, owner), "resume": (0, 0) if status != 2 else (status, owner)}[does]
@@ -251,9 +273,10 @@ def main():
         sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), package))
     import logging
     logging.disable(logging.CRITICAL)
+    postgres = sys.argv[sys.argv.index("--postgres") + 1] if "--postgres" in sys.argv else None
     wrong, plant, rules = 0, "--plant" in sys.argv, ("Kept", "Once", "Fixed", "Goes", "Skips")
     with tempfile.TemporaryDirectory(dir="/dev/shm") as folder:
-        library = Library(folder, plant)
+        library = Library(folder, plant, postgres)
         for when, may in (("nothing fails", ()), ("one may be killed", ("killed",)), ("one may be taken for dead, and go on", ("stalls",))):
             first, goes, breaks = explore(library, may)
             assert any(s[3] for s in goes), "it was never done"
@@ -266,7 +289,7 @@ def main():
             if broken or there != len(goes) or any(tlc(first, goes, [r], sets)[1] != r for r in found):
                 wrong += 1
                 print(f"TLC AND THE SEARCH IN PYTHON DISAGREE: {broken}, {there} and {len(goes)} states")
-            print(f"{'FAILS' if found else 'holds'}  DBOS{', without the check of the owner' if plant else ''}, {when}: " + ", ".join(f"{r} {'fails' if r in found else 'holds'}" for r in rules) + f" ({len(goes):,} states)")
+            print(f"{'FAILS' if found else 'holds'}  DBOS{' on PostgreSQL' if postgres else ''}{', without the check of the owner' if plant else ''}, {when}: " + ", ".join(f"{r} {'fails' if r in found else 'holds'}" for r in rules) + f" ({len(goes):,} states)")
             for rule, steps in found.items():
                 print(f"       {rule}:")
                 for step in steps:
