@@ -1,0 +1,12 @@
+$ python bug_reports/positions_duplicate.py HOST PORT USER DBNAME      # django-positions 0.6.0, PostgreSQL 16
+django-positions: 40 times, 6 cards prepended to position 0 at once. trials with two cards sharing a position: 40 of 40
+  last trial positions: [1, 2, 3, 3, 4, 4]
+
+$ tq debt docs/debt/position_rule.py --against docs/debt/position_never.py      # without what it assumes
+different    both_take_slot: both_take_slot(True): before True, after False
+proved       both_take_slot_locked
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
