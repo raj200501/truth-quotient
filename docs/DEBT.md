@@ -166,7 +166,11 @@ runs raftos' own nodes, and TLC tries every order of messages and timers with tw
 - with three, if a leader that hears nothing for a while steps down, or if a node restarts: it forgets whom it voted for, and votes again in the same term;
 - with five, if a message comes twice, as UDP allows: one node's vote is counted twice.
 
-Files, timers and the network are stand-ins there, and it wasn't run on real machines or reported.  There is no Rattle proof.
+**Raft in pysyncobj 0.3.17** does better ([check_pysyncobj.py](debt/check_pysyncobj.py)).  Here a second rule is checked too: no two machines hold different entries for agreed on.
+With three nodes and two elections, or one and a leader that goes on with its work, both rules hold, also if a leader steps down, or if a node restarts that has a journal.
+Without a journal, which is the default, a node that restarts has forgotten its vote, and there can be two leaders in a term; the description of `journalFile` doesn't warn of it.
+
+Timers and the network are stand-ins in both, and so are the files of raftos; it wasn't run on real machines or reported.  There is no Rattle proof.
 
 What `tq converge` does not say:
 

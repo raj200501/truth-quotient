@@ -39,3 +39,23 @@ FAILS  one leader in a term, 5 nodes, a message may come twice, 2 elections
          node 3 gets request_vote of node 2: Follower -> Follower, term 1, voted for node 2
          node 2 gets request_vote_response of node 3: Candidate -> Candidate, term 1, voted for node 2
          node 2 gets request_vote_response of node 3: Candidate -> Leader, term 1, voted for node 2
+
+$ python docs/debt/check_pysyncobj.py FOLDER      # pysyncobj 0.3.17
+holds  3 nodes, elections: 2, turns of a leader: 0, nothing fails (31,807 states)
+holds  3 nodes, elections: 1, turns of a leader: 2, nothing fails (49,804 states)
+holds  3 nodes, elections: 2, turns of a leader: 0, a leader that hears nothing steps down (199,918 states)
+holds  3 nodes, elections: 1, turns of a leader: 2, a leader that hears nothing steps down (131,404 states)
+holds  3 nodes, elections: 2, turns of a leader: 0, a node may restart, with a journal (196,337 states)
+holds  3 nodes, elections: 1, turns of a leader: 2, a node may restart, with a journal (208,688 states)
+FAILS  3 nodes, elections: 2, turns of a leader: 0, a node may restart, without a journal (the default): OneLeader
+         node 0's timer goes off: Follower -> Candidate, term 1, voted for node 0, agreed up to 1
+         node 1 gets request_vote of node 0: Follower -> Follower, term 1, voted for node 0, agreed up to 1
+         node 0 gets response_vote of node 1: Candidate -> Leader, term 1, voted for node 0, agreed up to 1
+         node 0 restarts: Leader -> Follower, term 0, voted for None, agreed up to 1
+         node 2's timer goes off: Follower -> Candidate, term 1, voted for node 2, agreed up to 1
+         node 0 gets request_vote of node 2: Follower -> Follower, term 1, voted for node 2, agreed up to 1
+         node 2 gets response_vote of node 0: Candidate -> Leader, term 1, voted for node 2, agreed up to 1
+holds  3 nodes, elections: 1, turns of a leader: 2, a node may restart, without a journal (the default) (354,740 states)
+
+$ python docs/debt/check_pysyncobj.py FOLDER --elections 2 --turns 1 --case 0
+holds  3 nodes, elections: 2, turns of a leader: 1, nothing fails (1,476,535 states)

@@ -86,6 +86,8 @@ class Server:
 
 
 class Table:
+    begin = ("Follower",)   # whose timer begins an election
+
     def __init__(self, parts, nodes):
         self.parts, self.nodes, self.states, self.ids, self.messages, self.mids, self.steps, self.errors = parts, nodes, [None], {}, [None], {}, {}, {}
         self.start = [self.number(me, *self.boot(me, Disk())) for me in range(nodes)]
@@ -156,44 +158,59 @@ class Table:
         return facts[1] if facts[0] == "Leader" else 0
 
 
-def search(table, can, elections):
-    """(states, None or the shortest steps to two leaders in a term)"""
-    first = (tuple(table.start), frozenset(), frozenset(), 0, False)
+    def agreed(self, number):
+        """{(place, term)} of the log entries that it holds for agreed on; looked at for pysyncobj only"""
+        return frozenset()
+
+
+def wrong_in(led, done):
+    """The first rule that is broken"""
+    return "OneLeader" if len({term for _, term in led}) < len(led) else "Agreed" if len({place for place, _ in done}) < len(done) else None
+
+
+def search(table, can, elections, turns=0, most=3000000):
+    """(states, None or the shortest steps to where a rule is broken, which rule)"""
+    first = (tuple(table.start), frozenset(), frozenset(), 0, False, 0, frozenset().union(*map(table.agreed, table.start)))
     come, todo = {first: None}, collections.deque([first])
     put = lambda t, i, x: (*t[:i], x, *t[i + 1:])   # noqa: E731
     while todo:
         s = todo.popleft()
-        at, sent, led, begun, restarted = s
+        at, sent, led, begun, restarted, worked, done = s
         new = []
 
-        def move(i, what, sent=sent, begun=begun, restarted=restarted):
+        def move(i, what, sent=sent, begun=begun, restarted=restarted, worked=worked):
             state, out = table.step(at[i], what)
             term = table.leads(state)
-            new.append(((i, what), (put(at, i, state), sent | out, led | {(i, term)} if term else led, begun, restarted)))
+            new.append(((i, what), (put(at, i, state), sent | out, led | {(i, term)} if term else led, begun, restarted, worked, done | table.agreed(state))))
         for m in sent:
             move(table.messages[m][0], m, sent=sent if "Twice" in can else sent - {m})
         for i, number in enumerate(at):
             kind = table.states[number][-1][0]
-            if kind == "Follower" and begun < elections:
+            if kind in table.begin and begun < elections:
                 move(i, "timer", begun=begun + 1)
-            elif kind == "Candidate" or kind == "Leader" and "StepDown" in can:
+            elif kind == "Candidate" and kind not in table.begin or kind == "Leader" and "StepDown" in can:
                 move(i, "timer")
+            if kind == "Leader" and worked < turns:
+                move(i, "tick", worked=worked + 1)
             if "Restart" in can and not restarted:
                 move(i, "restart", restarted=True)
         for step, t in new:
             if t not in come:
                 come[t] = (s, step)
-                if len({term for _, term in t[2]}) < len(t[2]):
+                rule = wrong_in(t[2], t[6])
+                if rule:
                     steps = []
                     while come[t]:
                         steps.append(come[t][1])
                         t = come[t][0]
-                    return len(come), steps[::-1]
+                    return len(come), steps[::-1], rule
                 todo.append(t)
-    return len(come), None
+        if len(come) > most:
+            raise RuntimeError(f"too many states: {len(come)}, and {len(table.steps)} steps")
+    return len(come), None, None
 
 
-def module(table, elections):
+def module(table, elections, name="raftos", turns=0):
     size = range(1, len(table.states))
     words = lambda s: "{" + ", ".join(map(str, sorted(s))) + "}"   # noqa: E731
     cell = lambda key: "<<%d, %s>>" % (table.steps[key][0], words(table.steps[key][1])) if key in table.steps else "<<0, {}>>"   # noqa: E731
@@ -202,43 +219,48 @@ def module(table, elections):
         if not isinstance(what, str):
             takes.setdefault(number, []).append(f"{what} :> <<{new}, {words(out)}>>")
     return f"""---- MODULE Raftos ----
-(* Written by check_raftos.py: Timer, Restarts, Take, Kind and Term are what raftos' own code does. *)
+(* Timer, Tick, Restarts, Take, Kind, Leads and Done are what {name}'s own code does. *)
 EXTENDS Integers, FiniteSets, TLC
 CONSTANTS StepDown, Restart, Twice
 Nodes == 1..{table.nodes}
 Timer == <<{', '.join(cell((n, 'timer')) for n in size)}>>
+Ticks == <<{', '.join(cell((n, 'tick')) for n in size)}>>
 Restarts == <<{', '.join(cell((n, 'restart')) for n in size)}>>
 Take == <<{', '.join('(' + ' @@ '.join(takes[n]) + ')' if n in takes else '<<>>' for n in size)}>>
 Kind == <<{', '.join('"%s"' % table.states[n][-1][0] for n in size)}>>
 Leads == <<{', '.join(str(table.leads(n)) for n in size)}>>
+Done == <<{', '.join('{' + ', '.join('<<%d, %d>>' % e for e in sorted(table.agreed(n))) + '}' for n in size)}>>
 To == <<{', '.join(str(m[0] + 1) for m in table.messages[1:])}>>
 
-VARIABLES at, sent, led, begun, restarted
-vars == <<at, sent, led, begun, restarted>>
-Init == at = <<{', '.join(map(str, table.start))}>> /\\ sent = {{}} /\\ led = {{}} /\\ begun = 0 /\\ restarted = FALSE
+VARIABLES at, sent, led, begun, restarted, worked, done
+vars == <<at, sent, led, begun, restarted, worked, done>>
+Init == at = <<{', '.join(map(str, table.start))}>> /\\ sent = {{}} /\\ led = {{}} /\\ begun = 0 /\\ restarted = FALSE /\\ worked = 0 /\\ done = UNION {{Done[n] : n \\in {{{', '.join(map(str, table.start))}}}}}
 Goes(i, step, rest) == /\\ Assert(step[1] # 0, <<"no such step", i, at[i]>>)
                        /\\ at' = [at EXCEPT ![i] = step[1]] /\\ sent' = rest \\union step[2]
+                       /\\ done' = done \\union Done[step[1]]
                        /\\ led' = IF Leads[step[1]] = 0 THEN led ELSE led \\union {{<<i, Leads[step[1]]>>}}
-Gets(m) == Goes(To[m], Take[at[To[m]]][m], IF Twice THEN sent ELSE sent \\ {{m}}) /\\ UNCHANGED <<begun, restarted>>
-Begins(i) == Kind[at[i]] = "Follower" /\\ begun < {elections} /\\ begun' = begun + 1 /\\ Goes(i, Timer[at[i]], sent) /\\ UNCHANGED restarted
-GivesUp(i) == (Kind[at[i]] = "Candidate" \\/ (Kind[at[i]] = "Leader" /\\ StepDown)) /\\ Goes(i, Timer[at[i]], sent) /\\ UNCHANGED <<begun, restarted>>
-Again(i) == Restart /\\ ~restarted /\\ restarted' = TRUE /\\ Goes(i, Restarts[at[i]], sent) /\\ UNCHANGED begun
-Next == (\\E m \\in sent : Gets(m)) \\/ \\E i \\in Nodes : Begins(i) \\/ GivesUp(i) \\/ Again(i)
+Gets(m) == Goes(To[m], Take[at[To[m]]][m], IF Twice THEN sent ELSE sent \\ {{m}}) /\\ UNCHANGED <<begun, restarted, worked>>
+Begins(i) == Kind[at[i]] \\in {{{', '.join('"%s"' % k for k in table.begin)}}} /\\ begun < {elections} /\\ begun' = begun + 1 /\\ Goes(i, Timer[at[i]], sent) /\\ UNCHANGED <<restarted, worked>>
+GivesUp(i) == ({'FALSE' if "Candidate" in table.begin else 'Kind[at[i]] = "Candidate"'} \\/ (Kind[at[i]] = "Leader" /\\ StepDown)) /\\ Goes(i, Timer[at[i]], sent) /\\ UNCHANGED <<begun, restarted, worked>>
+Again(i) == Restart /\\ ~restarted /\\ restarted' = TRUE /\\ Goes(i, Restarts[at[i]], sent) /\\ UNCHANGED <<begun, worked>>
+Works(i) == worked < {turns} /\\ worked' = worked + 1 /\\ Kind[at[i]] = "Leader" /\\ Goes(i, Ticks[at[i]], sent) /\\ UNCHANGED <<begun, restarted>>
+Next == (\\E m \\in sent : Gets(m)) \\/ \\E i \\in Nodes : Begins(i) \\/ GivesUp(i) \\/ Again(i) \\/ Works(i)
 Spec == Init /\\ [][Next]_vars
 OneLeader == \\A a, b \\in led : a[2] = b[2] => a[1] = b[1]
+Agreed == \\A a, b \\in done : a[1] = b[1] => a[2] = b[2]
 ====
 """
 
 
 def tlc(jar, text, can):
-    config = "SPECIFICATION Spec\nCHECK_DEADLOCK FALSE\nINVARIANT OneLeader\nCONSTANTS\n" + "".join(f"  {c} = {str(c in can).upper()}\n" for c in ("StepDown", "Restart", "Twice"))
+    config = "SPECIFICATION Spec\nCHECK_DEADLOCK FALSE\nINVARIANT OneLeader\nINVARIANT Agreed\nCONSTANTS\n" + "".join(f"  {c} = {str(c in can).upper()}\n" for c in ("StepDown", "Restart", "Twice"))
     with tempfile.TemporaryDirectory() as folder:
         for name, content in (("Raftos.tla", text), ("Raftos.cfg", config)):
             with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
                 handle.write(content)
         run = subprocess.run(["java", "-XX:+UseParallelGC", "-Xss64m", "-Xmx3g", f"-Djava.io.tmpdir={folder}", "-cp", os.path.abspath(jar), "tlc2.TLC", "-workers", "1", "Raftos.tla"],
                              cwd=folder, capture_output=True, text=True, timeout=900)
-    broken = "Invariant OneLeader is violated" in run.stdout
+    broken = bool(re.search(r"Invariant (OneLeader|Agreed) is violated", run.stdout))
     if not broken and "No error has been found" not in run.stdout:
         raise RuntimeError(run.stdout[-1500:] + run.stderr[-300:])
     return int((re.findall(r"([\d,]+) distinct states found", run.stdout) or ["0"])[-1].replace(",", "")), not broken
@@ -249,7 +271,7 @@ def main():
     wrong = 0
     for words, nodes, can in CASES:
         table = Table(parts, nodes)
-        states, steps = search(table, can, 2)
+        states, steps, _ = search(table, can, 2)
         there, holds = tlc(os.environ["TQ_TLA_JAR"], module(table, 2), can)
         if holds == bool(steps) or holds and there != states:
             wrong += 1
