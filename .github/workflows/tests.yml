@@ -98,6 +98,26 @@ jobs:
       - name: Known answers, its own source, sabotaged copies, and the trusted version
         run: sudo "$(command -v python)" -B -m tq self-check --trusted "$(cat .github/trusted-verifier)"
 
+  debt-314:
+    name: tq debt on Python 3.14
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install Python packages
+        run: python -m pip install -e ".[test]"
+      # First alone: pytest fails if it finds no test there, as with an older Python.
+      - name: Run the tests of t-strings, and then all of tq debt's that need no prover
+        run: |
+          python -m pytest -q tests/test_t_strings.py
+          python -m pytest -q tests/test_debt.py
+
   mainprise-311:
     name: Mainprise on Python 3.11, installed demo
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository

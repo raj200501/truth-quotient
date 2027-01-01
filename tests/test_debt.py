@@ -1592,14 +1592,6 @@ def test_what_reads_type_hints(more):
     assert re.search(cli.READERS["type hints"], more)
 
 
-@pytest.mark.skipif(sys.version_info < (3, 14), reason="t-strings are new in Python 3.14")
-@pytest.mark.parametrize("old, new", [("t'{str(a)}'", "t'{a}'"), ("t'{a!s}'", "t'{a}'"), ("t'{a==1}'", "t'{a == 1}'"), ("t'{(a)}'", "t'{a}'"), ("t'{a.get(1, None)}'", "t'{a.get(1)}'"),
-                                      ("t'{a}'", "f'{a}'")])
-def test_a_t_string_keeps_the_text_of_its_parts(old, new):
-    [(_, _, (a, b))] = cli.changed(*(Module(f"def f(a):\n    return {x}\n") for x in (old, new)))
-    assert ast.dump(a) != ast.dump(b)
-
-
 @pytest.mark.parametrize("test, made, kept", [
     ("sys.version_info >= (3, 14)", "", True), ("sys.platform == 'win32' and a", "", True), ("TYPE_CHECKING", "", True), ("not typing.TYPE_CHECKING", "", True),
     ("a.platform", "", False), ("a", "", False), ("a", "def g(): pass", True), ("a", "class g: pass", True),
@@ -1948,7 +1940,7 @@ def test_the_report_names_what_a_guess_leaves_out(header, old, new, said):
     assert len(found) == (said is not None) and all(said in line for line in found)
 
 
-@pytest.mark.parametrize("letter", ["f", pytest.param("t", marks=pytest.mark.skipif(sys.version_info < (3, 14), reason="t-strings are new in Python 3.14"))])
+@pytest.mark.parametrize("letter", "ft" if sys.version_info >= (3, 14) else "f")   # CI has a job with 3.14
 def test_the_text_in_a_format_string_stays(tmp_path, letter):
     """f"{x=}" and t"{x}" give the text of x, so `not a in b` isn't `a not in b` there; the rest is tidied."""
     text = f'def f(a, b, log):\n    log.go()\n    if not a in b:\n        return {letter}"{{not a in b=}}"\n    else:\n        return 1\n'
