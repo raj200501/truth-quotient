@@ -1,0 +1,12 @@
+$ python bug_reports/huey_lock_task.py      # huey 3.6.1 SqliteHuey, lock_task
+huey lock_task: 8 workers x 20 calls of a lock_task('critical') function.
+  peak simultaneous runs: 1 (must be 1); total runs: 7; calls locked out: 153
+
+$ tq debt docs/debt/reserve_rule.py --against docs/debt/reserve_never.py      # the same insert-if-absent rule
+different    both_win: both_win(False): before True, after False
+proved       both_win_fixed
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
