@@ -1,0 +1,14 @@
+$ python bug_reports/django_webhook_retry_id.py      # django-webhook 0.0.15
+Django-Webhook-UUID on delivery 1 and 2: df457533-58ce-4a71-9333-181db9a1ff17 / df457533-58ce-4a71-9333-181db9a1ff17 -- same
+request body identical across the two deliveries: True
+any per-message id in the body?: no event-unique id
+-> a receiver has no id that is unique to this delivery, so it cannot tell the retry from the original
+
+$ tq debt docs/debt/webhook_rule.py --against docs/debt/webhook_never.py      # without what it assumes
+proved       missed_duplicate_msgid
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    missed_duplicate_endpoint: missed_duplicate_endpoint(True): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
