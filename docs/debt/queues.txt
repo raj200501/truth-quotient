@@ -168,3 +168,35 @@ FAILS  saq, 3 workers, a worker may stall, and go on: Kept holds, Once fails (10
          worker 2 sends SET saq:job:q:job1 {"function": "job", "queue": "q", "key": 
          worker 2 sends PUBLISH saq:job:q:job1 Status.ACTIVE
          worker 2 does the job
+
+$ python docs/debt/check_procrastinate.py FOLDER      # procrastinate 3.12.0, PostgreSQL 16
+holds  procrastinate, 2 workers, nothing fails: Kept holds, Once holds (142 states)
+FAILS  procrastinate, 2 workers, a worker may crash: Kept holds, Once fails (546 states)
+       Once:
+         worker 1: update_heartbeat
+         worker 1: prune_stalled_workers
+         worker 1: looks for jobs of workers that are gone
+         worker 1: fetch_job
+         worker 1 does the job
+         worker 1 crashes
+         worker 2: update_heartbeat
+         worker 2: prune_stalled_workers
+         time goes on
+         worker 2: looks for jobs of workers that are gone
+         worker 2: retry_job
+         worker 2: fetch_job
+         worker 2 does the job
+FAILS  procrastinate, 2 workers, a worker may stall, and go on: Kept holds, Once fails (1,136 states)
+       Once:
+         worker 1: update_heartbeat
+         worker 1: prune_stalled_workers
+         worker 1: looks for jobs of workers that are gone
+         worker 1: fetch_job
+         worker 1 does the job
+         worker 2: update_heartbeat
+         worker 2: prune_stalled_workers
+         time goes on
+         worker 2: looks for jobs of workers that are gone
+         worker 2: retry_job
+         worker 2: fetch_job
+         worker 2 does the job

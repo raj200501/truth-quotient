@@ -192,7 +192,7 @@ Without a journal, which is the default, a node that restarts has forgotten its 
 
 Timers and the network are stand-ins in both, and so are the files of raftos; it wasn't run on real machines or reported.  There is no Rattle proof.
 
-**Seven job queues** ([queues.txt](debt/queues.txt)).  [check_queues.py](debt/check_queues.py) has two workers take one job by the library's own code, and every command that they send
+**Eight job queues** ([queues.txt](debt/queues.txt)).  [check_queues.py](debt/check_queues.py) has two workers take one job by the library's own code, and every command that they send
 is run by a real Redis server, so neither side is written by hand.  If nothing fails, all do the job once.  If a worker crashes, or stalls for longer than the library waits:
 
 - dramatiq 2.2.1 and arq 0.28.0 never lose the job, but may do it twice;
@@ -208,6 +208,9 @@ That is how such queues are meant, and no bug: a job has to bear being done twic
 
 - saq 0.26.5 can lose a job, if a worker crashes with it and the one that cleans up after it is stopped within the next five seconds: it takes the job from all lists before it puts it back.  And although nothing fails,
   a job that was just taken can be found stuck by another worker, and is done twice or noted as aborted though it was done.  Both happened too with real workers.
+
+- procrastinate 3.12.0, on a real PostgreSQL server (`check_procrastinate.py`), loses no job, if stalled jobs are put back by a task as its documentation has it.  A job is only done twice if its worker crashed or stalled before it could say that the job was done.
+  A worker that was silent for 30 seconds can be removed by another one that starts, and stops with a database error at its next job.  That happened too with a real worker; the job is kept.
 
 One job and two workers, of which one cleans up in rq, and three for saq; retries and delays were not looked at.
 

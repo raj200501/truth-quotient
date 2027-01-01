@@ -741,7 +741,7 @@ def search(table, can):
                 continue
             if request[0] == "again" and not out:
                 continue   # nobody has crashed
-            if "Crash" in can and len(out) < getattr(table.library, "crashes", 1):
+            if "Crash" in can and i in getattr(table.library, "fails", everyone) and len(out) < getattr(table.library, "crashes", 1):
                 new.append(((i, "crashes"), (content, at, out | {i}, done, late)))
             if request[0] == "again":
                 new.append(((i, "is given the task of the one that crashed"), (content, put(at, i, table.go(at[i], table.say(min(out)))), out, done, late)))
@@ -800,7 +800,7 @@ Turn(w) == /\\ w \\in Up /\\ UNCHANGED <<out, late>>
                 [] Kind[at[w]] = "redis" -> LET got == Does[content][Ask[at[w]]] IN content' = got[1] /\\ Goes(w, got[2]) /\\ UNCHANGED done
                 [] Kind[at[w]] = "again" -> out # {{}} /\\ Goes(w, IF 1 \\in out THEN {table.say(0)} ELSE {table.say(1)}) /\\ UNCHANGED <<content, done>>
                 [] Kind[at[w]] = "end" -> FALSE /\\ UNCHANGED <<content, at, done>>
-Crashes(w) == Crash /\\ w \\notin out /\\ Cardinality(out) < {getattr(table.library, 'crashes', 1)} /\\ Kind[at[w]] \\notin {{"end", "again"}} /\\ out' = out \\union {{w}} /\\ UNCHANGED <<content, at, done, late>>
+Crashes(w) == Crash /\\ w \\in {{{', '.join(str(i + 1) for i in getattr(table.library, 'fails', range(table.workers)))}}} \\ out /\\ Cardinality(out) < {getattr(table.library, 'crashes', 1)} /\\ Kind[at[w]] \\notin {{"end", "again"}} /\\ out' = out \\union {{w}} /\\ UNCHANGED <<content, at, done, late>>
 Held == {{w \\in Up : Holds[at[w]]}}
 Passes1 == ~late /\\ (Stall \\/ ({'out # {}' if getattr(table.library, 'beats', False) else 'TRUE'} /\\ \\A w \\in Up : ~Busy[at[w]])) /\\ late' = TRUE /\\ content' = Passes[content] /\\ UNCHANGED <<at, out, done>>
 Next == Passes1 \\/ \\E w \\in Workers : Turn(w) \\/ Crashes(w)
