@@ -1,0 +1,12 @@
+$ python bug_reports/cachalot_stale.py HOST PORT USER DBNAME      # django-cachalot 2.9.1, PostgreSQL 16, Redis
+cachalot: after a write, the cached query was refreshed: True (saw [100, 200])
+cachalot: 60 reader/writer races, then a read afterwards. reads through the cache that disagreed with the real table: 30
+
+$ tq debt docs/debt/stalecache_rule.py --against docs/debt/stalecache_never.py      # without what it assumes
+different    serves_stale_settime: serves_stale_settime(True): before True, after False
+proved       serves_stale_querystart
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
