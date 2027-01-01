@@ -1,0 +1,41 @@
+$ python docs/debt/check_raftos.py FOLDER      # raftos 0.2.6
+holds  one leader in a term, 3 nodes, 2 elections (30,097 states)
+         on the way, in raftos: KeyError: 'request_id', on append_entries_response
+FAILS  one leader in a term, 3 nodes, a leader that hears nothing steps down, 2 elections
+         on the way, in raftos: KeyError: 'request_id', on append_entries_response
+         node 0's timer goes off: Follower -> Candidate, term 1, voted for node 0
+         node 1 gets request_vote of node 0: Follower -> Follower, term 1, voted for node 0
+         node 0 gets request_vote_response of node 1: Candidate -> Leader, term 1, voted for node 0
+         node 0's timer goes off: Leader -> Follower, term 1, voted for None
+         node 2's timer goes off: Follower -> Candidate, term 1, voted for node 2
+         node 0 gets request_vote of node 2: Follower -> Follower, term 1, voted for node 2
+         node 2 gets request_vote_response of node 0: Candidate -> Leader, term 1, voted for node 2
+FAILS  one leader in a term, 3 nodes, a node may restart, 2 elections
+         on the way, in raftos: KeyError: 'request_id', on append_entries_response
+         node 0's timer goes off: Follower -> Candidate, term 1, voted for node 0
+         node 1 gets request_vote of node 0: Follower -> Follower, term 1, voted for node 0
+         node 0 gets request_vote_response of node 1: Candidate -> Leader, term 1, voted for node 0
+         node 0 restarts: Leader -> Follower, term 1, voted for None
+         node 2's timer goes off: Follower -> Candidate, term 1, voted for node 2
+         node 0 gets request_vote of node 2: Follower -> Follower, term 1, voted for node 2
+         node 2 gets request_vote_response of node 0: Candidate -> Leader, term 1, voted for node 2
+holds  one leader in a term, 3 nodes, a message may come twice, 2 elections (25,468 states)
+         on the way, in raftos: KeyError: 'request_id', on append_entries_response
+FAILS  one leader in a term, 4 nodes, 2 elections
+         on the way, in raftos: KeyError: 'request_id', on append_entries_response
+         node 0's timer goes off: Follower -> Candidate, term 1, voted for node 0
+         node 1 gets request_vote of node 0: Follower -> Follower, term 1, voted for node 0
+         node 0 gets request_vote_response of node 1: Candidate -> Leader, term 1, voted for node 0
+         node 2's timer goes off: Follower -> Candidate, term 1, voted for node 2
+         node 3 gets request_vote of node 2: Follower -> Follower, term 1, voted for node 2
+         node 2 gets request_vote_response of node 3: Candidate -> Leader, term 1, voted for node 2
+FAILS  one leader in a term, 5 nodes, a message may come twice, 2 elections
+         on the way, in raftos: KeyError: 'request_id', on append_entries_response
+         node 0's timer goes off: Follower -> Candidate, term 1, voted for node 0
+         node 1 gets request_vote of node 0: Follower -> Follower, term 1, voted for node 0
+         node 0 gets request_vote_response of node 1: Candidate -> Candidate, term 1, voted for node 0
+         node 0 gets request_vote_response of node 1: Candidate -> Leader, term 1, voted for node 0
+         node 2's timer goes off: Follower -> Candidate, term 1, voted for node 2
+         node 3 gets request_vote of node 2: Follower -> Follower, term 1, voted for node 2
+         node 2 gets request_vote_response of node 3: Candidate -> Candidate, term 1, voted for node 2
+         node 2 gets request_vote_response of node 3: Candidate -> Leader, term 1, voted for node 2

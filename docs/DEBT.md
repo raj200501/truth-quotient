@@ -159,6 +159,15 @@ every order.  If nobody is slow and no server fails, both are right: two clients
 
 The first two were run again with real Redis servers ([check_locks_server.py](debt/check_locks_server.py)), and happened.  They weren't reported.  There is no Rattle proof here.
 
+**Raft in raftos 0.2.6** ([raft.txt](debt/raft.txt)), by which machines choose a leader.  Raft rests on there being at most one leader in a term.  [check_raftos.py](debt/check_raftos.py)
+runs raftos' own nodes, and TLC tries every order of messages and timers with two elections.  With three nodes that don't fail it holds.  It fails
+
+- with four nodes, and nothing going wrong: a node doesn't count itself, and takes two of four for most;
+- with three, if a leader that hears nothing for a while steps down, or if a node restarts: it forgets whom it voted for, and votes again in the same term;
+- with five, if a message comes twice, as UDP allows: one node's vote is counted twice.
+
+Files, timers and the network are stand-ins there, and it wasn't run on real machines or reported.  There is no Rattle proof.
+
 What `tq converge` does not say:
 
 - It is about the rule alone: not about locks, leader election, lost messages, or the code that sends, stores and calls the rule.
