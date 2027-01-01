@@ -1,0 +1,11 @@
+$ python bug_reports/crdt_convergence.py      # pycrdt 0.14.13
+pycrdt: 300 trials, two replicas each make random concurrent edits, then exchange updates. replicas that converged to the same state: 300 of 300
+
+$ tq debt docs/debt/crdt_rule.py --against docs/debt/crdt_never.py      # without what it assumes
+proved       diverges_total_order
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    diverges_last_writer: diverges_last_writer(False): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
