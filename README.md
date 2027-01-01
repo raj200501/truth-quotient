@@ -76,6 +76,7 @@ nothing is built.
   the same reach criterion, written in advance: 20 reached a verdict (the first pilot: 19) and 24 were needed. Blind
   review confirmed 3 of its 15 tier-A counterexamples. Next is precision (inputs that fit the code, changes the pull
   request states), then reach ([result](research/studies/claim_check/README.md#second-pilot)).
+- **Distributed code (research):** [`tq converge`](docs/DEBT.md#distributed-code-do-all-replicas-end-up-the-same) checks with TLA+ and Rattle whether copies of data on several machines end up the same.
 - **Old code (research):** [`tq debt`](docs/DEBT.md) cleans up old Python functions and writes only the changes that are proved: TLA+
   looks for a difference, then Rattle proves there is none. On 23 published packages it tidied 1,689 functions, and in the 21
   whose tests we could run, no test changed its outcome. On larger code it did the same: 806 functions of Python 3.13's

@@ -1,0 +1,135 @@
+"""`tq converge`: how it reads a rule, and what TLC finds.  The runs with the real Rattle are in docs/debt/converge.txt."""
+import os
+import subprocess
+import sys
+
+import pytest
+
+from tq.debt import converge
+from tq.debt.model import Module, Unsupported, read
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+with open(os.path.join(ROOT, "docs", "debt", "replicas.py"), encoding="utf-8") as handle:
+    RULES = handle.read()
+CLOCK = '''class timetuple(tuple):
+    def __lt__(self, other):
+        try:
+            A, B = self[0], other[0]
+            if A and B:
+                if A == B:
+                    return self[2] < other[2]
+                return A < B
+            return self[1] < other[1]
+        except IndexError:
+            return NotImplemented
+'''
+PARTS = [("clock", "int"), ("timestamp", "int"), ("id", "str")]
+
+
+class Trusting:
+    """In place of TLC and Rattle on the laws."""
+    def __init__(self, verdict="proved"):
+        self.verdict, self.seen = verdict, []
+
+    def check(self, old, new, name):
+        self.seen.append((old, new, name))
+        return {"verdict": self.verdict, "why": ""}
+
+    def keep(self, name, files):
+        pass
+
+
+@pytest.fixture
+def jar():
+    found = os.environ.get("TQ_TLA_JAR")
+    if not found:
+        pytest.skip("no TLC")
+    return found
+
+
+def of(text, parts=PARTS, name="timetuple.__lt__"):
+    text, plain, original = converge.method(text, name, parts)
+    return converge.Rule(Module(text), plain, original, name.split(".")[1], [p for p, _ in parts])
+
+
+@pytest.mark.parametrize("name, right", [("high_water_mark", True), ("add_up", False), ("newest", True), ("newest_no_tie_break", False), ("newest_or_same", False),
+                                         ("delete_wins", True), ("within_clock_skew", False)])
+def test_the_examples(name, right, jar):
+    checker = Trusting()
+    r = converge.converge(RULES, name, checker, jar)
+    assert r["verdict"] == ("converges" if right else "diverges") and bool(r.get("steps")) == (not right)
+    assert len(checker.seen) == (3 if right else 0)
+
+
+@pytest.mark.parametrize("text, name", [(RULES, "delete_wins"), (RULES, "newest"), (RULES, "high_water_mark"), ("def f(a: bool, b: bool) -> bool:\n    return a or b\n", "f")])
+def test_the_laws_are_in_words_that_the_provers_take(text, name):
+    rule = converge.Rule(Module(text), name)
+    for law, _, params, inlined, _ in rule.laws():
+        types = rule.types * 3
+        read(Module(f"def {law}({', '.join(f'{p}: {t}' for p, t in zip(params, types))}) -> bool:\n    return {inlined}\n"), law)
+
+
+def test_no_proof_no_claim(jar):
+    r = converge.converge(RULES, "newest", Trusting("not proved"), jar)
+    assert r["verdict"] == "not proved" and "never beat each other" in r["why"]
+
+
+def test_a_method_of_a_library_is_read_from_its_file(jar):
+    r = converge.converge(CLOCK, "timetuple.__lt__", Trusting(), jar, PARTS)
+    assert r["verdict"] == "diverges" and any("as --parts says" in a for a in r["assumes"])
+    lt = converge.real(of(CLOCK))   # and with clocks that differ in a circle: 1 < 2 by clock, and both against none by time
+    assert lt(1, 3, "a", 2, 1, "b") and lt(2, 1, "b", 0, 2, "c") and lt(0, 2, "c", 1, 3, "a")
+
+
+def test_every_rule_is_compared_with_the_function_as_it_was():
+    rule = of(CLOCK)
+    converge.agrees(rule)
+    rule.original = rule.original.replace("self[2] < other[2]", "self[2] > other[2]")
+    with pytest.raises(RuntimeError, match="read wrongly"):
+        converge.agrees(rule)
+
+
+@pytest.mark.parametrize("old, new, why", [
+    ("self[2] < other[2]", "self[3] < other[3]", "--parts doesn't name"), ("self[2] < other[2]", "self[-1] < other[2]", "--parts doesn't name"), ("self[2] < other[2]", "hash(self) < hash(other)", "as a whole"),
+    ("self[2] < other[2]", "self.host < other.host", "--parts doesn't name"), ("self[2] < other[2]", "self[2] < 'x'", "."), ("self[2] < other[2]", "self[2] < other[1]", "more with text"),
+    ("self[2] < other[2]", "print(A)", "."), ("    def __lt__", "    @cached\n    def __lt__", "no decorator"), ("class timetuple", "class other", "no timetuple"),
+    ("A, B = self[0], other[0]", "A, B = self[0], other[0]; A, B = B, A", "swaps"), ("self[2] < other[2]", "A if self[2] else B", ".")])
+def test_what_it_can_not_read_it_says(old, new, why):
+    assert old in CLOCK
+    with pytest.raises(Unsupported, match=why):
+        rule = of(CLOCK.replace(old, new))
+        raise AssertionError(rule.paths)
+
+
+@pytest.mark.parametrize("text", ["def f(a: int, b: int, c: int) -> int:\n    return a\n", "def f(a: int, b: str) -> bool:\n    return a > 0\n", "def f(a: str, b: str) -> str:\n    return a + b\n",
+                                  "def f(a: int, b: int) -> int:\n    while a < b:\n        a += 1\n    return a\n", "def f(a: list[int], b: list[int]) -> bool:\n    return len(a) > len(b)\n",
+                                  "def f(a: int, b: int) -> bool:\n    if a > b:\n        return True\n", "def f(t: int, n: int, u: int, m: int) -> int:\n    return max(t, u)\n",
+                                  "def f(a: int, b: int) -> int:\n    return max(min(a, b), 1)\n"])
+def test_what_is_no_rule_is_not_covered(text):
+    r = converge.converge(text, "f", Trusting(), "/no.jar")
+    assert r["verdict"] == "not covered" and r["why"]
+
+
+@pytest.mark.parametrize("op", ["<", "<=", ">", ">=", "==", "!="])
+def test_tuples_compare_as_in_python(op):
+    converge.agrees(converge.Rule(Module(f"def f(a: int, b: int, c: int, d: int, e: int, g: int) -> bool:\n    return (a, b, c) {op} (d, e, g)\n"), "f"))
+
+
+@pytest.mark.parametrize("call", ["max(a, b)", "min(a, b)", "a if a and b else b", "a if not a else b", "b if (a or b) and a > 1 else a"])
+def test_max_min_and_truth_as_in_python(call):
+    converge.agrees(converge.Rule(Module(f"def f(a: int, b: int) -> int:\n    return {call}\n"), "f"))
+
+
+def test_a_max_of_the_file_s_own_is_not_python_s():
+    rule = converge.Rule(Module("def max(a, b):\n    return a\n\n\ndef f(a: int, b: int) -> int:\n    return max(a, b)\n"), "f")
+    assert rule.paths == [((), ("var", "a"))] and converge.real(rule)(1, 2) == 1
+
+
+def test_the_command(tmp_path, jar):
+    def run(*args):
+        return subprocess.run([sys.executable, "-m", "tq", "converge", *args], cwd=ROOT, capture_output=True, text=True)
+    path = tmp_path / "clocks.py"
+    path.write_text(CLOCK)
+    bad = run(str(path), "timetuple.__lt__", "--parts", "clock:int,timestamp:int,id:str", "--tla", jar, "--rattle", ROOT)
+    assert bad.returncode in (1, 2)   # 2 where there is no Bazel
+    assert run(str(path), "timetuple.__lt__", "--parts", "clock:float", "--tla", jar).returncode == 2

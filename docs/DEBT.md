@@ -84,6 +84,37 @@ A wrong rewrite gets an input on which it differs:
 different    first_over: first_over([-1, 0], -1): before 0, after -1
 ```
 
+## Distributed code: do all replicas end up the same?
+
+`tq debt` looks at functions that run on their own.  `tq converge` looks at the rule by which the copies of some data on
+several machines decide between two updates, such as "the last write wins".  It uses TLA+ and Rattle as well, and no Lean.
+
+```
+tq converge docs/debt/replicas.py newest newest_no_tie_break
+tq converge kombu/clocks.py timetuple.__lt__ --parts clock:int,timestamp:int,id:str
+```
+
+1. TLC runs two replicas on every choice of three small updates.  Each may arrive late, twice, in any order, or through the
+   other replica.  If both can have had the same updates and hold different values, it shows the steps, and they are run again with
+   the Python function itself.  A method such as `__lt__` is read from the library's own file.
+2. If not, Rattle proves for every int the laws that make it so.  For a merge: the order, the grouping and repeats make no
+   difference.  For "does this one win": two different updates never beat each other, one always wins, and there is no circle of three.
+   That these laws are enough for any number of replicas and updates is a known fact, which is not itself proved here.
+
+**Found in kombu**, the messaging library under Celery (4.6.11 and 5.2.4): `timetuple.__lt__` compares logical clocks, and falls back
+to timestamps if one of two events has none.  So the events (clock 1, time 3), (clock 2, time 1) and (no clock, time 2) come before
+each other in a circle, and in 5.2.4 `sorted` gives three different orders of them, by the order in which they arrived.  It takes events with and
+without a clock in one list; whether that happens in practice depends on who sends them, and wasn't looked at.
+
+[replicas.py](debt/replicas.py) has seven such rules, right ones and usual mistakes, and [converge.txt](debt/converge.txt) what it says about them.
+[check_converge.py](debt/check_converge.py) has random rules judged both by TLC and by a search in Python that shares no code with it.
+
+What it does not say:
+
+- It is about the rule alone: not about locks, leader election, lost messages, or the code that sends, stores and calls the rule.
+- An update has ints, bools, and texts that are only compared.  No floats (a real timestamp is often one), lists or None.
+- Updates whose named parts are equal count as the same update.
+
 ## How it decides about control flow
 
 The tool can't know what `item.owner.refresh()` does, and doesn't try. Each statement or test that both versions share is an **event**, and a

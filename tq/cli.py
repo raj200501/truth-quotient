@@ -26,6 +26,9 @@ def main(argv=None):
         import signal
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # so that it clears away its files, as after Ctrl-C
         return debt_main(argv[1:])
+    if argv and argv[0] == "converge":
+        from .debt.converge import main as converge_main
+        return converge_main(argv[1:])
     if argv and argv[0] in ("claim-check", "self-check"):
         if sys.version_info < (3, 12):
             print(f"tq {argv[0]} needs Python 3.12 or later: it uses sys.monitoring to see which changed lines "
@@ -37,7 +40,7 @@ def main(argv=None):
             return self_check_main(argv[1:])
         from .claimcheck.cli import main as claim_check_main
         return claim_check_main(argv[1:])
-    ap = argparse.ArgumentParser(prog="tq", epilog="Commands: tq certify top-k --help; tq verify-change --help; tq claim-check --help; tq self-check --help; tq debt --help; tq optimize --help; tq scope --help; tq security-check --help")
+    ap = argparse.ArgumentParser(prog="tq", epilog="Commands: tq certify top-k --help; tq verify-change --help; tq claim-check --help; tq self-check --help; tq debt --help; tq converge --help; tq optimize --help; tq scope --help; tq security-check --help")
     ap.add_argument("adapter", choices=["sweagent"])
     ap.add_argument("files", nargs="+")
     ap.add_argument("--limit", type=int, default=0)

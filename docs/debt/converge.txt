@@ -1,0 +1,81 @@
+$ tq converge docs/debt/replicas.py high_water_mark add_up newest newest_no_tie_break newest_or_same delete_wins within_clock_skew
+converges    high_water_mark
+             TLC: two replicas always agree, in all 8,000 states with three updates of [-1, 0, 1, 2, 3]
+             Rattle: the order of two updates makes no difference
+             Rattle: nor does which two are merged first
+             Rattle: an update that arrives twice changes nothing
+             assumes: mine is an int (as its annotation says)
+             assumes: other is an int (as its annotation says)
+             assumes: ints fit in 64 bits
+diverges     add_up: two replicas get the same updates and differ
+             replica 1 gets -1 and has -1
+             replica 1 gets -1 and has -2
+             replica 2 gets -1 and has -1
+             assumes: mine is an int (as its annotation says)
+             assumes: other is an int (as its annotation says)
+converges    newest
+             TLC: two replicas always agree, in all 46,656 states with three updates of [0, 1, 2]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
+             assumes: ts is an int (as its annotation says)
+             assumes: node is a text (as its annotation says)
+             assumes: other_ts is an int (as its annotation says)
+             assumes: other_node is a text (as its annotation says)
+             assumes: ts, node are all there is to an update: two that are equal in those carry the same value
+             assumes: ints fit in 64 bits
+diverges     newest_no_tie_break: two replicas get the same updates and differ
+             replica 1 gets (0, 'a') and has (0, 'a')
+             replica 1 gets (0, 'b') and has (0, 'a')
+             replica 2 gets (0, 'b') and has (0, 'b')
+             replica 2 gets (0, 'a') and has (0, 'b')
+             assumes: ts is an int (as its annotation says)
+             assumes: node is a text (as its annotation says)
+             assumes: other_ts is an int (as its annotation says)
+             assumes: other_node is a text (as its annotation says)
+             assumes: ts, node are all there is to an update: two that are equal in those carry the same value
+diverges     newest_or_same: two replicas get the same updates and differ
+             replica 1 gets (0, 'a') and has (0, 'a')
+             replica 1 gets (0, 'b') and has (0, 'b')
+             replica 2 gets (0, 'b') and has (0, 'b')
+             replica 2 gets (0, 'a') and has (0, 'a')
+             assumes: ts is an int (as its annotation says)
+             assumes: node is a text (as its annotation says)
+             assumes: other_ts is an int (as its annotation says)
+             assumes: other_node is a text (as its annotation says)
+             assumes: ts, node are all there is to an update: two that are equal in those carry the same value
+converges    delete_wins
+             TLC: two replicas always agree, in all 64,000 states with three updates of [-1, 0, 1, 2, 3]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
+             assumes: ts is an int (as its annotation says)
+             assumes: deleted is a bool (as its annotation says)
+             assumes: other_ts is an int (as its annotation says)
+             assumes: other_deleted is a bool (as its annotation says)
+             assumes: ts, deleted are all there is to an update: two that are equal in those carry the same value
+             assumes: ints fit in 64 bits
+diverges     within_clock_skew: two replicas get the same updates and differ
+             replica 1 gets (0, 'a') and has (0, 'a')
+             replica 1 gets (1, 'a') and has (0, 'a')
+             replica 2 gets (1, 'a') and has (1, 'a')
+             replica 2 gets (0, 'a') and has (1, 'a')
+             assumes: ts is an int (as its annotation says)
+             assumes: node is a text (as its annotation says)
+             assumes: other_ts is an int (as its annotation says)
+             assumes: other_node is a text (as its annotation says)
+             assumes: ts, node are all there is to an update: two that are equal in those carry the same value
+
+$ tq converge kombu-5.2.4/kombu/clocks.py timetuple.__lt__ --parts clock:int,timestamp:int,id:str
+diverges     timetuple.__lt__: two replicas get the same updates and differ
+             replica 1 gets (0, 0, 'a') and has (0, 0, 'a')
+             replica 1 gets (0, 0, 'b') and has (0, 0, 'a')
+             replica 2 gets (0, 0, 'b') and has (0, 0, 'b')
+             replica 2 gets (0, 0, 'a') and has (0, 0, 'b')
+             assumes: my_clock is an int (as --parts says)
+             assumes: my_timestamp is an int (as --parts says)
+             assumes: my_id is a text (as --parts says)
+             assumes: other_clock is an int (as --parts says)
+             assumes: other_timestamp is an int (as --parts says)
+             assumes: other_id is a text (as --parts says)
+             assumes: my_clock, my_timestamp, my_id are all there is to an update: two that are equal in those carry the same value
