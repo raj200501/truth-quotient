@@ -1,0 +1,19 @@
+$ python bug_reports/tenacity_retry.py      # tenacity 9.2.1
+tenacity stop_after_attempt(4):
+  fails 0 then succeeds: attempts=1 (want 1), outcome='ok' OK
+  fails 1 then succeeds: attempts=2 (want 2), outcome='ok' OK
+  fails 2 then succeeds: attempts=3 (want 3), outcome='ok' OK
+  fails 3 then succeeds: attempts=4 (want 4), outcome='ok' OK
+  fails 4 then succeeds: attempts=4 (want 4), outcome='gave up (RetryError)' OK
+  fails 5 then succeeds: attempts=4 (want 4), outcome='gave up (RetryError)' OK
+  fails 6 then succeeds: attempts=4 (want 4), outcome='gave up (RetryError)' OK
+tenacity: all cases correct = True (never retries a success, stops exactly at 4)
+
+$ tq debt docs/debt/retry_rule.py --against docs/debt/retry_never.py      # without what it assumes
+proved       retries_too_many
+             TLC: the same on all 18 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    retries_too_many_offbyone: retries_too_many_offbyone(-1, -1, False): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
