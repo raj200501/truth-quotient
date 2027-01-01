@@ -79,3 +79,66 @@ FAILS  pottery NextID, 3 servers, 1 and 1 by 2 clients, one server may restart a
          client 2 sets server 1 to 1
          client 2 sets server 3 to 1
          client 2 has number 1
+
+$ python docs/debt/check_kazoo.py FOLDER      # kazoo 2.11.0
+holds  kazoo Lock, Lock, Lock, nothing fails: One holds, Awake holds (848 states)
+holds  kazoo Lock, Lock, Lock, an answer is lost: One holds, Awake holds (6,705 states)
+holds  kazoo Lock, Lock, Lock, a session expires: One holds, Awake holds (21,352 states)
+holds  kazoo Lock, Lock, Lock, the first two may give up: One holds, Awake holds (1,566 states)
+holds  kazoo WriteLock, ReadLock, ReadLock, nothing fails: One holds, Awake holds (1,028 states)
+holds  kazoo WriteLock, ReadLock, ReadLock, an answer is lost: One holds, Awake holds (7,863 states)
+holds  kazoo WriteLock, ReadLock, ReadLock, a session expires: One holds, Awake holds (23,010 states)
+holds  kazoo WriteLock, ReadLock, ReadLock, the first two may give up: One holds, Awake holds (1,610 states)
+holds  kazoo WriteLock, WriteLock, ReadLock, nothing fails: One holds, Awake holds (848 states)
+holds  kazoo WriteLock, WriteLock, ReadLock, an answer is lost: One holds, Awake holds (6,705 states)
+holds  kazoo WriteLock, WriteLock, ReadLock, a session expires: One holds, Awake holds (21,352 states)
+holds  kazoo WriteLock, WriteLock, ReadLock, the first two may give up: One holds, Awake holds (1,566 states)
+
+$ python docs/debt/check_kazoo.py FOLDER --plant
+Planted: a writer doesn't look at readers
+FAILS  kazoo WriteLock, ReadLock, ReadLock, nothing fails: One fails, Awake holds (1,024 states)
+       One:
+         client 2 makes a node
+         client 1 makes a node
+         client 1 asks which nodes there are
+         client 2 asks which nodes there are
+Planted: it doesn't look for the node that it may have made
+FAILS  kazoo Lock, Lock, Lock, an answer is lost: One holds, Awake fails (9,849 states)
+       Awake:
+         client 1 makes a node, but the answer is lost
+         client 1 makes a node
+         client 1 asks which nodes there are
+         client 1 watches node 0 of client 1
+         client 2 makes a node
+         client 2 asks which nodes there are
+         client 2 watches node 1 of client 1
+         client 3 makes a node
+         client 3 asks which nodes there are
+         client 3 watches node 2 of client 2
+Planted: who gives up leaves its node
+FAILS  kazoo Lock, Lock, Lock, the first two may give up: One holds, Awake fails (1,090 states)
+       Awake:
+         client 1 makes a node
+         client 1 asks which nodes there are
+         client 1 has worked
+         client 2 makes a node
+         client 2 asks which nodes there are
+         client 2 watches node 0 of client 1
+         client 1 deletes node 0 of client 1
+         client 2 gives up
+         client 3 makes a node
+         client 3 asks which nodes there are
+         client 3 watches node 1 of client 2
+Planted: it waits although the node is gone
+FAILS  kazoo Lock, Lock, Lock, nothing fails: One holds, Awake fails (848 states)
+       Awake:
+         client 1 makes a node
+         client 1 asks which nodes there are
+         client 1 has worked
+         client 2 makes a node
+         client 2 asks which nodes there are
+         client 1 deletes node 0 of client 1
+         client 2 watches node 0 of client 1: it is gone
+         client 3 makes a node
+         client 3 asks which nodes there are
+         client 3 watches node 1 of client 2

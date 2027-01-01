@@ -163,6 +163,10 @@ The first two were run again with real Redis servers ([check_locks_server.py](de
 that nobody waits for any more.  With two clients and three servers, two never work at the same time, also if clients are slow, or if one server is down.  Its `NextID` never
 gives a number twice, and only bigger ones than before, also if one server is down.  Both go wrong if a server restarts and has forgotten what it had, so the servers have to keep it on disk.
 
+**The locks of kazoo 2.11.0** ([check_kazoo.py](debt/check_kazoo.py)), ZooKeeper's client, are right in all that was tried: three clients, with its lock for one alone, or its locks for readers and writers,
+also if an answer of the server is lost, a session expires, or one gives up waiting.  Nobody works beside a writer, and nobody waits for nothing.  Four mistakes that were put into kazoo's code are all found.
+Its leader election is the same lock.  ZooKeeper is a stand-in there, and who loses its session while it works isn't counted, as it has to stop by itself.
+
 **Raft in raftos 0.2.6** ([raft.txt](debt/raft.txt)), by which machines choose a leader.  Raft rests on there being at most one leader in a term.  [check_raftos.py](debt/check_raftos.py)
 runs raftos' own nodes, and TLC tries every order of messages and timers with two elections.  With three nodes that don't fail it holds.  It fails
 
