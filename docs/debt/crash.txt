@@ -1,0 +1,74 @@
+$ python docs/debt/check_crash.py FOLDER      # pqueue 0.1.7, persist-queue 1.1.0, tinydb 4.9.0, pickledb 1.6.3
+FAILS  pqueue, Queue, 1 worker: Opens holds, Kept fails, Gone holds (181 states)
+       Kept:
+         put 1
+         get 1
+         put 2, and is killed before line 135 of pqueue.py
+         when it is opened again: jobs 2
+FAILS  persistqueue, Queue, 1 worker: Opens holds, Kept fails, Gone holds (181 states)
+       Kept:
+         put 1
+         get 1
+         put 2, and is killed before line 22 of queue.py
+         when it is opened again: jobs 2
+FAILS  persistqueue, Queue, autosave=True, 1 worker: Opens holds, Kept fails, Gone holds (181 states)
+       Kept:
+         put 1
+         get 1, and is killed before line 22 of queue.py
+         when it is opened again: nothing
+FAILS  pqueue, Queue, 2 workers: Opens holds, Kept fails, Gone holds (661 states)
+       Kept:
+         put 1
+         get 1
+         put 2, and is killed before line 135 of pqueue.py
+         when it is opened again: jobs 2
+FAILS  persistqueue, Queue, 2 workers: Opens holds, Kept fails, Gone holds (661 states)
+       Kept:
+         put 1
+         get 1
+         put 2, and is killed before line 22 of queue.py
+         when it is opened again: jobs 2
+FAILS  persistqueue, Queue, autosave=True, 2 workers: Opens holds, Kept fails, Gone holds (633 states)
+       Kept:
+         put 1
+         get 1, and is killed before line 22 of queue.py
+         when it is opened again: nothing
+FAILS  tinydb, a document for each job: Opens fails, Kept holds, Gone holds (175 states)
+       Opens:
+         put 1
+         done 1, and is killed before line 157 of storages.py
+         when it is opened again: JSONDecodeError: Extra data: line 1 column 17 (char 16)
+holds  pickledb, save() after each change: Opens holds, Kept holds, Gone holds (139 states)
+
+$ python docs/debt/check_crash.py FOLDER --fixed
+holds  pqueue, Queue, 1 worker, fixed: Opens holds, Kept holds, Gone holds (187 states)
+holds  persistqueue, Queue, 1 worker, fixed: Opens holds, Kept holds, Gone holds (187 states)
+FAILS  pqueue, Queue, 2 workers, fixed: Opens holds, Kept holds, Gone fails (675 states)
+       Gone:
+         put 1
+         put 2
+         get 1
+         get 2
+         done 1
+         put 3, and is killed before it begins
+         when it is opened again: jobs 1, 2
+FAILS  persistqueue, Queue, 2 workers, fixed: Opens holds, Kept holds, Gone fails (675 states)
+       Gone:
+         put 1
+         put 2
+         get 1
+         get 2
+         done 1
+         put 3, and is killed before it begins
+         when it is opened again: jobs 1, 2
+
+$ tq debt docs/debt/queue_place.py --against docs/debt/queue_place_never.py      # without what it assumes
+different    loses: loses(-1, 1, -1, 1): before True, after False
+proved       loses_fixed
+             TLC: the same on all 81 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       loses_get
+             TLC: the same on all 9 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+3 proved, 1 different
