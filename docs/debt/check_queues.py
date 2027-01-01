@@ -1,8 +1,8 @@
 """Job queues from PyPI on a real Redis server, under TLC: is a job lost, or done twice, if a worker crashes or stalls?
 
-  python docs/debt/check_queues.py FOLDER [dramatiq] [huey] [rq] [celery]      needs $TQ_TLA_JAR and redis-server
+  python docs/debt/check_queues.py FOLDER [dramatiq] [huey] [rq] [celery], or arq      needs $TQ_TLA_JAR and redis-server
 
-FOLDER has dramatiq, huey, rq with croniter and what that needs (in rq_needs), celery with what that needs (in celery_needs), and redis, unpacked.  Two workers take one job from a queue, by the library's own code.  Every command that they send,
+FOLDER has dramatiq, huey, rq with croniter and what that needs (in rq_needs), celery with what that needs (in celery_needs), arq, redis, and redis5 (below 6, for arq), unpacked.  Two workers take one job from a queue, by the library's own code.  Every command that they send,
 scripts too, is run by a real Redis server, once for every content of the server that comes up, and TLC gets that as a table.  So neither
 the library nor Redis is written down by hand, but only how a worker uses its library (take, work, acknowledge), and time: it goes on in one step, which is longer
 than what the library waits before it takes a worker for dead.
@@ -26,6 +26,7 @@ import time
 import types
 
 FAR = 10 ** 9
+NOTE = "tq-watches-"
 SOON = 3600   # seconds: a key that lasts no longer is gone when time has gone on
 CASES = [("nothing fails", ()), ("a worker may crash", ("Crash",)), ("a worker may stall, and go on", ("Stall",))]
 
@@ -128,46 +129,67 @@ class Redis:
                 self.raw.expire(key, ttl)
 
     def do(self, request):
+        """One command, or one transaction.  Who watches keys has a note on the server, in which every change of them is written down"""
         what, *commands = request
+        if what == "watch":
+            who, *keys = commands
+            self.raw.hset(f"{NOTE}{who}", mapping={k: "same" for k in keys})
+            return True
+        notes = {note: self.raw.hgetall(note) for note in self.raw.keys(f"{NOTE}*")}
+        before = {k: self.raw.dump(k) for has in notes.values() for k in has}
+        out = self.run(what, commands, notes)
+        for note, has in notes.items():
+            for k in has:
+                if self.raw.dump(k) != before[k] and self.raw.exists(note):
+                    self.raw.hset(note, k, "changed")
+        return out
+
+    def run(self, what, commands, notes):
         if what == "one":
             return self.raw.execute_command(*commands[0][0], **dict(commands[0][1]))
-        if what == "watch":
-            return tuple((key, self.raw.dump(key)) for key in commands)
-        watched, *commands = commands
-        if any(self.raw.dump(key) != was for key, was in watched):
-            return "changed"
+        who, *commands = commands
+        note = f"{NOTE}{who}"
+        if who is not None:
+            self.raw.delete(note)
+            if b"changed" in notes.get(note.encode(), {}).values():
+                return "changed"
         pipe = self.raw.pipeline()
         for args, options in commands:
             pipe.execute_command(*args, **dict(options))
         return pipe.execute()
 
 
+def command(args, options):
+    return tuple(args), tuple(sorted((k, v) for k, v in options.items() if isinstance(v, (bool, int, str))))
+
+
+def transaction(pipe, redis):
+    commands, who = [command(*c) for c in pipe.command_stack], pipe.worker.me if pipe.watches else None
+    pipe.command_stack, pipe.watching, pipe.explicit_transaction, pipe.watches = [], False, False, False
+    if not commands:
+        return []
+    answer = pipe.worker.ask("all", who, *commands)
+    if answer == "changed":
+        raise redis.exceptions.WatchError("Watched variable changed.")
+    return answer
+
+
 def clients(redis):
     """redis.Redis, whose commands go through the worker"""
-    command = lambda args, options: (tuple(args), tuple(sorted((k, v) for k, v in options.items() if isinstance(v, (bool, int, str)))))   # noqa: E731
-
     class Pipe(redis.client.Pipeline):
-        watched = ()
+        watches = False
 
         def immediate_execute_command(self, *args, **options):
             if args[0] == "WATCH":
-                self.watched += self.worker.ask("watch", *args[1:])
-                self.watching = True
-                return True
+                self.watching = self.watches = True
+                return self.worker.ask("watch", self.worker.me, *args[1:])
             return self.worker.ask("one", command(args, options))
 
         def reset(self):
-            self.command_stack, self.watching, self.explicit_transaction, self.watched = [], False, False, ()
+            self.command_stack, self.watching, self.explicit_transaction, self.watches = [], False, False, False
 
         def execute(self, raise_on_error=True):
-            commands, watched = [command(*c) for c in self.command_stack], self.watched
-            self.reset()
-            if not commands:
-                return []
-            answer = self.worker.ask("all", watched, *commands)
-            if answer == "changed":
-                raise redis.exceptions.WatchError("Watched variable changed.")
-            return answer
+            return transaction(self, redis)
 
     class Client(redis.Redis):
         def execute_command(self, *args, **options):
@@ -316,6 +338,82 @@ class Rq:
         has = {k: v for k, _, v, _ in content}
         places = [has.get(b"rq:queue:q", ()), has.get(b"rq:queue:q:intermediate", ()), [m.split(b":")[0] for m, _ in has.get(b"rq:wip:q", ())], [m for m, _ in has.get(b"rq:failed:q", ())]]
         return b"rq:job:job1" in has and any(b"job1" in p for p in places)
+
+
+class Arq:
+    """arq.  Its health report, which nobody reads here, and its cron jobs are left out"""
+    name = "arq"
+
+    def __init__(self, redis):
+        import asyncio
+        import redis.asyncio
+        import arq.connections
+        import arq.worker
+        self.asyncio, self.worker, self.connections, self.me = asyncio, arq.worker, arq.connections, threading.local()
+        late = lambda: getattr(getattr(self.me, "worker", None), "late", 0)   # noqa: E731
+        arq.worker.timestamp_ms = arq.connections.timestamp_ms = arq.jobs.timestamp_ms = lambda: 10 ** 12 + 7200000 * late()
+        logging.disable(logging.CRITICAL)
+        library = self
+
+        class Pipe(redis.asyncio.client.Pipeline):
+            watches = False
+
+            async def immediate_execute_command(self, *args, **options):
+                if args[0] == "WATCH":
+                    self.watching = self.watches = True
+                    return self.worker.ask("watch", self.worker.me, *args[1:])
+                return self.worker.ask("one", command(args, options))
+
+            async def reset(self):
+                self.command_stack, self.watching, self.explicit_transaction, self.watches = [], False, False, False
+
+            async def execute(self, raise_on_error=True):
+                takes = any(c[0][0] == "PSETEX" for c in self.command_stack)
+                answer = transaction(self, redis)
+                if takes:
+                    self.worker.holding = 1
+                return answer
+
+        class Pool(arq.connections.ArqRedis):
+            async def execute_command(self, *args, **options):
+                return library.me.worker.ask("one", command(args, options))
+
+            def pipeline(self, transaction=True, shard_hint=None):
+                pipe = Pipe(self.connection_pool, self.response_callbacks, transaction, shard_hint)
+                pipe.worker = library.me.worker
+                return pipe
+        self.Pool = Pool
+
+    def fill(self, raw):
+        from arq.constants import default_queue_name
+        from arq.jobs import serialize_job
+        raw.psetex("arq:job:job1", 86400000, serialize_job("job", (), {}, None, 10 ** 12))
+        raw.zadd(default_queue_name, {"job1": 10 ** 12})
+
+    def work(self, worker):
+        self.me.worker = worker
+
+        async def job(ctx):
+            worker.ask("work")
+            worker.ask("clock")
+
+        async def rounds():
+            w = self.worker.Worker(functions=[self.worker.func(job, name="job", keep_result=0)], redis_pool=self.Pool(), handle_signals=False, burst=True)
+            w.heart_beat = lambda: self.asyncio.sleep(0)
+            for _ in range(2):
+                worker.ask("clock")
+                await w._poll_iteration()
+                await self.asyncio.gather(*w.tasks.values())
+                worker.holding = 0
+        loop = self.asyncio.new_event_loop()
+        try:
+            loop.run_until_complete(rounds())
+        finally:
+            loop.close()
+
+    def kept(self, content):
+        has = {k: v for k, _, v, _ in content}
+        return b"arq:job:job1" in has and any(m == b"job1" for m, _ in has.get(b"arq:queue", ()))
 
 
 class Chord:
@@ -539,10 +637,10 @@ def words(step):
 
 
 def main():
-    for package in ("dramatiq", "huey", "rq", "rq_needs", "celery_needs", "celery", "redis"):
+    for package in ("dramatiq", "huey", "rq", "rq_needs", "celery_needs", "celery", "arq", "redis" if sys.argv[2:] != ["arq"] else "redis5"):
         sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), package))
     import redis
-    wrong, only = 0, sys.argv[2:]
+    wrong, only = 0, sys.argv[2:]   # arq alone, as it asks for a redis-py below 6
     with tempfile.TemporaryDirectory() as folder:
         socket = os.path.join(folder, "redis.sock")
         process = subprocess.Popen(["redis-server", "--port", "0", "--unixsocket", socket, "--save", "", "--dir", folder], stdout=subprocess.DEVNULL)
@@ -550,8 +648,8 @@ def main():
             while not os.path.exists(socket):
                 time.sleep(.05)
             server = Redis(redis, socket)
-            libraries = [Dramatiq(redis), Huey(redis, False), Huey(redis, True), Rq(redis, ['q']), Rq(redis, ['q', 'other']), Chord(redis)]
-            for library in (*libraries[:3], libraries[-1]):   # the scripts are there, as on a server that is in use
+            libraries = [Arq(redis)] if only == ["arq"] else [Dramatiq(redis), Huey(redis, False), Huey(redis, True), Rq(redis, ['q']), Rq(redis, ['q', 'other']), Chord(redis)]
+            for library in (*libraries[:3], libraries[-1]) if len(libraries) > 1 else ():   # the scripts are there, as on a server that is in use
                 for thing in library.broker(server.raw, 0).scripts.values() if isinstance(library, Dramatiq) else library.scripts(server.raw) if isinstance(library, Chord) else [getattr(library.storage(server.raw), n) for n in ("_reserve", "_sweep")]:
                     SCRIPTS[server.raw.script_load(thing.script)] = next((w for w, sign in (("'part is done'", "SISMEMBER"), ("'tidy up'", "done_expires"), ("'is the claim still mine'", "EXISTS")) if isinstance(library, Chord) and sign in thing.script), None)
             for library, (when, can) in itertools.product(libraries, CASES):

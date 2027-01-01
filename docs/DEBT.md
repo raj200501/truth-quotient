@@ -183,10 +183,10 @@ Without a journal, which is the default, a node that restarts has forgotten its 
 
 Timers and the network are stand-ins in both, and so are the files of raftos; it wasn't run on real machines or reported.  There is no Rattle proof.
 
-**Four job queues** ([queues.txt](debt/queues.txt)).  [check_queues.py](debt/check_queues.py) has two workers take one job by the library's own code, and every command that they send
+**Five job queues** ([queues.txt](debt/queues.txt)).  [check_queues.py](debt/check_queues.py) has two workers take one job by the library's own code, and every command that they send
 is run by a real Redis server, so neither side is written by hand.  If nothing fails, all do the job once.  If a worker crashes, or stalls for longer than the library waits:
 
-- dramatiq 2.2.1 never loses the job, but may do it twice;
+- dramatiq 2.2.1 and arq 0.28.0 never lose the job, but may do it twice;
 - huey 3.6.1, as it is by default, loses it if the worker crashes after it took it; with `acks=True` it is neither lost nor done twice: it is put aside, until somebody asks for it
   to be done again.
 

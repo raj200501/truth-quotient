@@ -24,15 +24,15 @@ holds  huey, as it is by default, a worker may stall, and go on: Kept holds, Onc
 holds  huey, acks=True, nothing fails: Kept holds, Once holds (102 states)
 holds  huey, acks=True, a worker may crash: Kept holds, Once holds (302 states)
 holds  huey, acks=True, a worker may stall, and go on: Kept holds, Once holds (162 states)
-holds  rq, a worker for one queue, nothing fails: Kept holds, Once holds (10,440 states)
-holds  rq, a worker for one queue, a worker may crash: Kept holds, Once holds (34,595 states)
-holds  rq, a worker for one queue, a worker may stall, and go on: Kept holds, Once holds (89,157 states)
+holds  rq, a worker for one queue, nothing fails: Kept holds, Once holds (10,536 states)
+holds  rq, a worker for one queue, a worker may crash: Kept holds, Once holds (34,855 states)
+holds  rq, a worker for one queue, a worker may stall, and go on: Kept holds, Once holds (96,742 states)
 holds  rq, a worker for two queues, nothing fails: Kept holds, Once holds (7,691 states)
 FAILS  rq, a worker for two queues, a worker may crash: Kept fails, Once holds (28,089 states)
        Kept:
          worker 1 sends LPOP rq:queue:q
          worker 1 crashes
-holds  rq, a worker for two queues, a worker may stall, and go on: Kept holds, Once holds (69,795 states)
+holds  rq, a worker for two queues, a worker may stall, and go on: Kept holds, Once holds (77,488 states)
 holds  celery, a chord, nothing fails: Kept holds, Once holds (17 states)
 FAILS  celery, a chord, a worker may crash: Kept fails, Once fails (191 states)
        Kept:
@@ -57,3 +57,41 @@ FAILS  celery, a chord, a worker may crash: Kept fails, Once fails (191 states)
          worker 3 sends script 'is the claim still mine'
          worker 3 sends the job
 holds  celery, a chord, a worker may stall, and go on: Kept holds, Once holds (44 states)
+
+$ python docs/debt/check_queues.py FOLDER arq      # arq 0.28.0, redis 5.3.1
+holds  arq, nothing fails: Kept holds, Once holds (2,862 states)
+FAILS  arq, a worker may crash: Kept holds, Once fails (8,088 states)
+       Once:
+         worker 1 sends ZRANGEBYSCORE arq:queue -inf 1000000000000 LIMIT 0 100
+         worker 1 sends watch
+         worker 1 sends EXISTS arq:in-progress:job1
+         worker 1 sends ZSCORE arq:queue job1
+         worker 1 sends PSETEX arq:in-progress:job1 310000 1
+         worker 1 sends GET arq:job:job1 and INCRBY arq:retry:job1 1 and EXPIRE arq:retry:job1 88400
+         worker 1 does the job
+         worker 1 crashes
+         worker 2 sends ZRANGEBYSCORE arq:queue -inf 1000000000000 LIMIT 0 100
+         worker 2 sends watch
+         time goes on
+         worker 2 sends EXISTS arq:in-progress:job1
+         worker 2 sends ZSCORE arq:queue job1
+         worker 2 sends PSETEX arq:in-progress:job1 310000 1
+         worker 2 sends GET arq:job:job1 and INCRBY arq:retry:job1 1 and EXPIRE arq:retry:job1 88400
+         worker 2 does the job
+FAILS  arq, a worker may stall, and go on: Kept holds, Once fails (6,232 states)
+       Once:
+         worker 1 sends ZRANGEBYSCORE arq:queue -inf 1000000000000 LIMIT 0 100
+         worker 1 sends watch
+         worker 1 sends EXISTS arq:in-progress:job1
+         worker 1 sends ZSCORE arq:queue job1
+         worker 1 sends PSETEX arq:in-progress:job1 310000 1
+         worker 1 sends GET arq:job:job1 and INCRBY arq:retry:job1 1 and EXPIRE arq:retry:job1 88400
+         worker 1 does the job
+         worker 2 sends ZRANGEBYSCORE arq:queue -inf 1000000000000 LIMIT 0 100
+         worker 2 sends watch
+         time goes on
+         worker 2 sends EXISTS arq:in-progress:job1
+         worker 2 sends ZSCORE arq:queue job1
+         worker 2 sends PSETEX arq:in-progress:job1 310000 1
+         worker 2 sends GET arq:job:job1 and INCRBY arq:retry:job1 1 and EXPIRE arq:retry:job1 88400
+         worker 2 does the job
