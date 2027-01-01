@@ -2,7 +2,7 @@
 
   python docs/debt/check_locks.py FOLDER [--clients 2]      needs $TQ_TLA_JAR
 
-FOLDER has redlock-py, python-redis-lock and redis, unpacked; no server is needed.
+FOLDER has redlock-py, python-redis-lock, sherlock and redis, unpacked; no server is needed.
 
 Each client takes the lock, works, and gives it back, by the library's own code, which is stopped at every call to Redis and at every look
 at the clock, and is given each answer that it can get there.  TLC gets these steps as a table.  Written by hand is Redis as far as it is
@@ -11,10 +11,12 @@ used here: set if not set, delete if mine, a list to wait on; and time: a key ex
   One      no two clients work at the same time, each within the time that its lock is good for
   Awake    if the lock is free, somebody can go on: not all who are left wait for a word that won't come
            for redis-py also: nobody waits for a lock that is its own
-  Served   a client is not turned away with an exception"""
+  Served   a client is not turned away with an exception
+  Mine     for sherlock also: nobody deletes the key of another one"""
 import argparse
 import collections
 import glob
+import importlib
 import os
 import re
 import subprocess
@@ -203,6 +205,39 @@ class RedisPy:
         return True
 
 
+class Sherlock:
+    """sherlock's lock on Memcached or on Redis, that lasts for 10 seconds"""
+    error, servers, expire = RedisError, 1, 10
+
+    def __init__(self, folder, kind):
+        self.kind = kind
+        for name in ("pylibmc", "redis"):
+            sys.modules[name] = types.ModuleType(name)
+        sys.path.insert(0, os.path.join(os.path.abspath(folder), "sherlock"))
+        sys.modules["pylibmc"].Error = sys.modules["redis"].RedisError = RedisError
+        sys.modules["pylibmc"].Client = sys.modules["redis"].Redis = Server   # sherlock asks whether it is given one
+        self.module = importlib.import_module("sherlock.lock")
+        self.module.__tq__ = "site"
+        self.module.BaseLock.__del__ = lambda self: None   # gives the lock back when Python throws it away; here that is no time of its own
+        self.module.time = types.SimpleNamespace(monotonic=lambda: 0, sleep=lambda _: None)
+
+    def use(self, client):
+        m, server = self.module, Server(client, 1)
+        server.add = lambda key, owner, seconds: bool(client.call("set", 1))
+        server.delete = lambda key: bool(client.call("erase", 1))
+        get, server.get = server.get, lambda key: (owner := get(key)) and owner.decode()
+        server.register_script = lambda script: lambda keys, args: client.call("delete", 1)
+        m.uuid = types.SimpleNamespace(uuid4=lambda: f"c{client.me}")
+        lock = getattr(m, self.kind)("x", client=server, expire=10, timeout=10)
+        lock.acquire()
+        client.call("work")
+        try:
+            lock.release()
+        except m.LockNotOwnedException:   # its time was over
+            pass
+        return True
+
+
 class Table:
     def __init__(self, library, clients):
         self.library, self.places, self.ids, self.ways, self.steps = library, [], {}, [], {}
@@ -257,9 +292,9 @@ def search(table, servers, can, expires, polls=False):
         new = []
         working = [i for i in everyone if ask[i][0] == "work" and i not in over]
         left = [i for i in everyone if ask[i][0] not in ("end", "raised")]
-        bad = {"One": len(working) > 1, "Served": any(a[0] == "raised" for a in ask) and not slow and not over,
+        bad = {"One": len(working) > 1, "Mine": 98 in down, "Served": any(a[0] == "raised" for a in ask) and not slow and not over,
                "Awake": polls and not expires and any(ask[i][0] == "set" and keys[0] == i + 1 for i in everyone) or bool(left) and not any(keys) and not word and all(ask[i][0] == "wait" and not ask[i][2] for i in left)}
-        for rule in RULES:
+        for rule in (*RULES, "Mine"):
             if bad[rule] and rule not in found:
                 steps, t = [], s
                 while come[t]:
@@ -269,7 +304,7 @@ def search(table, servers, can, expires, polls=False):
         for i, place in ((i, p) for i in everyone for p in picked(table, at[i])):
             op, server, extra = table.request(place)
             go = lambda answer, **now: new.append(((i, op, server, answer), (put(at, i, table.step(place, answer)), now.get("keys", keys), now.get("word", word),   # noqa: E731
-                                                                         now.get("slow", slow), now.get("over", over), down, restarted)))
+                                                                         now.get("slow", slow), now.get("over", over), now.get("down", down), restarted)))
             mine = i + 1
             if op in ("end", "raised"):
                 continue
@@ -289,6 +324,8 @@ def search(table, servers, can, expires, polls=False):
                     go(1 if op == "delete" else 0, keys=put(keys, server - 1, 0), word=word or op == "unlock")
                 else:
                     go(0 if op == "delete" else 1)
+            elif op == "erase":   # whoever has it
+                go(int(bool(keys[server - 1])), keys=put(keys, server - 1, 0), down=down | {98} if keys[server - 1] not in (0, mine) else down)   # 98: the key of another one is gone
             elif op == "get":
                 go(keys[server - 1])
             elif op == "wait":
@@ -320,7 +357,7 @@ def search(table, servers, can, expires, polls=False):
 def module(table, servers, expires, polls=False):
     n = len(table.start)
     words = {op for p in range(1, len(table.places) + 1) for op in [table.request(p)[0]]}
-    assert words <= {"set", "delete", "unlock", "get", "wait", "clock", "work", "pick", "end", "raised"}
+    assert words <= {"set", "delete", "erase", "unlock", "get", "wait", "clock", "work", "pick", "end", "raised"}
     ways = {p: [] for p in range(1, len(table.places) + 1)}
     for (p, answer), q in sorted(table.steps.items()):
         ways[p].append(f"<<{answer}, {q}>>")
@@ -340,11 +377,13 @@ Init == at = <<{', '.join(map(str, table.start))}>> /\\ keys = [k \\in Servers |
 Goes(c, p, answer) == /\\ Assert(\\E w \\in Way[p] : w[1] = answer, <<"no such answer", p, answer>>)
                       /\\ \\E w \\in Way[p] : w[1] = answer /\\ at' = [at EXCEPT ![c] = w[2]]
 Does(c, p) == LET q == Ask[p] IN LET k == q[2] IN
-  /\\ q[1] \\notin {{"end", "raised"}} /\\ UNCHANGED <<over, down, restarted>>
+  /\\ q[1] \\notin {{"end", "raised"}} /\\ UNCHANGED <<over, restarted>>
+  /\\ down' = (IF q[1] = "erase" /\\ k \\notin down /\\ keys[k] \\notin {{0, c}} THEN down \\union {{98}} ELSE down)
   /\\ IF k \\in down THEN Goes(c, p, 9) /\\ UNCHANGED <<keys, word, slow>>
      ELSE CASE q[1] = "set" -> IF keys[k] # 0 THEN Goes(c, p, 0) /\\ UNCHANGED <<keys, word, slow>> ELSE Goes(c, p, 1) /\\ keys' = [keys EXCEPT ![k] = c] /\\ UNCHANGED <<word, slow>>
             [] q[1] = "delete" -> IF keys[k] = c THEN Goes(c, p, 1) /\\ keys' = [keys EXCEPT ![k] = 0] /\\ UNCHANGED <<word, slow>> ELSE Goes(c, p, 0) /\\ UNCHANGED <<keys, word, slow>>
             [] q[1] = "unlock" -> IF keys[k] = c THEN Goes(c, p, 0) /\\ keys' = [keys EXCEPT ![k] = 0] /\\ word' = TRUE /\\ UNCHANGED slow ELSE Goes(c, p, 1) /\\ UNCHANGED <<keys, word, slow>>
+            [] q[1] = "erase" -> Goes(c, p, IF keys[k] = 0 THEN 0 ELSE 1) /\\ keys' = [keys EXCEPT ![k] = 0] /\\ UNCHANGED <<word, slow>>
             [] q[1] = "get" -> Goes(c, p, keys[k]) /\\ UNCHANGED <<keys, word, slow>>
             [] q[1] = "wait" -> /\\ UNCHANGED <<keys, slow>>
                                /\\ \\/ word /\\ word' = FALSE /\\ Goes(c, p, 1)
@@ -370,6 +409,7 @@ One == Cardinality({{c \\in Clients \\ over : Ask[at[c]][1] = "work"}}) <= 1
 Left == {{c \\in Clients : Ask[at[c]][1] \\notin {{"end", "raised"}}}}
 Awake == /\\ ~({str(polls and not expires).upper()} /\\ \\E c \\in Clients : Ask[at[c]][1] = "set" /\\ keys[1] = c)
          /\\ ~(Left # {{}} /\\ (\\A k \\in Servers : keys[k] = 0) /\\ ~word /\\ \\A c \\in Left : Ask[at[c]][1] = "wait" /\\ Ask[at[c]][3] = 0)
+Mine == 98 \\notin down
 Served == slow = {{}} /\\ over = {{}} => \\A c \\in Clients : Ask[at[c]][1] # "raised"
 ====
 """
@@ -396,25 +436,28 @@ def words(step):
     who, on = f"client {i + 1} ", f" on server {server}"
     if answer == 9:
         return f"{who}asks server {server}, which is down"
-    return who + {"set": f"{'gets' if answer else 'does not get'} the key{on}", "delete": f"{'deletes' if answer else 'has no'} key{on}", "unlock": "gives the lock back" if not answer else "finds that the lock is not its own",
+    return who + {"set": f"{'gets' if answer else 'does not get'} the key{on}", "delete": f"{'deletes' if answer else 'has no'} key{on}", "erase": f"deletes the key{on}, whoever has it", "unlock": "gives the lock back" if not answer else "finds that the lock is not its own",
                   "get": f"reads who has the lock: {f'client {answer}' if answer else 'nobody'}", "wait": "is told that the lock is free" if answer else "waited long enough",
                   "pick": "", "clock": "looks at the clock" + (": too late" if answer else ""), "work": "has worked"}.get(op, op + (on if server else ""))
 
 
 def check(args, libraries):
     wrong = 0
-    for title, library, cases in libraries:
+    for title, library, cases, *clients in libraries:
+        args = argparse.Namespace(**{**vars(args), "clients": clients[0]}) if clients else args
+        library = library() if isinstance(library, types.FunctionType) else library   # now, as they put different things in the place of redis
         table = Table(library, args.clients)
         for can in cases:
+            rules = RULES + (("Mine",) if isinstance(library, Sherlock) else ())
             states, found = search(table, library.servers, can, bool(library.expire), getattr(library, "polls", False))
-            assert {"work", "end"} <= {table.request(p)[0] for p in range(1, len(table.places) + 1)}, "no client ever got to work and to the end"
-            text, holds = module(table, library.servers, bool(library.expire), getattr(library, "polls", False)), [r for r in RULES if r not in found]
+            assert {"work", "end"} <= {table.request(p)[0] for p in range(1, len(table.places) + 1)}, f"no client ever got to work and to the end, but {[a[1] for _, a in table.places if a[0] == 'raised']}"
+            text, holds = module(table, library.servers, bool(library.expire), getattr(library, "polls", False)), [r for r in rules if r not in found]
             there, broken = tlc(os.environ["TQ_TLA_JAR"], text, can, holds)
             if broken or there != states or any(tlc(os.environ["TQ_TLA_JAR"], text, can, [r])[1] != r for r in found):
                 wrong += 1
                 print(f"TLC AND THE SEARCH IN PYTHON DISAGREE: {broken}, {there} and {states} states")
             when = {(): "all goes well", ("Slow",): "clients may be slow", ("Down",): "one server may go down", ("Restart",): "one server may restart and forget", ("Loss",): "an answer may be lost"}[can]
-            print(f"{'FAILS' if found else 'holds'}  {title}, {args.clients} clients, {when}: " + ", ".join(f"{r} {'fails' if r in found else 'holds'}" for r in RULES) + f" ({states:,} states)")
+            print(f"{'FAILS' if found else 'holds'}  {title}, {args.clients} clients, {when}: " + ", ".join(f"{r} {'fails' if r in found else 'holds'}" for r in rules) + f" ({states:,} states)")
             for rule, steps in found.items():
                 print(f"       {rule}:")
                 for step in steps:
@@ -429,12 +472,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("folder")
     parser.add_argument("--clients", type=int, default=2)
+    parser.add_argument("--only", default="", help="those with this in their name")
     args = parser.parse_args()
-    return check(args, [("redlock-py, 3 servers", Redlock(args.folder, 3), [(), ("Slow",), ("Down",), ("Restart",)]),
-                        ("python-redis-lock, without an expiry", RedisLock(args.folder, None), [(), ("Slow",)]),
-                        ("python-redis-lock, with an expiry", RedisLock(args.folder, 10), [(), ("Slow",)]),
-                        ("redis-py Lock, without a timeout", RedisPy(args.folder, None), [(), ("Loss",)]),
-                        ("redis-py Lock, with a timeout", RedisPy(args.folder, 10), [(), ("Slow",), ("Loss",)])])
+    return check(args, [(title, make, *rest) for title, make, *rest in [
+        ("redlock-py, 3 servers", lambda: Redlock(args.folder, 3), [(), ("Slow",), ("Down",), ("Restart",)]),
+        ("python-redis-lock, without an expiry", lambda: RedisLock(args.folder, None), [(), ("Slow",)]),
+        ("python-redis-lock, with an expiry", lambda: RedisLock(args.folder, 10), [(), ("Slow",)]),
+        ("redis-py Lock, without a timeout", lambda: RedisPy(args.folder, None), [(), ("Loss",)]),
+        ("redis-py Lock, with a timeout", lambda: RedisPy(args.folder, 10), [(), ("Slow",), ("Loss",)]),
+        ("sherlock on Redis", lambda: Sherlock(args.folder, "RedisLock"), [(), ("Slow",)], 3),
+        ("sherlock on Memcached", lambda: Sherlock(args.folder, "MCLock"), [(), ("Slow",)], 3)] if args.only in title])
 
 
 if __name__ == "__main__":

@@ -162,6 +162,9 @@ The first two were run again with real Redis servers ([check_locks_server.py](de
 **The lock of redis-py 8.2.1**, the client itself, is right as long as no answer is lost.  If one is, the client sends the command again by default: after a lost answer to the command that took the lock it finds the lock taken, by itself, and
 waits for it, without a timeout forever.  That happened too with a real server and a proxy that lost one answer.  If the answer to the release is lost, it says that the lock wasn't its own, though it was released.
 
+**sherlock 0.5.1** has locks for several stores.  On Redis nobody can delete the lock of another one.  On Memcached it can happen: who gives its lock back reads whose it is, and then deletes it, and if
+its time runs out in between, that is the lock of somebody else, and a third client gets it as well.  That happened too on a real Memcached server.  Its locks on Kubernetes and on files were not looked at.
+
 **pottery 3.0.1** does better ([check_pottery.py](debt/check_pottery.py)).  Its lock asks all servers at once, and goes on when most have answered; here any command that is under way may be the next to be done, also one
 that nobody waits for any more.  With two clients and three servers, two never work at the same time, also if clients are slow, or if one server is down.  Its `NextID` never
 gives a number twice, and only bigger ones than before, also if one server is down.  Both go wrong if a server restarts and has forgotten what it had, so the servers have to keep it on disk.
