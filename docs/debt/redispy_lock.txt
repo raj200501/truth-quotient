@@ -1,0 +1,11 @@
+$ python bug_reports/redispy_lock.py      # redis-py 8.2.1 Lock
+redis-py Lock: 8 workers x 40 acquisitions (blocking). peak holders at once: 1 (must be 1); total times the section ran: 320
+
+$ tq debt docs/debt/release_rule.py --against docs/debt/release_never.py      # the same rule as python-redis-lock/sherlock
+different    frees_other: frees_other(-1, 1): before True, after False
+proved       frees_other_fixed
+             TLC: the same on all 9 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
