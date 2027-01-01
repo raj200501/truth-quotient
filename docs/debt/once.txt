@@ -1,0 +1,35 @@
+$ python docs/debt/check_once.py FOLDER ...      # django-vote 2.5.0, django-star-ratings 0.9.2, django-simple-coupons 0.5, django-magiclink 2.1.0, django-otp 1.8.1, PostgreSQL 16
+holds  django-vote, one votes twice: Enough holds, Counts holds, Locks holds (50 orders, 295 states)
+holds  django-vote, two vote: Enough holds, Counts holds, Locks holds (8 orders, 53 states)
+FAILS  django-star-ratings, two rate: Enough holds, Counts fails, Locks holds (70 orders, 251 states)
+       Counts: 2 may be accepted, 1 is stored as their number, and 2 were accepted
+         1: SELECT .. FROM star_ratings_userrating INNER JOIN star_ratings_rating ON (rating_id = id) WHERE (content_type_..
+         1: INSERT INTO star_ratings_userrating (created, modified, user_id, ip, score, rating_id) VALUES (%s, %s, %s, %s,..
+         1: SELECT .. FROM star_ratings_userrating WHERE rating_id = %s
+         2: SELECT .. FROM star_ratings_userrating INNER JOIN star_ratings_rating ON (rating_id = id) WHERE (content_type_..
+         2: INSERT INTO star_ratings_userrating (created, modified, user_id, ip, score, rating_id) VALUES (%s, %s, %s, %s,..
+         2: SELECT .. FROM star_ratings_userrating WHERE rating_id = %s
+         2: UPDATE star_ratings_rating SET count = %s, total = %s, average = %s, content_type_id = %s, object_id = %s WHER..
+         1: UPDATE star_ratings_rating SET count = %s, total = %s, average = %s, content_type_id = %s, object_id = %s WHER..
+FAILS  django-simple-coupons, two use a coupon that is for one use: Enough fails, Counts fails, Locks holds (50 orders, 207 states)
+       Enough: 1 may be accepted, 2 is stored as their number, and 2 were accepted
+         1: SELECT .. FROM django_simple_coupons_coupon WHERE code = %s LIMIT 21
+         1: SELECT .. FROM django_simple_coupons_coupon WHERE code = %s LIMIT 21
+         1: UPDATE django_simple_coupons_coupon SET code = %s, discount_id = %s, times_used = %s, created = %s, ruleset_id..
+         2: SELECT .. FROM django_simple_coupons_coupon WHERE code = %s LIMIT 21
+         1: COMMIT
+         2: SELECT .. FROM django_simple_coupons_coupon WHERE code = %s LIMIT 21
+         2: UPDATE django_simple_coupons_coupon SET code = %s, discount_id = %s, times_used = %s, created = %s, ruleset_id..
+         2: COMMIT
+       Counts: 1 may be accepted, 1 is stored as their number, and 2 were accepted
+         1: SELECT .. FROM django_simple_coupons_coupon WHERE code = %s LIMIT 21
+         1: SELECT .. FROM django_simple_coupons_coupon WHERE code = %s LIMIT 21
+         1: UPDATE django_simple_coupons_coupon SET code = %s, discount_id = %s, times_used = %s, created = %s, ruleset_id..
+         2: SELECT .. FROM django_simple_coupons_coupon WHERE code = %s LIMIT 21
+         2: SELECT .. FROM django_simple_coupons_coupon WHERE code = %s LIMIT 21
+         1: COMMIT
+         2: UPDATE django_simple_coupons_coupon SET code = %s, discount_id = %s, times_used = %s, created = %s, ruleset_id..
+         2: COMMIT
+holds  django-magiclink, one link is used twice: Enough holds, Counts holds, Locks holds (14 orders, 55 states)
+holds  django-otp, one static code is used twice: Enough holds, Counts holds, Locks holds (10 orders, 71 states)
+holds  django-otp, one code of an app is used twice: Enough holds, Counts holds, Locks holds (6 orders, 31 states)

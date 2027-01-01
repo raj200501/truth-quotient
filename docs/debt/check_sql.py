@@ -8,7 +8,8 @@ so it is PostgreSQL itself that says what each one sees, and who has to wait.  T
   Adds     what is stored is what there was, less what was given away
   Locks    the two never wait for each other
   Apart    (for check_numbers.py, where it is how many rows, how many different numbers, and how many errors) no number is there twice
-  Calm     neither of the two ends with an error"""
+  Calm     neither of the two ends with an error
+  Counts   (for check_once.py) what is stored as the number of them is how many were accepted"""
 import logging
 import os
 import re
@@ -133,6 +134,7 @@ Enough == at \\in DOMAIN Ends => Ends[at][3] <= Ends[at][1]
 Adds == at \\in DOMAIN Ends => Ends[at][2] = Ends[at][1] - Ends[at][3]
 Locks == at \\notin Waits
 Apart == at \\in DOMAIN Ends => Ends[at][2] = Ends[at][1]
+Counts == at \\in DOMAIN Ends => Ends[at][2] = Ends[at][3]
 Calm == at \\in DOMAIN Ends => Ends[at][3] = 0
 ====
 """
@@ -152,7 +154,7 @@ def breaks(node):
     bad = {"Locks"} if dead else set()
     if ends:
         was, stored, given = ends
-        bad |= ({"Enough"} if given > was else set()) | ({"Adds"} if stored != was - given else set()) | ({"Apart"} if stored != was else set()) | ({"Calm"} if given else set())
+        bad |= ({"Enough"} if given > was else set()) | ({"Adds"} if stored != was - given else set()) | ({"Apart"} if stored != was else set()) | ({"Calm"} if given else set()) | ({"Counts"} if stored != given else set())
     return bad
 
 
@@ -173,6 +175,8 @@ def judge(cases, monitor, only=()):
             wrong += 1
             print(f"TLC AND THE SEARCH IN PYTHON DISAGREE: {broken}, {there} and {len(nodes)} states")
         orders = sum(not n[0] for n in nodes.values())
+        if "Counts" in case.rules and any(n[2][2] == 0 for n in nodes.values() if n[2]):
+            raise RuntimeError(f"{case.name}: none was accepted, so it is the check that is wrong")
         if "Calm" in case.rules and all(n[2][2] == 2 for n in nodes.values() if n[2]):
             raise RuntimeError(f"{case.name}: both end with an error each time, so it is the check that is wrong")
         if orders < 6:   # each has to stop twice at least, or nothing overlaps
@@ -180,7 +184,7 @@ def judge(cases, monitor, only=()):
         print(f"{'FAILS' if found else 'holds'}  {case.name}: " + ", ".join(f"{r} {'fails' if r in found else 'holds'}" for r in case.rules) + f" ({orders:,} orders, {len(nodes):,} states)")
         for rule, order in found.items():
             _, dead, ends, said = nodes[order]
-            print(f"       {rule}: " + ("the two wait for each other" if dead else ("{} rows with {} different numbers, and {} errors" if "Apart" in case.rules else "there was {}, {} is stored, and {} given away").format(*ends)))
+            print(f"       {rule}: " + ("the two wait for each other" if dead else ("{} rows with {} different numbers, and {} errors" if "Apart" in case.rules else "{} may be accepted, {} is stored as their number, and {} were accepted" if "Counts" in case.rules else "there was {}, {} is stored, and {} given away").format(*ends)))
             for i, step in zip(order, said):
                 print(f"         {i + 1}: {step[:110]}{'..' if len(step) > 110 else ''}")
         sys.stdout.flush()
