@@ -1,4 +1,6 @@
 """`tq converge`: how it reads a rule, and what TLC finds.  The runs with the real Rattle are in docs/debt/converge.txt."""
+import ast
+import itertools
 import os
 import subprocess
 import sys
@@ -157,6 +159,82 @@ def test_any_other_look_at_a_class_is_not_covered(old, new):
 def test_a_typo_that_compares_an_update_with_itself(jar):   # as SniEndPoint of cassandra-driver has it
     r = converge.converge(STAMP.replace("(other._time, other.inc)", "(other._time, self.inc)"), "Stamp.__gt__", Trusting(), jar, TWO)
     assert r["verdict"] == "diverges"
+
+
+NONE = '''class Box:
+    def __lt__(self, other):
+        if not isinstance(other, Box):
+            return NotImplemented
+        if self.value is None and other.value is None:
+            return False
+        elif self.value is None:
+            return True
+        elif other.value is None:
+            return False
+        return self.value < other.value
+'''   # as buildbot's NoneComparator
+
+
+def test_a_part_that_can_be_none(jar):
+    checker, parts = Trusting(), [("value", "int?")]
+    r = converge.converge(NONE, "Box.__lt__", checker, jar, parts)
+    assert r["verdict"] == "converges" and len(checker.seen) == 3 and any("my_value is an int or None" in a for a in r["assumes"]) and not any("_none" in a for a in r["assumes"])
+    for _, _, name in checker.seen:   # and each law is one that the provers take
+        assert name in ("never_both", "one_wins", "no_circle")
+    r = converge.converge(NONE.replace("return True", "return False"), "Box.__lt__", Trusting(), jar, parts)
+    assert r["verdict"] == "diverges" and any("None" in s for s in r["steps"])
+
+
+@pytest.mark.parametrize("test, right", [("self.value != other.value", False), ("self.value is not None and other.value is not None and self.value == other.value", True), ("not self.value == other.value", False)])
+def test_what_is_the_same_if_one_is_none(test, right):
+    text = f"class Box:\n    def __lt__(self, other):\n        if {test}:\n            return True\n        return False\n"
+    plain_text, name, original = converge.method(text, "Box.__lt__", [("value", "int?")])
+    rule = converge.Rule(Module(plain_text), name, original, "__lt__", ["value"], (0,))
+    converge.agrees(rule)   # for None, and for ints, as Python has it
+    assert converge.real(rule)(True, 0, True, 0) is False and converge.real(rule)(False, 0, False, 0) is right
+
+
+@pytest.mark.parametrize("body", ["return self.value < other.value", "return (self.value, 1) == (other.value, 1)", "return self.value is not None and self.value < other.value"])
+def test_none_where_python_would_raise(body, jar):
+    r = converge.converge(f"class Box:\n    def __lt__(self, other):\n        {body}\n", "Box.__lt__", Trusting(), jar, [("value", "int?")])
+    assert r["verdict"] == "not covered" and ("TypeError" in r["why"] or "can be None" in r["why"])
+
+
+BOUND = '''class Bound:
+    def __lt__(self, other):
+        if not isinstance(other, Bound):
+            return NotImplemented
+        if self.version is None:
+            return other.version is not None
+        if other.version is None:
+            return False
+        if self.version != other.version:
+            return self.version < other.version
+        return self.inclusive and not other.inclusive
+'''   # as LowerBound of packaging
+ENDS = [("version", "int?"), ("inclusive", "bool")]
+
+
+def test_what_holds_for_every_update(jar):
+    assert converge.converge(BOUND, "Bound.__lt__", Trusting(), jar, ENDS)["verdict"] == "diverges"   # None with and without inclusive
+    given, checker = "version is not None or not inclusive", Trusting()
+    r = converge.converge(BOUND, "Bound.__lt__", checker, jar, ENDS, given)
+    assert r["verdict"] == "converges" and f"{given}, for every update" in r["assumes"]
+    for old, _, name in checker.seen:   # each law holds for what is given, and is only about that
+        space = {}
+        exec(ast.unparse(old.tree), space)
+        n = 2 if name != "no_circle" else 3
+        every = [(False, v, i) for v in range(3) for i in (False, True)] + [(True, v, i) for v in range(2) for i in (False, True)]
+        for us in itertools.product(every, repeat=n):
+            assert space[name](*[x for u in us for x in u])
+    wrong = BOUND.replace("return self.inclusive and not other.inclusive", "return False")
+    assert converge.converge(wrong, "Bound.__lt__", Trusting(), jar, ENDS, given)["verdict"] == "diverges"
+
+
+@pytest.mark.parametrize("given", ["version is", "size > 1", "version", "open('x')", "inclusive and other"])
+def test_any_other_thing_that_is_given_is_not_covered(given):
+    assert converge.converge(BOUND, "Bound.__lt__", Trusting(), "/no.jar", ENDS, given)["verdict"] == "not covered"
+    assert converge.converge(RULES, "newest", Trusting(), "/no.jar", (), "inclusive")["verdict"] == "not covered"
 
 
 NODE = "from dataclasses import dataclass\n\n\n@dataclass(eq=True, order=True, frozen=True)\nclass Node:\n    addr: str\n    pid: int\n"   # as PyTorch's _NodeDesc

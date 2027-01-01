@@ -128,6 +128,37 @@ class Parts(ast.NodeTransformer):
         return node
 
 
+class Maybe(ast.NodeTransformer):
+    """Parts that can be None, as two: whether it is None, and what it is, which is 0 if it is None.  Any use but these has to come after a look whether it is None, or the method raises, which `agrees` sees"""
+    def __init__(self, flags):
+        self.flags = flags   # {my_number: my_number_none}
+
+    def flag(self, e):
+        return ast.Name(self.flags[e.id], ast.Load()) if isinstance(e, ast.Name) and e.id in self.flags else None
+
+    def visit_Compare(self, node):
+        if any(isinstance(x, ast.Tuple) and any(self.flag(e) for e in x.elts) for x in (node.left, *node.comparators)):
+            raise Unsupported("it compares a tuple with a part that can be None")
+        if len(node.ops) != 1 or not isinstance(op := node.ops[0], (ast.Is, ast.IsNot, ast.Eq, ast.NotEq)):
+            return node
+        a, b = node.left, node.comparators[0]
+        none = lambda e: isinstance(e, ast.Constant) and e.value is None   # noqa: E731
+        if none(a):
+            a, b = b, a
+        x, y = self.flag(a), self.flag(b)
+        if none(b) and x:
+            same = x
+        elif isinstance(op, (ast.Eq, ast.NotEq)) and (x or y):
+            same = ast.Compare(a, [ast.Eq()], [b])
+            if x and y:
+                same = ast.BoolOp(ast.Or(), [ast.BoolOp(ast.And(), [x, y]), ast.BoolOp(ast.And(), [ast.UnaryOp(ast.Not(), x), ast.UnaryOp(ast.Not(), y), same])])
+            else:
+                same = ast.BoolOp(ast.And(), [ast.UnaryOp(ast.Not(), x or y), same])
+        else:
+            return node
+        return ast.copy_location(same if isinstance(op, (ast.Is, ast.Eq)) else ast.UnaryOp(ast.Not(), same), node)
+
+
 def split(body, parts):
     """The statements with `a, b = x, y` as one assignment each, and `try` without its handlers: what may stand in there when the
     reader is done, comparisons of ints and of texts, raises nothing."""
@@ -194,7 +225,7 @@ def method(text, name, parts):
     if used & {o + p for o in owners.values() for p in names}:
         raise Unsupported("it has a variable with the name of a part")
     body = [Parts(owners, names).visit(s) for s in node.body]
-    a.args = [ast.arg(o + p, ast.Name(t, ast.Load())) for o in owners.values() for p, t in parts]
+    a.args = [ast.arg(o + p, ast.Name(t, ast.Load())) for o in owners.values() for p, t in spread(parts)]
     node.body, node.returns, node.name = split(body, names), ast.Name("bool", ast.Load()), called.strip("_") + "_"
     aliases = [n for s in ast.walk(node) for n in [s] if isinstance(s, ast.Assign) and isinstance(s.value, ast.Name)]
     stored = [n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)]
@@ -206,7 +237,17 @@ def method(text, name, parts):
             def visit_Name(self, n):
                 return ast.copy_location(ast.Name(same.get(n.id, n.id), n.ctx), n) if isinstance(n.ctx, ast.Load) else n
         node.body = [Same().visit(s) for s in node.body if not (isinstance(s, ast.Assign) and isinstance(s.targets[0], ast.Name) and s.targets[0].id in same)]
+    flags = {o + p: o + p + "_none" for o in owners.values() for p, t in parts if t.endswith("?")}
+    if flags:
+        if used & set(flags.values()) or set(flags.values()) & {o + p for o in owners.values() for p in names}:
+            raise Unsupported("it has a variable with the name of a part")
+        node.body = [Maybe(flags).visit(s) for s in node.body]
     return ast.unparse(ast.fix_missing_locations(node)) + "\n", node.name, original
+
+
+def spread(parts):
+    """number:int? as number_none:bool,number:int"""
+    return [x for p, t in parts for x in ([(p + "_none", "bool"), (p, t[:-1])] if t.endswith("?") else [(p, t)])]
 
 
 def texts_stay(e, texts):
@@ -323,8 +364,8 @@ def paths(body, env, rest=()):
 class Rule:
     """The function, read: how many parts an update has, and its ways."""
 
-    def __init__(self, module, name, original=None, called=None, part_names=()):
-        self.original, self.called, self.part_names = original, called, part_names
+    def __init__(self, module, name, original=None, called=None, part_names=(), maybe=()):
+        self.original, self.called, self.part_names, self.maybe = original, called, part_names, maybe   # maybe: where the parts are that say whether the next one is None
         now, self.texts = plain(module, name)
         f = self.f = read(now, name)
         self.name, self.module, self.names = name, module, [p for p, _ in f.params]
@@ -352,6 +393,42 @@ class Rule:
             self.assumes.append(f"{', '.join(self.names[:self.parts])} are all there is to an update: two that are equal in "
                                 f"{'it' if self.parts == 1 else 'those'} carry the same value")
 
+    given, given_paths, known = "", (), None
+
+    def only(self, given):
+        """What holds for every update there is, in Python with the names of its parts, such as `version is not None or not inclusive`"""
+        names = self.names[:self.parts]
+        bare = [n.removeprefix("my_") for n in names]
+        flags = {bare[i + 1]: bare[i] for i in self.maybe}
+        try:
+            e = ast.parse(given, mode="eval").body
+        except SyntaxError as error:
+            raise Unsupported(f"--given is not an expression: {error}") from None
+        e = Maybe(flags).visit(e)
+        if {n.id for n in ast.walk(e) if isinstance(n, ast.Name)} - set(bare):
+            raise Unsupported(f"--given uses more than {', '.join(self.part_names)}")
+        text = f"def given({', '.join(f'{n}: {h}' for n, h in zip(bare, self.hints))}) -> bool:\n    return {ast.unparse(ast.fix_missing_locations(e))}\n"
+        now, texts = plain(Module(text), "given")
+        f = read(now, "given")
+        if [t for _, t in f.params] != self.types or f.result != "bool":
+            raise Unsupported("--given has to say yes or no about one update")
+        self.given, self.given_paths, self.known = given, [(bare, tests, v) for tests, v in paths(f.body, {})], f
+        for _, tests, v in self.given_paths:
+            for x in (*tests, v):
+                if texts_stay(x, texts) and x is v:
+                    raise Unsupported("--given has to say yes or no about one update")
+
+    def is_given(self, u):
+        """In Python, for an update given in Python"""
+        return "(" + " or ".join("(" + " and ".join(python(c, dict(zip(bare, u))) for c in (*tests, v)) + ")" for bare, tests, v in self.given_paths) + ")" if self.given else "True"
+
+    def fits(self, u):
+        return all(not u[i] or u[i + 1] == 0 for i in self.maybe) and eval(self.is_given([repr(x) for x in u]), {"__builtins__": {}})
+
+    def outside(self, u):
+        """The parts as the method sees them"""
+        return tuple(None if i - 1 in self.maybe and u[i - 1] else x for i, x in enumerate(u) if i not in self.maybe)
+
     def update(self, letter):
         return [f"{letter}{i + 1}" for i in range(self.parts)]
 
@@ -373,10 +450,13 @@ class Rule:
         if self.wins:
             same = " and ".join(equal(x, y, t) for x, y, t in zip(a, b, self.types))
             w = self.holds
-            return [("never_both", "two different updates never beat each other", [*a, *b], f"({same}) or not {w(a, b)} or not {w(b, a)}", f"({same}) or not {call(a, b)} or not {call(b, a)}"),
+            laws = [("never_both", "two different updates never beat each other", [*a, *b], f"({same}) or not {w(a, b)} or not {w(b, a)}", f"({same}) or not {call(a, b)} or not {call(b, a)}"),
                     ("one_wins", "of two different updates one always wins", [*a, *b], f"({same}) or {w(a, b)} or {w(b, a)}", f"({same}) or {call(a, b)} or {call(b, a)}"),
                     ("no_circle", "no three updates beat each other in a circle", [*a, *b, *c], f"not {w(a, b)} or not {w(b, c)} or {w(a, c)}",
                      f"not {call(a, b)} or not {call(b, c)} or {call(a, c)}")]
+            odd = lambda us: "".join(f"({u[i]} and {u[i + 1]} != 0) or " for u in us for i in self.maybe) + "".join(f"not {self.is_given(u)} or " for u in us if self.given)   # noqa: E731
+            return [(law, words, params, odd(us) + f"({inlined})", odd(us) + f"({called})") if self.maybe or self.given else (law, words, params, inlined, called)
+                    for (law, words, params, inlined, called), us in zip(laws, ([a, b], [a, b], [a, b, c]))]
         (x,), (y,), (z,), (kind,) = a, b, c, self.types
         any_of = lambda found: "(" + " or ".join(found) + ")"   # noqa: E731
         commutes = any_of(f"({s} and {t} and {equal(v, w, kind)})" for s, v in self.cases(a, b) for t, w in self.cases(b, a))
@@ -397,10 +477,17 @@ def model(rule, ints, updates=None):
     say = lambda e: version.expr(e, {})[0]   # noqa: E731
     cases = [(" /\\ ".join(f"({say(t)})" for t in tests) or "TRUE", say(value)) for tests, value in rule.paths]
     n = rule.parts
+    limits = [f"(u[{i + 1}] => u[{i + 2}] = 0)" for i in rule.maybe]
+    if rule.given:
+        one = tla.Version.__new__(tla.Version)
+        one.params, one.prefix = dict(rule.known.params), ""
+        bare = rule.given_paths[0][0]
+        limits.append("(LET " + " ".join(f"p_{b} == u[{i + 1}]" for i, b in enumerate(bare)) + " IN " + " \\/ ".join("(" + " /\\ ".join(f"({one.expr(x, {})[0]})" for x in (*tests, v)) + ")" for _, tests, v in rule.given_paths) + ")")
+    several = lambda sets: "{u \\in " * bool(limits) + " \\X ".join(sets) + (" : " + " /\\ ".join(limits) + "}" if limits else "")   # noqa: E731
     given = "{" + ", ".join("<<" + ", ".join(str(x).upper() for x in u) + ">>" for u in updates or ()) + "}"
     sets = ["BOOLEAN" if t == "bool" else "Ints" for t in rule.types]
     lines = ["---- MODULE Converge ----", f"(* {rule.name}: two replicas, three updates.  Written by tq converge. *)", "EXTENDS Integers, Sequences", "",
-             f"Ints == {{{', '.join(map(str, ints))}}}", "Updates == " + (given if updates else " \\X ".join(sets) if n > 1 else f"{{<<x>> : x \\in {sets[0]}}}"), "Replicas == 1..2", "Ids == 1..3", ""]
+             f"Ints == {{{', '.join(map(str, ints))}}}", "Updates == " + (given if updates else several(sets) if n > 1 else f"{{<<x>> : x \\in {sets[0]}}}"), "Replicas == 1..2", "Ids == 1..3", ""]
     args = ", ".join("p_" + p for p in rule.names)
     lines += [f"Rule({args}) ==", "  CASE " + "\n    [] ".join(f"{t} -> {v}" for t, v in cases), "",
               "Call(a, b) == Rule(" + ", ".join([f"a[{i + 1}]" for i in range(n)] + [f"b[{i + 1}]" for i in range(n)]) + ")",
@@ -435,7 +522,12 @@ def hunt(rule, tries=40000):
     for nth in range(tries):
         three = []
         for _ in range(3):
-            three.append(tuple(part(k, h, three[-1][i] if three else None) for i, (k, h) in enumerate(zip(rule.types, rule.hints))))
+            u = [part(k, h, three[-1][i] if three else None) for i, (k, h) in enumerate(zip(rule.types, rule.hints))]
+            for i in rule.maybe:
+                u[i + 1] = 0 if u[i] else u[i + 1]
+            three.append(tuple(u))
+        if rule.given and not all(map(rule.fits, three)):
+            continue
         for law in laws:
             if not law(*[x for u in three for x in u][:law.__code__.co_argcount]):
                 return three
@@ -490,7 +582,7 @@ def real(rule):
         u = Update(parts)
         u.__dict__.update(zip(rule.part_names, parts))
         return u
-    return lambda *parts: called(update(parts[:rule.parts]), update(parts[rule.parts:]))
+    return lambda *parts: called(update(rule.outside(parts[:rule.parts])), update(rule.outside(parts[rule.parts:])))
 
 
 def agrees(rule):
@@ -499,7 +591,15 @@ def agrees(rule):
     space = {"__builtins__": {}}
     exec(f"def read({', '.join(rule.names)}):\n" + "".join(f"    if {t}:\n        return {v}\n" for t, v in rule.cases(rule.names[:rule.parts], rule.names[rule.parts:])), space)
     for got in itertools.islice(itertools.product(*(pools[h] for h in rule.hints * 2)), 20000):
-        if function(*got) != space["read"](*got):
+        if (rule.maybe or rule.given) and not (rule.fits(got[:rule.parts]) and rule.fits(got[rule.parts:])):
+            continue
+        try:
+            said = function(*got)
+        except TypeError:
+            if not rule.maybe:
+                raise
+            raise Unsupported(f"it raises a TypeError for {rule.outside(got[:rule.parts])} and {rule.outside(got[rule.parts:])}") from None
+        if said != space["read"](*got):
             raise RuntimeError(f"{rule.name} was read wrongly: it differs on {got}")
 
 
@@ -514,7 +614,8 @@ def replay(rule, updates, steps):
             return other
         return (other if function(*other, *mine) else mine) if rule.wins else (function(*mine, *other),)
     states, seen, out = {1: None, 2: None}, {1: set(), 2: set()}, []
-    shown = lambda v: str(v[0] if len(v) == 1 else v)   # noqa: E731
+    shown = lambda v: str(v[0] if len(v) == 1 else v) if not rule.maybe else shown_outside(rule.outside(v))   # noqa: E731
+    shown_outside = lambda v: str(v[0] if len(v) == 1 else v)   # noqa: E731
     for r, u in steps:
         if u:
             what, value, ids = f"replica {r} gets {shown(updates[u - 1])}", updates[u - 1], {u}
@@ -526,7 +627,7 @@ def replay(rule, updates, steps):
     return out, seen[1] == seen[2] and states[1] != states[2]
 
 
-def converge(text, name, checker, jar, parts=()):
+def converge(text, name, checker, jar, parts=(), given=""):
     """The record of one function: {"verdict": "converges" | "diverges" | "not proved" | "not covered", ..}"""
     out = {"function": name, "assumes": [], "laws": []}
     try:
@@ -540,10 +641,14 @@ def converge(text, name, checker, jar, parts=()):
             if not parts:
                 raise Unsupported("a method needs --parts, such as --parts clock:int,host:str")
             text, plain_name, original = method(text, name, parts)
-            rule = Rule(Module(text), plain_name, original, name.split(".")[1], [p for p, _ in parts])
+            rule = Rule(Module(text), plain_name, original, name.split(".")[1], [p for p, _ in parts], tuple(i for i, (p, t) in enumerate(spread(parts)) if (p[:-5], t) in {(q, "bool") for q, u in parts if u.endswith("?")} and p.endswith("_none")))
+            if given:
+                rule.only(given)
             if not rule.wins:
                 raise Unsupported("a method has to compare two updates")
         else:
+            if given:
+                raise Unsupported("--given is only for a method")
             rule = Rule(Module(text), name)
         laws = rule.laws()
     except Unsupported as error:
@@ -551,7 +656,16 @@ def converge(text, name, checker, jar, parts=()):
     out["assumes"] = [re.sub(r"^(my|other)_(\w+) is (.*) \(as its annotation says\)", r"\1_\2 is \3 (as its class or --parts says)", a) for a in rule.assumes] if rule.original else rule.assumes
     if rule.original and "\n# both updates are a " in rule.original:
         out["assumes"] = [rule.original.rsplit("\n# ", 1)[1].strip(), *out["assumes"]]
-    agrees(rule)
+    if rule.given:
+        out["assumes"] = [*out["assumes"], f"{rule.given}, for every update"]
+    for p in rule.names:   # two lines about one part that can be None
+        if rule.maybe and p.endswith("_none") and p[:-5] in rule.names:
+            say = re.sub(r"^(my|other)_", r"\1_", p[:-5])
+            out["assumes"] = [re.sub(r" is an? (\w+)", r" is a \1 or None", a, count=1).replace("a int", "an int") if a.startswith(say + " is ") else a.replace(p + ", ", "") for a in out["assumes"] if not a.startswith(p + " is ")]
+    try:
+        agrees(rule)
+    except Unsupported as error:
+        return {**out, "verdict": "not covered", "why": str(error)}
     found = explore(jar, rule)
     hint = None if found["steps"] else hunt(rule)
     if hint and (closer := explore(jar, rule, updates=hint))["steps"]:
@@ -588,7 +702,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="tq converge", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file")
     parser.add_argument("function", nargs="+")
-    parser.add_argument("--parts", metavar="NAME:TYPE,..", help="for a method: what there is to one update, each an int, a bool, a str or a float")
+    parser.add_argument("--parts", metavar="NAME:TYPE,..", help="for a method: what there is to one update, each an int, a bool, a str or a float; int? if it can be None")
+    parser.add_argument("--given", default="", metavar="EXPR", help="for a method: what holds for every update there is, such as 'version is not None or not inclusive'")
     parser.add_argument("--evidence", metavar="DIR", help="keep the TLA+ modules and the Rattle crates here")
     parser.add_argument("--tla", default=env("TQ_TLA_JAR"), metavar="JAR", help="tla2tools.jar ($TQ_TLA_JAR)")
     parser.add_argument("--rattle", default=env("TQ_RATTLE"), metavar="DIR", help="the folder rattle/ of Rattle's repository, built ($TQ_RATTLE)")
@@ -597,7 +712,7 @@ def main(argv=None):
     parser.add_argument("--root", default=env("TQ_BAZEL_ROOT"), metavar="DIR", help="Bazel's output root ($TQ_BAZEL_ROOT)")
     args = parser.parse_args(argv)
     parts = [tuple(p.strip().split(":", 1)) for p in (args.parts or "").split(",") if p.strip()]
-    if any(len(p) != 2 or not p[0].isidentifier() or p[0].startswith("__") or keyword.iskeyword(p[0]) or p[1] not in ("int", "bool", "str", "float") for p in parts) \
+    if any(len(p) != 2 or not p[0].isidentifier() or p[0].startswith("__") or keyword.iskeyword(p[0]) or p[1] not in ("int", "bool", "str", "float", "int?", "str?", "float?") for p in parts) \
             or len({p[0] for p in parts}) != len(parts):
         parser.error("--parts is like clock:int,host:str,deleted:bool")
     lacks = cli.missing(args)
@@ -611,7 +726,7 @@ def main(argv=None):
         with open(args.file, encoding="utf-8") as handle:
             text = handle.read()
         for name in args.function:
-            r = converge(text, name, checker, args.tla, parts)
+            r = converge(text, name, checker, args.tla, parts, args.given)
             verdicts.add(r["verdict"])
             print(f"{r['verdict']:<12} {name}" + (f": {r['why']}" if r["why"] else ""))
             for line in [*r.get("steps", []), *([f"TLC: {r['bounded']}"] if r.get("bounded") else []), *(f"Rattle: {x['law']}" for x in r["laws"] if x["verdict"] == "proved"),

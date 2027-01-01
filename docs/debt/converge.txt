@@ -152,3 +152,35 @@ converges    better_by_steps
              Rattle: two different updates never beat each other
              Rattle: of two different updates one always wins
              Rattle: no three updates beat each other in a circle
+
+# values that can be None: packaging as poetry-core 2.5.0 has it, apache-beam 2.79.0 and buildbot 4.3.0; without what each assumes
+$ tq converge .. LowerBound.__lt__ --parts 'version:int?,inclusive:bool' --given 'version is not None or not inclusive'
+converges    LowerBound.__lt__
+             TLC: two replicas always agree, in all 85,184 states with three updates of [-1, 0, 1, 2, 3]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
+$ tq converge .. UpperBound.__lt__ --parts 'version:int?,inclusive:bool' --given 'version is not None or not inclusive'
+converges    UpperBound.__lt__
+             TLC: two replicas always agree, in all 85,184 states with three updates of [-1, 0, 1, 2, 3]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
+$ tq converge .. IdOrName.__lt__ --parts 'id:int?,name:str?' --given '(id is None and name is not None) or (id is not None and name is None)'
+converges    IdOrName.__lt__
+             TLC: two replicas always agree, in all 13,824 states with three updates of [0, 1, 2]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
+$ tq converge .. NoneComparator.__lt__ --parts 'value:int?'
+converges    NoneComparator.__lt__
+             TLC: two replicas always agree, in all 13,824 states with three updates of [-1, 0, 1, 2, 3]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
+$ tq converge .. Change.__lt__ --parts 'number:int?'
+diverges     Change.__lt__: two replicas get the same updates and differ
+             replica 1 gets -1 and has -1
+             replica 1 gets None and has -1
+             replica 2 gets None and has None
+             replica 2 gets -1 and has None

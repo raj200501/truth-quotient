@@ -97,6 +97,7 @@ tq converge kombu/clocks.py timetuple.__lt__ --parts clock:int,timestamp:float,i
 1. TLC runs two replicas on every choice of three small updates.  Each may arrive late, twice, in any order, or through the
    other replica.  If both can have had the same updates and hold different values, it shows the steps, and they are run again with
    the Python function itself.  A method such as `__lt__` is read from the library's own file.
+   In `--parts`, `int?` is an int or None.  `--given 'version is not None or not inclusive'` says what holds for every update that there can be; it is taken as it is, and not checked.
 2. If not, Rattle proves for every int the laws that make it so.  For a merge: the order, the grouping and repeats make no
    difference.  For "does this one win": two different updates never beat each other, one always wins, and there is no circle of three.
    That these laws are enough for any number of replicas and updates is a known fact, which is not itself proved here.
@@ -238,6 +239,9 @@ On a real server ten got in where there was place for one.  With `max` none goes
 **Which one comes first, in well-known libraries** (at the end of [converge.txt](debt/converge.txt)).  TLC finds no fault in how MongoDB's `bson.Timestamp`, `DefaultEndPoint` of cassandra-driver, `QueueTicket` of Apache Beam and a request of Ray's autoscaler are compared, and Rattle proves for every value
 that of two different ones exactly one comes first, and never three in a circle.  Two others are wrong: `SniEndPoint` of cassandra-driver and scylla-driver compares a name with itself, and two `ConfigResource`s of confluent-kafka can each come before the other, so that sorting gives another result by the order that they came in.
 A method may begin with `if isinstance(other, Timestamp)`; that both are one is then assumed, and said.
+
+Some of these values can be None.  Rattle proves the order of the two ends of a version range in `packaging`, as Poetry brings it along, if an end without a version is never `inclusive`, as newer releases of `packaging` see to themselves; and that of `IdOrName` in Apache Beam and `NoneComparator` in Buildbot.
+Buildbot's `Change` has none: one without a number comes neither before nor after any other.  Nothing was found in Buildbot that sorts them.
 
 **Versions in Conan 2.36.0**, the package manager for C and C++, can come before each other in a circle: 1.1.9 < 1.1.10 < 1.1.1k < 1.1.9, as a number and a text are compared as texts.  Which one is the newest then depends on the order of the list.
 TLC finds the circle in a copy of the rule ([conan_item.py](debt/conan_item.py)), and Rattle proves that with every number before every text it is an order, for all values.  Conan's own classes go in a circle too.
