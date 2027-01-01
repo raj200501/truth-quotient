@@ -1,0 +1,18 @@
+$ python docs/debt/check_snowflake.py FOLDER      # snowflake-id-toolkit 0.6.0
+FAILS  snowflake-id-toolkit, 2 servers, 2 ids in a millisecond: Unique fails, Own fails; the highest sequence is 4, and 1 fits
+         0 ms: server 0 makes 00000, which says server 0
+         0 ms: server 0 makes 00001, which says server 0
+         1 ms: server 0 makes 00110, which says server 1
+         1 ms: server 1 makes 00110, which says server 1
+
+$ python docs/debt/check_snowflake.py FOLDER --fixed      # the sequence begins anew after the wait
+holds  snowflake-id-toolkit, 2 servers, 2 ids in a millisecond: Unique holds, Own holds (11,754 states); the highest sequence is 1, and 1 fits
+
+$ tq debt docs/debt/snowflake_rule.py --against docs/debt/snowflake_never.py      # without what it assumes
+different    spills: spills(-1, -1, 1, 1): before True, after False
+proved       spills_fixed
+             TLC: the same on all 81 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different

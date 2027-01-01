@@ -253,6 +253,9 @@ TLC finds the circle in a copy of the rule ([conan_item.py](debt/conan_item.py))
 **charset_normalizer 3.5.3**, which guesses the encoding of a text, takes two guesses as alike if they differ by little.  Three of them can so come before each other in a circle, which happens with real text, though rarely.
 TLC finds it in a copy of the rule in whole numbers ([charset_order.py](debt/charset_order.py)), and Rattle proves that going by steps is an order.  Such a rule goes wrong only near the numbers in it, which TLC alone doesn't try: `tq converge` first looks for three updates near them, and gives these to TLC.
 
+**Ids that are to be unique on all servers** ([snowflake.txt](debt/snowflake.txt)).  With snowflake-id-toolkit 0.6.0 two servers can make the same id: once the numbers of a millisecond are used up, the next one doesn't begin at 0, and runs over into the number of the server.
+TLC finds it with the library's own generator ([check_snowflake.py](debt/check_snowflake.py)) in four ids, and in a real run two servers at full speed made over 270,000 ids twice in a second.  With the sequence set to 0, none is made twice in any order, and Rattle proves that the next number always fits ([snowflake_rule.py](debt/snowflake_rule.py)).
+
 **Migrations of a database** ([migrations.txt](debt/migrations.txt)).  With yoyo-migrations 9.0.0 on PostgreSQL ([check_yoyo.py](debt/check_yoyo.py)), two programs never apply the same migration if nothing fails.
 If one fails inside `with backend.lock():` and the same program tries again with the same backend, it goes on without the lock, and the migration can be applied twice, as a flag isn't taken back after the error.  That happened too on a real server; if the flag is taken back, both hold (`--fixed`).
 What happens if a program crashes was not looked at.
