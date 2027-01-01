@@ -1,0 +1,31 @@
+$ python docs/debt/check_money.py FOLDER ...      # django-payments 4.1.0, django-plans 2.13.0, pinax-points 2.0.0, PostgreSQL 16
+FAILS  django-payments: 10 of a payment of 10 is refunded twice at the same time: Enough fails, Adds fails, Locks holds (16 orders, 51 states)
+       Enough: there was 10, 0 is stored, and 20 given away
+         1: SELECT .. FROM shop_payment WHERE id = %s LIMIT 21
+         2: SELECT .. FROM shop_payment WHERE id = %s LIMIT 21
+         1: UPDATE shop_payment SET status = %s, message = %s WHERE id = %s
+         1: UPDATE shop_payment SET variant = %s, status = %s, fraud_status = %s, fraud_message = %s, created = %s, modifi..
+         2: UPDATE shop_payment SET status = %s, message = %s WHERE id = %s
+         2: UPDATE shop_payment SET variant = %s, status = %s, fraud_status = %s, fraud_message = %s, created = %s, modifi..
+       Adds: there was 10, 0 is stored, and 20 given away
+         1: SELECT .. FROM shop_payment WHERE id = %s LIMIT 21
+         2: SELECT .. FROM shop_payment WHERE id = %s LIMIT 21
+         1: UPDATE shop_payment SET status = %s, message = %s WHERE id = %s
+         1: UPDATE shop_payment SET variant = %s, status = %s, fraud_status = %s, fraud_message = %s, created = %s, modifi..
+         2: UPDATE shop_payment SET status = %s, message = %s WHERE id = %s
+         2: UPDATE shop_payment SET variant = %s, status = %s, fraud_status = %s, fraud_message = %s, created = %s, modifi..
+FAILS  django-payments: 5 of a payment of 10 is refunded twice at the same time: Enough holds, Adds fails, Locks holds (6 orders, 21 states)
+       Adds: there was 10, 5 is stored, and 10 given away
+         1: SELECT .. FROM shop_payment WHERE id = %s LIMIT 21
+         2: SELECT .. FROM shop_payment WHERE id = %s LIMIT 21
+         1: UPDATE shop_payment SET variant = %s, status = %s, fraud_status = %s, fraud_message = %s, created = %s, modifi..
+         2: UPDATE shop_payment SET variant = %s, status = %s, fraud_status = %s, fraud_message = %s, created = %s, modifi..
+holds  django-plans: one order of 30 days is completed twice at the same time, 130 is right: Enough holds, Adds holds, Locks holds (104 orders, 821 states)
+holds  django-plans: two orders of 30 days are completed at the same time, 160 is right: Enough holds, Adds holds, Locks holds (36 orders, 237 states)
+holds  django-plans: one order of 30 days is returned twice at the same time, 100 is right: Enough holds, Adds holds, Locks holds (12 orders, 79 states)
+FAILS  pinax-points: two spend 10 points, with 10 there and no totals below 0: Enough fails, Adds holds, Locks holds (6 orders, 19 states)
+       Enough: there was 10, -10 is stored, and 20 given away
+         1: SELECT .. FROM auth_user WHERE id = %s LIMIT 21
+         2: SELECT .. FROM auth_user WHERE id = %s LIMIT 21
+         1: INSERT INTO pinax_points_awardedpointvalue (target_user_id, target_content_type_id, target_object_id, value_id..
+         2: INSERT INTO pinax_points_awardedpointvalue (target_user_id, target_content_type_id, target_object_id, value_id..

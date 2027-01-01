@@ -54,7 +54,7 @@ class Turn:
             with connection.execute_wrapper(wrapper):
                 self.do()
         except Exception as error:
-            self.error = type(error).__name__
+            self.error = f"{type(error).__name__}: {error}"
         finally:
             connection.close()
             self.ended, self.at = True, None
@@ -150,6 +150,35 @@ def breaks(node):
         was, stored, given = ends
         bad |= ({"Enough"} if given > was else set()) | ({"Adds"} if stored != was - given else set())
     return bad
+
+
+def judge(cases, monitor, only=()):
+    """Tries every case, and says what holds; true if TLC and the search here disagree"""
+    wrong = 0
+    for case in cases:
+        if only and not any(case.name.startswith(o) for o in only):
+            continue
+        nodes = explore(case, monitor)
+        found = {}
+        for order in sorted(nodes, key=lambda o: (len(o), o)):
+            for rule in breaks(nodes[order]):
+                found.setdefault(rule, order)
+        found = {r: found[r] for r in case.rules if r in found}
+        there, broken = tlc(nodes, [r for r in case.rules if r not in found])
+        if broken or there != len(nodes) or any(tlc(nodes, [r])[1] != r for r in found):
+            wrong += 1
+            print(f"TLC AND THE SEARCH IN PYTHON DISAGREE: {broken}, {there} and {len(nodes)} states")
+        orders = sum(not n[0] for n in nodes.values())
+        if orders < 6:   # each has to stop twice at least, or nothing overlaps
+            raise RuntimeError(f"{case.name}: only {orders} orders, so they never stopped where it matters")
+        print(f"{'FAILS' if found else 'holds'}  {case.name}: " + ", ".join(f"{r} {'fails' if r in found else 'holds'}" for r in case.rules) + f" ({orders:,} orders, {len(nodes):,} states)")
+        for rule, order in found.items():
+            _, dead, ends, said = nodes[order]
+            print(f"       {rule}: " + ("the two wait for each other" if dead else "there was {}, {} is stored, and {} given away".format(*ends)))
+            for i, step in zip(order, said):
+                print(f"         {i + 1}: {step[:110]}{'..' if len(step) > 110 else ''}")
+        sys.stdout.flush()
+    return bool(wrong)
 
 
 def cases(folder):
@@ -273,29 +302,7 @@ def main():
     django.setup()
     from django.core.management import call_command
     call_command("migrate", verbosity=0)
-    monitor, wrong = psycopg.connect(host=host, port=port, user=user, dbname=name, autocommit=True), 0
-    for case in cases(os.path.abspath(folder)):
-        if only and not any(case.name.startswith(o) for o in only):
-            continue
-        nodes = explore(case, monitor)
-        found = {}
-        for order in sorted(nodes, key=lambda o: (len(o), o)):
-            for rule in breaks(nodes[order]):
-                found.setdefault(rule, order)
-        found = {r: found[r] for r in case.rules if r in found}
-        there, broken = tlc(nodes, [r for r in case.rules if r not in found])
-        if broken or there != len(nodes) or any(tlc(nodes, [r])[1] != r for r in found):
-            wrong += 1
-            print(f"TLC AND THE SEARCH IN PYTHON DISAGREE: {broken}, {there} and {len(nodes)} states")
-        orders = sum(not n[0] for n in nodes.values())
-        print(f"{'FAILS' if found else 'holds'}  {case.name}: " + ", ".join(f"{r} {'fails' if r in found else 'holds'}" for r in case.rules) + f" ({orders:,} orders, {len(nodes):,} states)")
-        for rule, order in found.items():
-            _, dead, ends, said = nodes[order]
-            print(f"       {rule}: " + ("the two wait for each other" if dead else "there was {}, {} is stored, and {} given away".format(*ends)))
-            for i, step in zip(order, said):
-                print(f"         {i + 1}: {step[:110]}{'..' if len(step) > 110 else ''}")
-        sys.stdout.flush()
-    return bool(wrong)
+    return judge(cases(os.path.abspath(folder)), psycopg.connect(host=host, port=port, user=user, dbname=name, autocommit=True), only)
 
 
 if __name__ == "__main__":
