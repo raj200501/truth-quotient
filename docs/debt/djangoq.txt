@@ -1,0 +1,98 @@
+$ python docs/debt/check_djangoq.py FOLDER ...      # django-q2 1.11.1, PostgreSQL 16
+holds  django-q2, database as the broker, nothing fails: Kept holds, Once holds, Alone holds (65 states)
+FAILS  django-q2, database as the broker, a cluster may crash: Kept holds, Once fails, Alone holds (321 states)
+       Once:
+         cluster 1 runs the scheduler
+         cluster 1 asks for tasks that are free
+         cluster 1 claims the one that it has seen
+         cluster 1 does the job
+         cluster 1 crashes
+         cluster 2 runs the scheduler
+         time goes on
+         cluster 2 asks for tasks that are free
+         cluster 2 claims the one that it has seen
+         cluster 2 does the job
+FAILS  django-q2, database as the broker, a cluster may stall, and go on: Kept holds, Once fails, Alone fails (342 states)
+       Alone:
+         cluster 1 runs the scheduler
+         cluster 1 asks for tasks that are free
+         cluster 1 claims the one that it has seen
+         cluster 2 runs the scheduler
+         time goes on
+         cluster 2 asks for tasks that are free
+         cluster 2 claims the one that it has seen
+       Once:
+         cluster 1 runs the scheduler
+         cluster 1 asks for tasks that are free
+         cluster 1 claims the one that it has seen
+         cluster 1 does the job
+         cluster 2 runs the scheduler
+         time goes on
+         cluster 2 asks for tasks that are free
+         cluster 2 claims the one that it has seen
+         cluster 2 does the job
+
+$ python docs/debt/check_djangoq.py FOLDER ... --plant
+FAILS  django-q2, database as the broker, without the WHERE, nothing fails: Kept holds, Once fails, Alone fails (77 states)
+       Alone:
+         cluster 1 runs the scheduler
+         cluster 1 asks for tasks that are free
+         cluster 2 runs the scheduler
+         cluster 2 asks for tasks that are free
+         cluster 1 claims the one that it has seen
+         cluster 2 claims the one that it has seen
+       Once:
+         cluster 1 runs the scheduler
+         cluster 1 asks for tasks that are free
+         cluster 2 runs the scheduler
+         cluster 2 asks for tasks that are free
+         cluster 1 claims the one that it has seen
+         cluster 1 does the job
+         cluster 2 claims the one that it has seen
+         cluster 2 does the job
+FAILS  django-q2, database as the broker, without the WHERE, a cluster may crash: Kept holds, Once fails, Alone fails (349 states)
+       Alone:
+         cluster 1 runs the scheduler
+         cluster 1 asks for tasks that are free
+         cluster 2 runs the scheduler
+         cluster 2 asks for tasks that are free
+         cluster 1 claims the one that it has seen
+         cluster 2 claims the one that it has seen
+       Once:
+         cluster 1 runs the scheduler
+         cluster 1 asks for tasks that are free
+         cluster 2 runs the scheduler
+         cluster 2 asks for tasks that are free
+         cluster 1 claims the one that it has seen
+         cluster 1 does the job
+         cluster 2 claims the one that it has seen
+         cluster 2 does the job
+FAILS  django-q2, database as the broker, without the WHERE, a cluster may stall, and go on: Kept holds, Once fails, Alone fails (342 states)
+       Alone:
+         cluster 1 runs the scheduler
+         cluster 1 asks for tasks that are free
+         cluster 2 runs the scheduler
+         cluster 2 asks for tasks that are free
+         cluster 1 claims the one that it has seen
+         cluster 2 claims the one that it has seen
+       Once:
+         cluster 1 runs the scheduler
+         cluster 1 asks for tasks that are free
+         cluster 2 runs the scheduler
+         cluster 2 asks for tasks that are free
+         cluster 1 claims the one that it has seen
+         cluster 1 does the job
+         cluster 2 claims the one that it has seen
+         cluster 2 does the job
+
+$ tq debt docs/debt/claim_rule.py --against docs/debt/claim_never.py      # without what it assumes
+proved       both_claim
+             TLC: the same on all 27 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    both_claim_loosely: both_claim_loosely(-1, -1, 1): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
+
+$ python docs/debt/djangoq_many.py ...
+300 schedules were due; 300 tasks were sent; 300 were taken, 0 of them more than once; each cluster took [60, 68, 69, 103]
