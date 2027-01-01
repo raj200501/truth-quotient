@@ -98,6 +98,7 @@ tq converge kombu/clocks.py timetuple.__lt__ --parts clock:int,timestamp:float,i
    other replica.  If both can have had the same updates and hold different values, it shows the steps, and they are run again with
    the Python function itself.  A method such as `__lt__` is read from the library's own file.
    In `--parts`, `int?` is an int or None.  `--given 'version is not None or not inclusive'` says what holds for every update that there can be; it is taken as it is, and not checked.
+   What the method asks of its own class, such as `self._key()` or `self._cmp(other) < 0`, is read along with it, if that only compares and returns.  With many parts, TLC tries some of the updates, and says how many.
 2. If not, Rattle proves for every int the laws that make it so.  For a merge: the order, the grouping and repeats make no
    difference.  For "does this one win": two different updates never beat each other, one always wins, and there is no circle of three.
    That these laws are enough for any number of replicas and updates is a known fact, which is not itself proved here.
@@ -242,6 +243,9 @@ A method may begin with `if isinstance(other, Timestamp)`; that both are one is 
 
 Some of these values can be None.  Rattle proves the order of the two ends of a version range in `packaging`, as Poetry brings it along, if an end without a version is never `inclusive`, as newer releases of `packaging` see to themselves; and that of `IdOrName` in Apache Beam and `NoneComparator` in Buildbot.
 Buildbot's `Change` has none: one without a number comes neither before nor after any other.  Nothing was found in Buildbot that sorts them.
+
+All the comparison methods of several dozen packages were tried without being picked, 338 in all: 249 can't be read, as they call other code or compare lists, and TLC finds no fault in 82.  In the other seven are the two bugs above, Buildbot's `Change`, and values that can't be there.
+Most of the 82 compare one value only.  Rattle then proved the order of Python's entry points in `importlib_metadata`, and of the clock in `hlcpy`.
 
 **Versions in Conan 2.36.0**, the package manager for C and C++, can come before each other in a circle: 1.1.9 < 1.1.10 < 1.1.1k < 1.1.9, as a number and a text are compared as texts.  Which one is the newest then depends on the order of the list.
 TLC finds the circle in a copy of the rule ([conan_item.py](debt/conan_item.py)), and Rattle proves that with every number before every text it is an order, for all values.  Conan's own classes go in a circle too.

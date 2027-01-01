@@ -237,6 +237,79 @@ def test_any_other_thing_that_is_given_is_not_covered(given):
     assert converge.converge(RULES, "newest", Trusting(), "/no.jar", (), "inclusive")["verdict"] == "not covered"
 
 
+HELPS = '''class Range:
+    @property
+    def low(self):
+        return self._low
+
+    def _key(self):
+        """what it is sorted by"""
+        return self.low, self._high
+
+    def _cmp(self, other):
+        if self.low > other.low:
+            return 1
+        elif self.low < other.low:
+            return -1
+        return self._high_cmp(other) if self._high != other._high else 0
+
+    def _high_cmp(self, other: "Range") -> int:
+        found = self._high < other._high
+        if found:
+            return -1
+        return 1
+
+    def __lt__(self, other):
+        return self._key() < other._key()
+
+    def __gt__(self, other):
+        return self._cmp(other) > 0
+
+    def __le__(self, other):
+        return self._cmp(other) <= 0
+'''   # as Poetry's VersionRange, and hlcpy's HLC
+HIGH = [("_low", "int"), ("_high", "int")]
+
+
+@pytest.mark.parametrize("name", ["__lt__", "__gt__", "__le__"])
+def test_what_a_method_asks_of_its_own_class(name, jar):
+    assert converge.converge(HELPS, f"Range.{name}", Trusting(), jar, HIGH)["verdict"] == "converges"
+    space = {}
+    exec(HELPS, space)
+
+    def made(low, high):
+        x = space["Range"]()
+        x._low, x._high = low, high
+        return x
+    read = of(HELPS, HIGH, f"Range.{name}")
+    ours = converge.real(read)
+    plain_one = {}
+    exec(converge.method(HELPS, f"Range.{name}", HIGH)[0], plain_one)
+    for a, b, c, d in itertools.product(range(3), repeat=4):
+        want = getattr(made(a, b), name)(made(c, d))
+        assert ours(a, b, c, d) == want == plain_one[read.name](a, b, c, d)
+
+
+@pytest.mark.parametrize("old, new", [("return self._key() < other._key()", "return self._other() < other._other()"), ("return self.low, self._high", "log()\n        return self.low, self._high"),
+                                      ("def _key(self):", "def _key(self, more=1):"), ("return self.low, self._high", "return self._key()"), ("    def _key(self):", "    @cached\n    def _key(self):")])
+def test_other_helpers_are_not_covered(old, new):
+    assert old in HELPS and converge.converge(HELPS.replace(old, new), "Range.__lt__", Trusting(), "/no.jar", HIGH)["verdict"] == "not covered"
+
+
+def test_many_parts_are_tried_with_some_of_the_updates(jar):
+    names = "abcdefg"
+    text = f"def first({', '.join(f'{n}: int' for n in names)}, {', '.join(f'o{n}: int' for n in names)}) -> bool:\n    return ({', '.join(names)}) < ({', '.join('o' + n for n in names)})\n"
+    r = converge.converge(text, "first", Trusting(), jar)
+    assert r["verdict"] == "converges" and "16 of the 128 updates with [0, 1]" in r["bounded"]
+    assert converge.converge(text.replace("og)", "g)").replace("od, oe", "od, e"), "first", Trusting(), jar)["verdict"] == "diverges"
+
+
+def test_two_bools_that_are_compared():
+    text = "def f(a: bool, b: int, c: bool, d: int) -> bool:\n    if a != c:\n        return c\n    return b < d\n"
+    converge.agrees(converge.Rule(Module(text), "f"))
+    assert converge.hunt(converge.Rule(Module(text), "f")) is None
+
+
 NODE = "from dataclasses import dataclass\n\n\n@dataclass(eq=True, order=True, frozen=True)\nclass Node:\n    addr: str\n    pid: int\n"   # as PyTorch's _NodeDesc
 
 

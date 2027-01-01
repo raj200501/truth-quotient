@@ -52,6 +52,118 @@ def python(e, names):
     raise Unsupported(f"{kind} in a function that decides between updates")
 
 
+class Inline:
+    """What a method calls of its own class, written out where it is called: `self._key()` and `self.min`, if that is a property, as long as they only return something; and `return self._cmp(other) < 0`
+    as the body of _cmp, each of whose answers is then compared"""
+    SIGNS = {ast.Lt: "__lt__", ast.LtE: "__le__", ast.Gt: "__gt__", ast.GtE: "__ge__", ast.Eq: "__eq__", ast.NotEq: "__ne__"}
+
+    def __init__(self, owner):
+        self.defs, self.used, self.deep, self.count = {f.name: f for f in owner.body if isinstance(f, ast.FunctionDef)}, [], 0, 0
+
+    def helper(self, name, arguments):
+        f = self.defs.get(name)
+        if not f:
+            return None
+        a, kind = f.args, [ast.unparse(d) for d in f.decorator_list]
+        if kind != (["property"] if arguments == 0 else []) or a.posonlyargs or a.kwonlyargs or a.vararg or a.kwarg or a.defaults or len(a.args) != max(arguments, 1):
+            return None
+        return f, [x.arg for x in a.args], [x for x in f.body if not (isinstance(x, ast.Expr) and isinstance(x.value, ast.Constant))]
+
+    def rename(self, node, names):
+        class Other(ast.NodeTransformer):
+            def visit_Name(self, n):
+                return ast.copy_location(ast.Name(names.get(n.id, n.id), n.ctx), n)
+        return Other().visit(copy.deepcopy(node))
+
+    def enter(self, f):
+        if f.name not in [u.name for u in self.used]:
+            self.used.append(f)
+        self.deep += 1
+        if self.deep > 8:
+            raise Unsupported(f"{f.name} calls itself, or others too deeply")
+
+    def value(self, e, both):
+        """An expression, with what it asks of one of the two updates written out"""
+        outer = self
+
+        class Value(ast.NodeTransformer):
+            def one(self, node, who, name, arguments):
+                found = outer.helper(name, arguments) if who in both else None
+                if not found or len(found[2]) != 1 or not isinstance(found[2][0], ast.Return) or not found[2][0].value:
+                    return None
+                f, (me,), (only,) = found
+                outer.enter(f)
+                out = outer.value(outer.rename(only.value, {me: who}), both)
+                outer.deep -= 1
+                return ast.copy_location(out, node)
+
+            def visit_Attribute(self, node):
+                name = node.value.id if isinstance(node.value, ast.Name) else None
+                return name and self.one(node, name, node.attr, 0) or self.generic_visit(node)
+
+            def visit_Call(self, node):
+                f = node.func
+                if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and not node.args and not node.keywords and (out := self.one(node, f.value.id, f.attr, 1)):
+                    return out
+                return self.generic_visit(node)
+        return Value().visit(e)
+
+    def compared(self, name, e, both):
+        """(the body of the helper that `e` calls with the two updates)"""
+        if not (isinstance(e, ast.Call) and isinstance(e.func, ast.Attribute) and isinstance(e.func.value, ast.Name) and e.func.value.id in both and len(e.args) == 1 and not e.keywords
+                and isinstance(e.args[0], ast.Name) and e.args[0].id in both):
+            return None
+        found = self.helper(e.func.attr, 2)
+        if not found:
+            return None
+        f, (me, other), body = found
+        self.count += 1
+        own = {n.id for n in ast.walk(f) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+        names = {n: f"{n}_{self.count}" for n in own} | {me: e.func.value.id, other: e.args[0].id}
+        if {me, other} & own:
+            raise Unsupported(f"{f.name} sets one of its parameters")
+        return f, [self.rename(x, names) for x in body]
+
+    def answer(self, e, both, test):
+        """The statements that return `e`, or what comes of comparing it, by `test`, a sign and a number"""
+        if isinstance(e, ast.Compare) and len(e.ops) == 1 and not test and isinstance(e.comparators[0], ast.Constant) and type(e.comparators[0].value) is int and type(e.ops[0]) in self.SIGNS \
+                and isinstance(e.left, (ast.Call, ast.IfExp)):
+            if any(self.compared(None, x, both) for x in ast.walk(e.left)):
+                return self.answer(e.left, both, (e.ops[0], e.comparators[0]))
+        if isinstance(e, ast.IfExp) and (test or any(self.compared(None, x, both) for x in ast.walk(e))):
+            return [ast.If(self.value(e.test, both), self.answer(e.body, both, test), self.answer(e.orelse, both, test))]
+        found = self.compared(None, e, both)
+        if found:
+            self.enter(found[0])
+            out = self.body(found[1], both, test)
+            self.deep -= 1
+            return out
+        e = self.value(e, both)
+        if test:
+            try:
+                known = ast.literal_eval(e)
+            except (ValueError, TypeError):
+                known = None
+            if isinstance(e, ast.Name) and e.id == "NotImplemented" or known is None and isinstance(e, ast.Constant):
+                raise Unsupported("a helper that compares gives something other than a number")
+            sign, limit = test
+            e = ast.Constant(getattr(known, self.SIGNS[type(sign)])(limit.value)) if type(known) is int else ast.Compare(e, [sign], [limit])
+        return [ast.Return(e)]
+
+    def body(self, statements, both, test=None):
+        out = []
+        for x in statements:
+            if isinstance(x, ast.Return) and x.value:
+                out += self.answer(x.value, both, test)
+            elif isinstance(x, ast.If):
+                out.append(ast.copy_location(ast.If(self.value(x.test, both), self.body(x.body, both, test), self.body(x.orelse, both, test)), x))
+            elif test and any(isinstance(n, ast.Return) for n in ast.walk(x)):
+                raise Unsupported("a helper that compares has a loop or a try")
+            else:
+                out.append(self.value(x, both))
+        return out
+
+
 class Alike(ast.NodeTransformer):
     """`isinstance(other, Timestamp)` in a method of Timestamp, as both updates are one: True, and what is left of the code then"""
     def __init__(self, me, other, owner):
@@ -203,11 +315,11 @@ def ordered(text, name):
 def method(text, name, parts):
     """(a module with the method as a function of the parts of both updates, its name there, the method as it is but for a look whether the other one is of its class)"""
     owner, called = name.split(".", 1)
-    found = [f for c in ast.walk(ast.parse(text)) if isinstance(c, ast.ClassDef) and c.name == owner
+    found = [(c, f) for c in ast.walk(ast.parse(text)) if isinstance(c, ast.ClassDef) and c.name == owner
              for f in c.body if isinstance(f, ast.FunctionDef) and f.name == called]
     if len(found) != 1:
         raise Unsupported(f"the file has {len(found) or 'no'} {name}")
-    node = found[0]
+    (home, node), = found
     a = node.args
     if node.decorator_list or len(a.args) != 2 or a.posonlyargs or a.kwonlyargs or a.vararg or a.kwarg or a.defaults:
         raise Unsupported("a method has to take self and the other update, and have no decorator")
@@ -216,10 +328,22 @@ def method(text, name, parts):
     node.returns = None
     names = [p for p, _ in parts]
     if not any(isinstance(n, ast.Name) and n.id == "isinstance" and not isinstance(n.ctx, ast.Load) or getattr(n, "name", None) == "isinstance" for n in ast.walk(ast.parse(text))):
-        alike = Alike(a.args[0].arg, a.args[1].arg, owner)
-        node.body = alike.block(node.body)
-        node.alike = alike.used
-    original = ast.unparse(node) + (f"\n# both updates are a {owner}\n" if getattr(node, "alike", False) else "")
+        for f in home.body:
+            if isinstance(f, ast.FunctionDef) and len(f.args.args) == 2:
+                alike = Alike(f.args.args[0].arg, f.args.args[1].arg, owner)
+                f.body, f.alike = alike.block(f.body), alike.used
+    inline = Inline(home)
+    written = inline.body(copy.deepcopy(node.body), [x.arg for x in a.args])
+    original = ast.unparse(node)
+    if inline.used:
+        for f in inline.used:
+            f.returns = None
+            for x in f.args.args:
+                x.annotation = None
+        original = "class Helpers:\n" + "\n".join("    " + line for f in inline.used for line in ast.unparse(f).splitlines()) + "\n" + original
+        node.body = written
+    if any(getattr(f, "alike", False) for f in (node, *inline.used)) or inline.used:
+        original += f"\n# both updates are a {owner}\n"
     owners = {a.args[0].arg: "my_", a.args[1].arg: "other_"}
     used = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
     if used & {o + p for o in owners.values() for p in names}:
@@ -264,8 +388,8 @@ class Plain(ast.NodeTransformer):
     """What the reader doesn't take as what it does: max(a, b) and min(a, b), tuples that are compared, `if clock:` for an
     int, and texts and floats as ints, as whatever only compares them with each other can't tell any few of them from ints.  Every law is
     tried against the function as it was."""
-    def __init__(self, module, ints):
-        self.taken, self.ints = module.top, ints
+    def __init__(self, module, ints, bools=()):
+        self.taken, self.ints, self.bools = module.top, ints, bools
 
     def truth(self, e):
         if isinstance(e, ast.Name) and e.id in self.ints:
@@ -293,6 +417,10 @@ class Plain(ast.NodeTransformer):
 
     def visit_Compare(self, node):
         self.generic_visit(node)
+        x, y = node.left, node.comparators[0]
+        if len(node.ops) == 1 and isinstance(node.ops[0], (ast.Eq, ast.NotEq)) and all(isinstance(e, ast.Name) and e.id in self.bools for e in (x, y)):
+            same = ast.BoolOp(ast.Or(), [ast.BoolOp(ast.And(), [x, y]), ast.BoolOp(ast.And(), [ast.UnaryOp(ast.Not(), copy.deepcopy(x)), ast.UnaryOp(ast.Not(), copy.deepcopy(y))])])
+            return ast.copy_location(same if isinstance(node.ops[0], ast.Eq) else ast.UnaryOp(ast.Not(), same), node)
         if len(node.ops) != 1 or not all(isinstance(x, ast.Tuple) and x.elts for x in (node.left, node.comparators[0])):
             return node
         pairs, op = list(zip(node.left.elts, node.comparators[0].elts)), node.ops[0]
@@ -323,7 +451,8 @@ def plain(module, name):
         node.returns = ast.Name("int", ast.Load())
     stored = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)}
     ints = {p.arg for p in node.args.args if p not in texts and p.annotation and ast.unparse(p.annotation).strip("'\"") == "int"} - stored
-    node.body = [Plain(module, ints).visit(s) for s in node.body]
+    bools = {p.arg for p in node.args.args if kind(p.annotation) == "bool"} - stored
+    node.body = [Plain(module, ints, bools).visit(s) for s in node.body]
     return Module(ast.unparse(ast.fix_missing_locations(tree))), kinds
 
 
@@ -538,7 +667,14 @@ def explore(jar, rule, java="java", updates=None):
     """{"steps": the steps to two replicas that differ, or None, "states", "ints", "module"}"""
     named = sorted({e for tests, v in rule.paths for x in (*tests, v) for e in numbers(x)}, key=lambda n: (abs(n), n))
     room = {1: 5, 2: 3, 3: 2}.get(rule.types.count("int"), 2)
-    ints = sorted(list(dict.fromkeys([*named[:max(0, room - 2)], 0, 1, *(n + 1 for n in named), 2, -1, 3]))[:room])
+    pick = lambda room: sorted(list(dict.fromkeys([*named[:max(0, room - 2)], 0, 1, *(n + 1 for n in named), 2, -1, 3]))[:room])   # noqa: E731
+    every = lambda ints: [u for u in itertools.product(*((False, True) if t == "bool" else ints for t in rule.types)) if rule.fits(u)]   # noqa: E731
+    while room > 2 and len(every(pick(room))) > 40:
+        room -= 1
+    ints, some = pick(room), ""
+    if not updates and len(all_of := every(ints)) > 64:   # too many choices of three
+        updates = random.Random(0).sample(all_of, 16)
+        some = f"16 of the {len(all_of)} updates with "
     text, config = model(rule, ints, updates), "SPECIFICATION Spec\nINVARIANT Converge\nVIEW View\nCHECK_DEADLOCK FALSE\n"
     with tempfile.TemporaryDirectory() as folder:
         for name, content in (("Converge.tla", text), ("Converge.cfg", config)):
@@ -546,7 +682,7 @@ def explore(jar, rule, java="java", updates=None):
                 handle.write(content)
         run = subprocess.run([java, "-XX:+UseParallelGC", f"-Djava.io.tmpdir={folder}", "-cp", os.path.abspath(jar), "tlc2.TLC", "-workers", "1", "Converge.tla"],
                              cwd=folder, capture_output=True, text=True, timeout=600)
-    found = {"module": text, "config": config, "ints": ints, "steps": None}
+    found = {"module": text, "config": config, "ints": ints, "some": some, "steps": None}
     if "Invariant Converge is violated" in run.stdout:
         last = [tuple(map(int, re.findall(r"\d+", x))) for x in re.findall(r"^/\\ last = <<(.*?)>>", run.stdout, re.M)]
         first = re.search(r"^/\\ updates = <<(.*?)>>\s*$", run.stdout, re.M | re.S)
@@ -568,14 +704,14 @@ def numbers(e):
 
 def real(rule):
     """The function of the file itself.  The reader took all of it, so it does nothing but compare the values that it gets."""
-    space = {"__builtins__": {"max": max, "min": min, "IndexError": IndexError, "AttributeError": AttributeError, "TypeError": TypeError, "NotImplemented": NotImplemented}}
+    space = {"__builtins__": {"max": max, "min": min, "IndexError": IndexError, "AttributeError": AttributeError, "TypeError": TypeError, "NotImplemented": NotImplemented, "property": property, "__build_class__": __build_class__}, "__name__": "read"}
     code = rule.original or tried.runnable(rule.module, rule.name)[0]
     exec(compile(code, "code", "exec"), space)
     if not rule.original:
         return space[rule.name]
     called = space[rule.called]
 
-    class Update(tuple):   # its parts are there by name, also by one like _clock, and by number
+    class Update(*([space["Helpers"]] if "Helpers" in space else []), tuple):   # its parts are there by name, also by one like _clock, and by number
         pass
 
     def update(parts):
@@ -676,7 +812,7 @@ def converge(text, name, checker, jar, parts=(), given=""):
         if not differ:
             raise RuntimeError(f"{name}: the translation to TLA+ is wrong: Python's replicas agree after {steps}")
         return {**out, "verdict": "diverges", "why": "two replicas get the same updates and differ", "steps": steps}
-    out["bounded"] = f"two replicas always agree, in all {found['states']:,} states with three updates of {found['ints']}"
+    out["bounded"] = f"two replicas always agree, in all {found['states']:,} states with three updates of {found['some']}{found['ints']}"
     bad = []
     for law, words, params, inlined, called in laws:
         types = dict(zip(params, itertools.cycle(rule.types)))

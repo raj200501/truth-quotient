@@ -184,3 +184,20 @@ diverges     Change.__lt__: two replicas get the same updates and differ
              replica 1 gets None and has -1
              replica 2 gets None and has None
              replica 2 gets -1 and has None
+
+# what a method asks of its own class, such as self._key(): confluent-kafka 2.16.2, importlib_metadata 8.5.0 and hlcpy 0.0.2; without what each assumes
+$ tq converge .. AclBinding.__lt__ --parts 'restype:int,name:str,resource_pattern_type:int,principal:str,host:str,operation:int,permission_type:int'
+not proved   AclBinding.__lt__: two different updates never beat each other: not covered, too many inputs to try, even with short lists; of two different updates one always wins: not covered, too many inputs to try, even with short lists; no three updates beat each other in a circle: not covered, too many inputs to try, even with short lists
+             TLC: two replicas always agree, in all 262,144 states with three updates of 16 of the 128 updates with [0, 1]
+$ tq converge .. EntryPoint.__lt__ --parts 'name:str,value:str,group:str'
+converges    EntryPoint.__lt__
+             TLC: two replicas always agree, in all 32,768 states with three updates of [0, 1]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
+$ tq converge .. HLC.__lt__ --parts '_nanos:int,_logical:int'
+converges    HLC.__lt__
+             TLC: two replicas always agree, in all 46,656 states with three updates of [0, 1, 2]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle
