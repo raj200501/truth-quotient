@@ -1,0 +1,85 @@
+$ python docs/debt/check_idem.py FOLDER      # django-idempotency-key 1.3.0, asgi-idempotency-header 0.2.0, aws-lambda-powertools 3.42.2
+FAILS  django-idempotency-key, with its lock in Redis, nothing fails: Once fails, Alone fails, Kept holds (126 states)
+       Alone:
+         server 1 sends SET MyLock x NX
+         server 1 sends EXISTS key
+         server 1 sends DEL MyLock
+         server 2 sends SET MyLock x NX
+         server 2 sends EXISTS key
+         server 2 sends DEL MyLock
+       Once:
+         server 1 sends SET MyLock x NX
+         server 1 sends EXISTS key
+         server 1 sends DEL MyLock
+         server 1 sends pause
+         server 1 makes the payment
+         server 2 sends SET MyLock x NX
+         server 2 sends EXISTS key
+         server 2 sends DEL MyLock
+         server 2 sends pause
+         server 2 makes the payment
+FAILS  django-idempotency-key, with its lock in Redis, a server may crash: Once fails, Alone fails, Kept holds (306 states)
+       Alone:
+         server 1 sends SET MyLock x NX
+         server 1 sends EXISTS key
+         server 1 sends DEL MyLock
+         server 2 sends SET MyLock x NX
+         server 2 sends EXISTS key
+         server 2 sends DEL MyLock
+       Once:
+         server 1 sends SET MyLock x NX
+         server 1 sends EXISTS key
+         server 1 sends DEL MyLock
+         server 1 sends pause
+         server 1 makes the payment
+         server 2 sends SET MyLock x NX
+         server 2 sends EXISTS key
+         server 2 sends DEL MyLock
+         server 2 sends pause
+         server 2 makes the payment
+holds  asgi-idempotency-header, RedisBackend, nothing fails: Once holds, Alone holds, Kept holds (136 states); a request may end with TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+FAILS  asgi-idempotency-header, RedisBackend, a server may crash: Once holds, Alone holds, Kept fails (328 states); a request may end with TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+       Kept:
+         server 1 sends GET idempotency-key-responses1
+         server 1 sends SADD idempotency-key-keys 1
+         server 1 crashes
+holds  AWS Lambda Powertools, with Redis, nothing fails: Once holds, Alone holds, Kept holds (5,994 states)
+FAILS  AWS Lambda Powertools, with Redis, a server may crash: Once fails, Alone holds, Kept holds (91,434 states)
+       Once:
+         server 1 sends SET test-func.shop.charge#96d730b7a405ed0e9cb1068b43e06fe4 {
+         server 1 sends pause
+         server 1 makes the payment
+         server 1 crashes
+         server 2 sends SET test-func.shop.charge#96d730b7a405ed0e9cb1068b43e06fe4 {
+         server 2 sends GET test-func.shop.charge#96d730b7a405ed0e9cb1068b43e06fe4
+         time goes on
+         server 2 sends SET test-func.shop.charge#96d730b7a405ed0e9cb1068b43e06fe4:l
+         server 2 sends GET test-func.shop.charge#96d730b7a405ed0e9cb1068b43e06fe4
+         server 2 sends SET test-func.shop.charge#96d730b7a405ed0e9cb1068b43e06fe4 {
+         server 2 sends pause
+         server 2 makes the payment
+
+$ python docs/debt/check_idem.py FOLDER --fixed
+holds  django-idempotency-key, with its lock in Redis, fixed, nothing fails: Once holds, Alone holds, Kept holds (144 states)
+FAILS  django-idempotency-key, with its lock in Redis, fixed, a server may crash: Once holds, Alone holds, Kept fails (348 states)
+       Kept:
+         server 1 sends SET MyLock x NX
+         server 1 sends EXISTS key
+         server 1 sends DEL MyLock
+         server 1 sends SET taken x NX
+         server 1 crashes
+
+$ tq debt docs/debt/orphan_rule.py --against docs/debt/orphan_never.py      # without what it assumes
+proved       repeats
+             TLC: the same on all 625 inputs with ints from [-1, 0, 1, 2, 3] and lists of up to 4
+proved       steals
+             TLC: the same on all 625 inputs with ints from [-1, 0, 1, 2, 3] and lists of up to 4
+proved       stuck
+             TLC: the same on all 625 inputs with ints from [-1, 0, 1, 2, 3] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+4 proved
+
+$ python docs/debt/orphan_rule.py FOLDER
+the same as the library in all 120 cases that were tried

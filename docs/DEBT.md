@@ -308,6 +308,10 @@ With `--fixed` that one is taken off first, which has a price that isn't asked a
 Rattle proves the rule by which a task is claimed ([claim_rule.py](debt/claim_rule.py)), and in a real run four clusters sent and took each of 300 tasks once ([djangoq_many.py](debt/djangoq_many.py)).
 Reading the code for this showed another fault, which neither was asked about: a schedule whose arguments can't be read makes all others that are due run again at every round, or with the database as the broker never, which a real run confirmed.
 
+**Idempotency keys**, so that a payment isn't made twice if its request is sent twice ([idem.txt](debt/idem.txt), [check_idem.py](debt/check_idem.py)).  In AWS Lambda Powertools 3.42.2, with a real Redis server, TLC finds that two requests are never at work at the same time, also if a third one crashed before; after a crash between the payment and the record of it, the payment is made again, which no record can rule out.
+Rattle proves the rule by which a request takes over from one that crashed ([orphan_rule.py](debt/orphan_rule.py)).  django-idempotency-key 1.3.0 carries out both of two requests that come at the same time, which a real run confirmed: 100 payments in place of 50.
+asgi-idempotency-header 0.2.0 makes none twice, but after an error or a crash it refuses the key for ever.
+
 **Locks on files** ([files.txt](debt/files.txt)).  [check_files.py](debt/check_files.py) runs the library's own code on a real folder, for two programs that each try twice to get the lock, stops them before the operations on files that another one could notice,
 and tries every order; TLC goes through the same steps and has to find as many states.  `FileLock` and `SoftFileLock` of filelock 4.7.0, and `Lock`, `TemporaryFileLock` and `PidFileLock` of portalocker 4.5.0, hold: never do two programs have the lock,
 also if one crashes, or if a third one crashed while it had the lock and both want to take it over, and none is left behind if nothing crashes.  With one check of portalocker's `TemporaryFileLock` taken out, or with filelock not putting back the file of another program that it took away, two get in, and that is found.
