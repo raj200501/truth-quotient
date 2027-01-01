@@ -25,6 +25,7 @@ import copy
 import itertools
 import keyword
 import os
+import random
 import re
 import subprocess
 import sys
@@ -389,16 +390,17 @@ class Rule:
                 ("any_repeats", "an update that arrives twice changes nothing", [x], twice, f"{m}({x}, {x}) == {x}")]
 
 
-def model(rule, ints):
-    """The TLA+ module: two replicas, three updates, and a network that delivers in any order and more than once."""
+def model(rule, ints, updates=None):
+    """The TLA+ module: two replicas, three updates, and a network that delivers in any order and more than once.  The updates are any of these ints, or those that are given."""
     version = tla.Version.__new__(tla.Version)   # only to spell expressions
     version.params, version.prefix = dict(rule.f.params), ""
     say = lambda e: version.expr(e, {})[0]   # noqa: E731
     cases = [(" /\\ ".join(f"({say(t)})" for t in tests) or "TRUE", say(value)) for tests, value in rule.paths]
     n = rule.parts
+    given = "{" + ", ".join("<<" + ", ".join(str(x).upper() for x in u) + ">>" for u in updates or ()) + "}"
     sets = ["BOOLEAN" if t == "bool" else "Ints" for t in rule.types]
     lines = ["---- MODULE Converge ----", f"(* {rule.name}: two replicas, three updates.  Written by tq converge. *)", "EXTENDS Integers, Sequences", "",
-             f"Ints == {{{', '.join(map(str, ints))}}}", "Updates == " + (" \\X ".join(sets) if n > 1 else f"{{<<x>> : x \\in {sets[0]}}}"), "Replicas == 1..2", "Ids == 1..3", ""]
+             f"Ints == {{{', '.join(map(str, ints))}}}", "Updates == " + (given if updates else " \\X ".join(sets) if n > 1 else f"{{<<x>> : x \\in {sets[0]}}}"), "Replicas == 1..2", "Ids == 1..3", ""]
     args = ", ".join("p_" + p for p in rule.names)
     lines += [f"Rule({args}) ==", "  CASE " + "\n    [] ".join(f"{t} -> {v}" for t, v in cases), "",
               "Call(a, b) == Rule(" + ", ".join([f"a[{i + 1}]" for i in range(n)] + [f"b[{i + 1}]" for i in range(n)]) + ")",
@@ -414,12 +416,38 @@ def model(rule, ints):
     return "\n".join(lines) + "\n"
 
 
-def explore(jar, rule, java="java"):
+def hunt(rule, tries=40000):
+    """Three updates, near the numbers that the function names, by which one of the laws doesn't hold, or None.  TLC tries few ints, and a rule such as "a difference of less than 5
+    counts for nothing" goes wrong on none of them.  What is found here is only a hint: TLC is then given these three."""
+    named = {abs(e) for tests, v in rule.paths for x in (*tests, v) for e in numbers(x)} - {0, 1}
+    if not named:
+        return None
+    dice, near = random.Random(0), sorted({0, 1, 2, *(n + d for n in named for d in (-1, 0, 1)), *(n * 4 // 5 for n in named)})
+    laws = [eval(f"lambda {', '.join(params)}: {inlined}", {"__builtins__": {}}) for _, _, params, inlined, _ in rule.laws()]
+
+    def part(kind, hint, like):
+        if kind == "bool":
+            return dice.random() < .5
+        if hint == "str":   # only which of them is less matters
+            return dice.randrange(3)
+        x = dice.choice(near) if like is None or dice.random() < .2 else like + dice.choice((-1, 1)) * dice.choice(near)
+        return abs(x) if nth < tries // 2 else x   # first without negative ones, as these are easier to read
+    for nth in range(tries):
+        three = []
+        for _ in range(3):
+            three.append(tuple(part(k, h, three[-1][i] if three else None) for i, (k, h) in enumerate(zip(rule.types, rule.hints))))
+        for law in laws:
+            if not law(*[x for u in three for x in u][:law.__code__.co_argcount]):
+                return three
+    return None
+
+
+def explore(jar, rule, java="java", updates=None):
     """{"steps": the steps to two replicas that differ, or None, "states", "ints", "module"}"""
     named = sorted({e for tests, v in rule.paths for x in (*tests, v) for e in numbers(x)}, key=lambda n: (abs(n), n))
     room = {1: 5, 2: 3, 3: 2}.get(rule.types.count("int"), 2)
     ints = sorted(list(dict.fromkeys([*named[:max(0, room - 2)], 0, 1, *(n + 1 for n in named), 2, -1, 3]))[:room])
-    text, config = model(rule, ints), "SPECIFICATION Spec\nINVARIANT Converge\nVIEW View\nCHECK_DEADLOCK FALSE\n"
+    text, config = model(rule, ints, updates), "SPECIFICATION Spec\nINVARIANT Converge\nVIEW View\nCHECK_DEADLOCK FALSE\n"
     with tempfile.TemporaryDirectory() as folder:
         for name, content in (("Converge.tla", text), ("Converge.cfg", config)):
             with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
@@ -525,6 +553,9 @@ def converge(text, name, checker, jar, parts=()):
         out["assumes"] = [rule.original.rsplit("\n# ", 1)[1].strip(), *out["assumes"]]
     agrees(rule)
     found = explore(jar, rule)
+    hint = None if found["steps"] else hunt(rule)
+    if hint and (closer := explore(jar, rule, updates=hint))["steps"]:
+        found = closer
     checker.keep(name, {("Converge.tla",): found["module"], ("Converge.cfg",): found["config"]})
     if found["steps"]:
         steps, differ = replay(rule, found["updates"], found["steps"])

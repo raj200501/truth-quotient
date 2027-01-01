@@ -61,6 +61,24 @@ def test_the_examples(name, right, jar):
     assert len(checker.seen) == (3 if right else 0)
 
 
+NEAR = '''def f(mess: int, fits: int, wide: int, other_mess: int, other_fits: int, other_wide: int) -> bool:
+    apart = mess - other_mess if mess > other_mess else other_mess - mess
+    more = fits - other_fits if fits > other_fits else other_fits - fits
+    if apart < 50 and more > 20:
+        return fits > other_fits
+    return (mess, other_fits, other_wide) < (other_mess, fits, wide)
+'''   # as charset_normalizer has it
+
+
+def test_a_rule_that_goes_wrong_only_near_the_numbers_in_it(jar):
+    rule = converge.Rule(Module(NEAR), "f")
+    assert converge.explore(jar, rule)["steps"] is None
+    r = converge.converge(NEAR, "f", Trusting(), jar)
+    assert r["verdict"] == "diverges" and len(r["steps"]) >= 3
+    better = "def f(mess: int, fits: int, other_mess: int, other_fits: int) -> bool:\n    if mess > 50 and other_mess <= 50:\n        return False\n    return (mess, fits) < (other_mess, other_fits)\n"
+    assert converge.hunt(converge.Rule(Module(better), "f")) is None and converge.converge(better, "f", Trusting(), jar)["verdict"] == "converges"
+
+
 @pytest.mark.parametrize("text, name", [(RULES, "delete_wins"), (RULES, "newest"), (RULES, "high_water_mark"), ("def f(a: bool, b: bool) -> bool:\n    return a or b\n", "f")])
 def test_the_laws_are_in_words_that_the_provers_take(text, name):
     rule = converge.Rule(Module(text), name)

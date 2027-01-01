@@ -139,3 +139,16 @@ converges    before_fixed
              Rattle: two different updates never beat each other
              Rattle: of two different updates one always wins
              Rattle: no three updates beat each other in a circle
+
+$ tq converge docs/debt/charset_order.py better better_by_steps      # how charset_normalizer 3.5.3 compares two guesses, and how it could; without what each assumes
+diverges     better: two replicas get the same updates and differ
+             replica 1 gets (16, 14, 15) and has (16, 14, 15)
+             replica 2 gets (16, 14, 15) and has (16, 14, 15)
+             replica 1 gets (20, 16, 16) and has (20, 16, 16)
+             replica 1 gets (21, 7, 34) and has (21, 7, 34)
+             replica 2 syncs from replica 1 and has (16, 14, 15)
+converges    better_by_steps
+             TLC: two replicas always agree, in all 262,144 states with three updates of [0, 1]
+             Rattle: two different updates never beat each other
+             Rattle: of two different updates one always wins
+             Rattle: no three updates beat each other in a circle

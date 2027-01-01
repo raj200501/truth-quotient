@@ -242,6 +242,9 @@ A method may begin with `if isinstance(other, Timestamp)`; that both are one is 
 **Versions in Conan 2.36.0**, the package manager for C and C++, can come before each other in a circle: 1.1.9 < 1.1.10 < 1.1.1k < 1.1.9, as a number and a text are compared as texts.  Which one is the newest then depends on the order of the list.
 TLC finds the circle in a copy of the rule ([conan_item.py](debt/conan_item.py)), and Rattle proves that with every number before every text it is an order, for all values.  Conan's own classes go in a circle too.
 
+**charset_normalizer 3.5.3**, which guesses the encoding of a text, takes two guesses as alike if they differ by little.  Three of them can so come before each other in a circle, which happens with real text, though rarely.
+TLC finds it in a copy of the rule in whole numbers ([charset_order.py](debt/charset_order.py)), and Rattle proves that going by steps is an order.  Such a rule goes wrong only near the numbers in it, which TLC alone doesn't try: `tq converge` first looks for three updates near them, and gives these to TLC.
+
 **Migrations of a database** ([migrations.txt](debt/migrations.txt)).  With yoyo-migrations 9.0.0 on PostgreSQL ([check_yoyo.py](debt/check_yoyo.py)), two programs never apply the same migration if nothing fails.
 If one fails inside `with backend.lock():` and the same program tries again with the same backend, it goes on without the lock, and the migration can be applied twice, as a flag isn't taken back after the error.  That happened too on a real server; if the flag is taken back, both hold (`--fixed`).
 What happens if a program crashes was not looked at.
