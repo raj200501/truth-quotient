@@ -1,0 +1,13 @@
+$ python bug_reports/vectorclock_causality.py      # vectorclock 0.6.0
+vectorclock: 126234 event pairs across 60 simulated histories. verdicts disagreeing with the true causality: 0
+# (A first run reported 1608 disagreements until I fixed a bug in the SIMULATION -- colliding event ids --
+#  not the library. With the fixed causal history the library agrees on every pair.)
+
+$ tq debt docs/debt/vclock_rule.py --against docs/debt/vclock_never.py      # without what it assumes
+proved       wrongly_ordered
+             TLC: the same on all 4 inputs with ints from [-1, 0, 1] and lists of up to 4
+different    wrongly_ordered_maxonly: wrongly_ordered_maxonly(True, True): before True, after False
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
