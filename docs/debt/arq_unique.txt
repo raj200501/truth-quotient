@@ -1,0 +1,11 @@
+$ python bug_reports/arq_job_unique.py      # arq 0.28.0, Redis
+arq: 40 trials, 10 concurrent enqueues of the same _job_id. trials with != 1 job created: 0 of 40
+
+$ tq debt docs/debt/reserve_rule.py --against docs/debt/reserve_never.py      # the same insert-if-absent rule
+different    both_win: both_win(False): before True, after False
+proved       both_win_fixed
+             TLC: the same on all 2 inputs with ints from [-1, 0, 1] and lists of up to 4
+proved       (the rest of the file)
+             TLC: not needed: the same code
+
+2 proved, 1 different
